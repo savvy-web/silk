@@ -448,7 +448,7 @@ The key is `<namespace>-build-<platform>-<arch>-<image>-<name>@<version>-<digest
 | Restored, `check` cannot be started | Setup fails with `Checking <name> <version> failed: its check command could not be run.` The tree is left with no mark, so the next run removes it. | none |
 | A miss | The tool is built and saved. | `build`, `miss` |
 | A restore fails or times out | One warning. Whatever it left in the prefix is deleted, then as a miss: built and saved. | `build`, `miss` |
-| The key would be longer than the cache accepts (512 characters), which only an unusually long `ImageOS` can cause | One warning that says `keyTooLong` and nothing of the image, the name, the version or the key. The cache is not asked, no key is made and nothing is saved. The tool is built. | `build`, `miss` |
+| The key would be longer than the cache accepts (512 characters), which only an unusually long `ImageOS` can cause | One warning that names the tool and says `keyTooLong`, and holds nothing of the image, the key or its length. The cache is not asked, no key is made and nothing is saved. The tool is built. | `build`, `miss` |
 | A restore fails `misconfigured` (no cache service is reachable from this job) | One warning. Nothing is saved, because no key is made. The tool is built. | `build`, `miss` |
 | A save fails or times out | One warning. The tree is there, setup succeeds, and the next run builds it again. | unchanged |
 | `read` and no `write` | It restores and never saves. | `cache`, `hit`; `build`, `hit` (the restored tree failed its `check`); or `build`, `miss` |

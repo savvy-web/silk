@@ -18,10 +18,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The dispatcher is this repository's own copy of the shared one (`release-dispatcher.yml` says why and what
+  # differs): it withholds the phases that install while the kit is linked from a developer's machine, and runs the
+  # integration tests on a pull request. `actions: write` is the ceiling for that workflow's `cache-cleanup` job, which
+  # deletes the cache entries a run made; no other job asks for it.
   workflow:
     name: Workflow
-    uses: savvy-web/.github/.github/workflows/release.yml@main
+    uses: ./.github/workflows/release-dispatcher.yml
     permissions:
+      actions: write
       contents: write
       pull-requests: write
       id-token: write

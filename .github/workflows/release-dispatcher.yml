@@ -1,0 +1,229 @@
+# A local copy of the shared release dispatcher, `savvy-web/.github/.github/workflows/release.yml`, taken at its commit
+# `bfa943e` (2026-12-09). `release.yml` calls this file where it used to call the shared one, and this file still calls
+# the shared phase workflows (`release-branch.yml`, `release-validate.yml`, `release-publish.yml`,
+# `release-snapshot.yml`) at `@main`, so the cycle is the regular one.
+#
+# Why a copy: this repository is developed on `dev`, often with the kit linked from a sibling checkout by `file:`
+# overrides in `pnpm-workspace.yaml`. Such a path exists on one machine, so on a runner `pnpm install` fails, and every
+# shared phase installs first. The committed bundles (`dist/` and `.github/actions/local/`) are built on that machine
+# with the link in place and need no install to run, so the integration tests (`act-test.yml`) still say whether the
+# action works.
+#
+# What differs from the shared file, each marked `LOCAL:` below:
+#
+# - `link` reads the tree for a link (`lib/scripts/kit-link.sh`).
+# - While a link is in place, branch management, validation, publishing and a snapshot are withheld (skipped, with a
+#   notice and a job summary that name the linked packages), since none of them can install.
+# - `integration` runs `act-test.yml` on a pull request, linked or not. That workflow withholds the one job of its own
+#   that installs this repository.
+#
+# To take a later version of the shared file: copy it over this one and apply the `LOCAL:` changes again.
+name: Release Dispatcher
+
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: Runner type (e.g., ubuntu-latest)
+        type: string
+        required: false
+        default: ubuntu-latest
+      dry-run:
+        description: Run in dry-run mode (preview only)
+        type: boolean
+        default: false
+      auto-merge:
+        description: Auto-merge strategy for pull requests (e.g., "squash", "merge", "rebase")
+        type: string
+        required: false
+        default: ""
+      skip-claude-review:
+        description: Skip Claude Code review for this run
+        type: boolean
+        default: false
+      claude-debug:
+        description: Enable debug logging for Claude Code review
+        type: boolean
+        default: false
+      claude-review-allowed-bots:
+        description: Comma-separated list of bot names allowed to trigger review, or "*" for all
+        type: string
+        default: "*"
+      on-build:
+        description: Optional command run after the validation build; a non-zero exit fails the phase. Purely a gate -- it must not mutate the repository, and this job's access scope is unchanged whether it is set or not.
+        type: string
+        required: false
+        default: ""
+      snapshot:
+        description: >-
+          Publish a snapshot of the dispatched branch instead of running the release workflow. Only honoured on workflow_dispatch. Skips phase detection, branch management, validation and publishing, and runs silk-release-action with phase: snapshot.
+        type: boolean
+        default: false
+      snapshot-tag:
+        description: Dist-tag (and prerelease prefix) for a snapshot publish. Never latest.
+        type: string
+        required: false
+        default: next
+    secrets:
+      # Optional so a pull_request run from a fork -- which GitHub never hands
+      # repository secrets -- is not rejected before its first step. Branch
+      # management and publishing still need both; they only run on pushes to
+      # main, where the secrets are always present. Validation degrades without
+      # them: it checks out with GITHUB_TOKEN and reports through the job
+      # status instead of per-check runs.
+      APP_ID:
+        required: false
+      APP_PRIVATE_KEY:
+        required: false
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: false
+      CLAUDE_REVIEW_PAT:
+        required: false
+      CUSTOM_REGISTRIES:
+        description: |
+          Custom registry authentication (one per line).
+          Format: https://registry.example.com/_authToken=TOKEN
+        required: false
+      NPM_TOKEN:
+        description: |
+          NPM access token for publishing to npmjs.org.
+          Required for first-time publishes or when OIDC isn't configured.
+        required: false
+
+jobs:
+  # LOCAL: whether the tree carries a machine-local kit link. Every job that installs needs this one.
+  link:
+    name: Kit Link
+    runs-on: ${{ inputs.runner }}
+    permissions:
+      contents: read
+    outputs:
+      linked: ${{ steps.link.outputs.linked }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Look for a local kit link
+        id: link
+        run: bash lib/scripts/kit-link.sh "branch management, validation, publishing and snapshots (none of them can install)"
+
+      # A pull request that carries a link is the expected state while a round is in progress. A push to the release
+      # branch that carries one is not: nothing can be versioned or published from it.
+      - name: Warn that a linked branch cannot release
+        if: ${{ steps.link.outputs.linked == 'true' && github.event_name == 'push' }}
+        run: echo "::warning title=Release withheld::${GITHUB_REF_NAME} carries a local kit link, so nothing is released from this push. Remove the link, then push again."
+
+  control:
+    name: Detect Phase
+    if: ${{ !inputs.snapshot }}
+    runs-on: ${{ inputs.runner }}
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      phase: ${{ steps.control.outputs.phase }}
+      should_continue: ${{ steps.control.outputs.should_continue }}
+      has_changesets: ${{ steps.control.outputs.has_changesets }}
+      is_release_commit: ${{ steps.control.outputs.is_release_commit }}
+      merged_pr_number: ${{ steps.control.outputs.merged_pr_number }}
+      is_pr_event: ${{ steps.context.outputs.is_pr_event }}
+      is_pr_merged: ${{ steps.context.outputs.is_pr_merged }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Detect workflow phase
+        id: control
+        uses: savvy-web/silk-router-action@v1
+      - name: Set context flags
+        id: context
+        run: |
+          echo "is_pr_event=${{ github.event_name == 'pull_request' }}" >> $GITHUB_OUTPUT
+          echo "is_pr_merged=${{ github.event.pull_request.merged == true }}" >> $GITHUB_OUTPUT
+
+  branch-management:
+    name: Branch Management
+    # LOCAL: needs `link`, and is withheld while a link is in place.
+    needs: [control, link]
+    if: ${{ !inputs.snapshot && needs.link.outputs.linked != 'true' && needs.control.outputs.phase == 'branch-management' && github.event.action != 'closed' }}
+    uses: savvy-web/.github/.github/workflows/release-branch.yml@main
+    with:
+      dry-run: ${{ inputs.dry-run }}
+      runner: ${{ inputs.runner }}
+      auto-merge: ${{ inputs.auto-merge }}
+    secrets: inherit
+
+  validation:
+    name: Validation
+    # LOCAL: needs `link`, and is withheld while a link is in place. The whole phase goes, the pull request title and
+    # commit checks and the review with it: they are steps of one shared job that installs before any of them.
+    needs: [control, link]
+    # One validation per pull request. A newer run in the same group cancels the
+    # older one; the group must NOT match the caller's workflow-level group, or
+    # the two cancel each other (see GitHub's reusable-workflow concurrency note).
+    concurrency:
+      group: silk-validation-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
+    if: ${{ !inputs.snapshot && needs.link.outputs.linked != 'true' && needs.control.outputs.is_pr_event == 'true' && github.event.action != 'closed' }}
+    uses: savvy-web/.github/.github/workflows/release-validate.yml@main
+    with:
+      phase: ${{ needs.control.outputs.phase }}
+      dry-run: ${{ inputs.dry-run }}
+      auto-merge: ${{ inputs.auto-merge }}
+      claude-debug: ${{ inputs.claude-debug }}
+      skip-claude-review: ${{ inputs.skip-claude-review }}
+      claude-review-allowed-bots: ${{ inputs.claude-review-allowed-bots }}
+      sbom-config: ${{ vars.SILK_RELEASE_SBOM_TEMPLATE }}
+      on-build: ${{ inputs.on-build }}
+      runner: ${{ inputs.runner }}
+    secrets: inherit
+
+  # LOCAL: the integration tests, on a pull request, beside validation and whether or not validation is withheld. They
+  # run the committed bundle on real runners and install nothing of this repository's (the one job that does is
+  # withheld inside `act-test.yml` while a link is in place). `actions: write` is for that workflow's `cache-cleanup`
+  # job alone, which deletes the cache entries the run made; no secret is passed.
+  integration:
+    name: Integration
+    if: ${{ !inputs.snapshot && github.event_name == 'pull_request' && github.event.action != 'closed' }}
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/act-test.yml
+
+  publish:
+    name: Publish
+    # LOCAL: needs `link`, and is withheld while a link is in place.
+    needs: [control, link]
+    if: ${{ !inputs.snapshot && needs.link.outputs.linked != 'true' && (needs.control.outputs.phase == 'publishing' || needs.control.outputs.phase == 'close-issues') && github.event.action != 'closed' }}
+    uses: savvy-web/.github/.github/workflows/release-publish.yml@main
+    with:
+      phase: ${{ needs.control.outputs.phase }}
+      dry-run: ${{ inputs.dry-run }}
+      sbom-config: ${{ vars.SILK_RELEASE_SBOM_TEMPLATE }}
+      runner: ${{ inputs.runner }}
+    secrets: inherit
+
+  # ---------------------------------------------------------------------------
+  # Snapshot: publish unreleased versions under a non-latest dist-tag so a
+  # downstream can pin them from the registry. workflow_dispatch only. The
+  # action itself refuses a non-branch ref and the release/target branch.
+  # ---------------------------------------------------------------------------
+  snapshot:
+    name: Snapshot
+    # LOCAL: needs `link`, and is withheld while a link is in place.
+    needs: link
+    if: ${{ inputs.snapshot && github.event_name == 'workflow_dispatch' && needs.link.outputs.linked != 'true' }}
+    # Its own group, never cancelled: cancelling mid-publish would leave a
+    # partial set under the tag. A later dispatch waits for the running
+    # snapshot; GitHub keeps only the newest pending one.
+    concurrency:
+      group: snapshot-${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: false
+    uses: savvy-web/.github/.github/workflows/release-snapshot.yml@main
+    with:
+      snapshot-tag: ${{ inputs.snapshot-tag }}
+      dry-run: ${{ inputs.dry-run }}
+      runner: ${{ inputs.runner }}
+    secrets: inherit

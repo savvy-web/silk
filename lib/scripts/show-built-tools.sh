@@ -49,6 +49,15 @@ if [ "$RUNNER_OS" = Linux ]; then
 	dpkg-query -W -f '${Package} ${Version}\n' cmake g++ libdw-dev libdw1t64 binutils-dev libbinutils libcurl4-openssl-dev libcurl4t64 zlib1g-dev pkg-config 2>&1 || true
 else
 	brew list --versions dwarfutils openssl@3 cmake 2>&1 || true
+	# Where the headers and libraries the kcov build is told about are, whatever their directory is called.
+	for formula in dwarfutils openssl@3; do
+		prefix="$(brew --prefix "$formula" 2>/dev/null || true)"
+		echo "$formula: ${prefix:-not installed}"
+		if [ -n "$prefix" ]; then
+			{ find "$prefix/include" -maxdepth 2 \( -name libdwarf.h -o -name dwarf.h \) 2>/dev/null || true; } | sort
+			{ find "$prefix/lib" -maxdepth 1 \( -name 'libdwarf*' -o -name 'libcrypto*' -o -name 'libssl*' \) 2>/dev/null || true; } | sort
+		fi
+	done
 fi
 
 rustc="$( { find "$cache/silk-build/rust" -type f -path '*/cargo/bin/rustc' 2>/dev/null || true; } | head -n 1)"

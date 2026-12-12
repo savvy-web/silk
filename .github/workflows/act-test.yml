@@ -1667,13 +1667,17 @@ jobs:
         run: |
           bash lib/scripts/validate-result.sh <<<"$RESULT"
 
-  # The same plan on another runner of the same image: `tools-save` ended, so each tree is in the service, and this
-  # runner has never built anything or installed what the builds installed. Both trees must come out of the cache with
+  # The same plan on another runner of the same image: `tools-save` ended, so each tree it built is in the service, and
+  # this runner has never built anything or installed what the builds installed. Both trees must come out of the cache with
   # their `check` passed (`origin: "cache"`, `cache: "hit"`), nothing built, and every operation must pass on them,
   # the markers included.
   tools-restore:
     name: tools-restore (${{ matrix.os }})
     needs: tools-save
+    # `needs` waits for every leg of `tools-save`, and a leg that failed would otherwise skip every restore. Each leg
+    # of this job runs unless the run was cancelled, and fails honestly when its tree was not saved: the tools assert
+    # prints `build` and `miss` against `cache` and `hit`, and the markers name `tools-restore`, not `tools-save`.
+    if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:

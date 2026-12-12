@@ -50,6 +50,7 @@
 		"printf '%s\\n' \"$GITHUB_JOB\" > \"$KCOV_MARKER\""
 	],
 	"check": [
+		"command -v otool >/dev/null || { echo \"otool not found\"; exit 1; }",
 		"\"$SILK_TOOL_PREFIX/bin/kcov\" --version",
 		"leaks=\"$(for file in $(find \"$SILK_TOOL_PREFIX/bin\" \"$SILK_TOOL_PREFIX/lib\" -type f); do { otool -L \"$file\" 2>/dev/null || true; } | awk -v file=\"$file\" 'NR > 1 && $1 ~ \"^/(opt/homebrew|usr/local)/\" { print file \": \" $1 }'; done || true)\"",
 		"echo \"links under Homebrew: ${leaks:-none}\"",

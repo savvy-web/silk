@@ -32,7 +32,7 @@
  *   makes the key, so a rebuild is saved under a key newer than the entry it replaced. **"Newest" is the service's word**:
  *   a restore finds the most recently created entry that prefix-matches a rung, and GitHub documents that the job reads
  *   its own ref's scope first and then the default branch's, looking through every key of a scope before the next, so
- *   "newest" and the namespace order hold within each scope. This repository has not yet run that against the hosted service. A clock that runs backwards between two runners can
+ *   "newest" and the namespace order hold within each scope. The real-runner jobs `tools-save` and `tools-restore` ran a save, a restore on a fresh runner and a rebuilt tree saved under a newer generation against the hosted service; they did not show the newest of two entries winning or the namespace order. A clock that runs backwards between two runners can
  *   save under a generation that sorts older, which changes nothing: the service orders by when an entry was created,
  *   and the generation exists to make the key new.
  *

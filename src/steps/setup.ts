@@ -85,8 +85,9 @@ export interface SetupOutcome {
 	/**
 	 * Variables to add to a command's environment, under its own `env`: the store directory the install was told, in
 	 * every spelling the manager reads, so a `pnpm install` or `pnpm add` a command runs opens the store the install
-	 * wrote and the cache saves, not a second one (none for a plan whose install was told no store); and BATS's
-	 * `BATS_PATH`, with `BATS_LIB_PATH` when it installed a library. Empty when neither applies.
+	 * wrote and the cache saves, not a second one (none for a plan whose install was told no store); BATS's
+	 * `BATS_PATH`, with `BATS_LIB_PATH` when it installed a library; and each `build` tool's `env`, in the order of the
+	 * plan's list, a later tool's value winning. Empty when none applies.
 	 */
 	readonly environment: Readonly<Record<string, string>>;
 }
@@ -314,15 +315,15 @@ const restoreStore = (
  * The tools follow, after the install (or after the package manager when the plan has no install), one at a time in
  * the order of the plan's list. Their directories go after the runtimes' on the `PATH` the operations get, in that
  * order. BATS also answers the variables the commands receive (`BATS_PATH`, and `BATS_LIB_PATH` when it installed a
- * library), which go into `environment` beside the store variables. A tool that fails ends the phase with a report that
+ * library), and a `build` tool answers its `env`; both go into `environment` beside the store variables. A tool that fails ends the phase with a report that
  * holds everything that finished before it, the install and the tools listed before it included, and no entry for the
  * tool that failed (BATS is reported only when its libraries finished too).
  *
  * A plan with a `cache` has the store restored just before the install ({@link restoreStore}), and
  * the install is told the store directory. The state `post` saves from is written twice: after the
  * restore with `installed` false, and again with it true once the install succeeded, so a run that
- * failed or was cancelled in between saves nothing. A `cache` with no install (a plan that was not
- * decoded) does nothing, since the cache belongs to the install.
+ * failed or was cancelled in between saves nothing. A `cache` with no install restores and saves only the trees of the
+ * plan's `build` tools; with neither an install nor a `build` tool it does nothing (the decoder refuses such a plan).
  */
 export const runSetup = (
 	setup: PlanSetup,
@@ -347,9 +348,9 @@ export const runSetup = (
 				cause,
 				report: reportOf(installed, progress.packageManager, progress.install, progress.tools),
 			});
-		// Two checks come before anything is downloaded, in this order whatever the order of the plan's list. A plan that
-		// names BATS libraries needs a place for them: settled first, so a runner without a usable `HOME` fails before a
-		// runtime is downloaded or the install runs, not after minutes of work.
+		// Three checks come before anything is downloaded, in this order whatever the order of the plan's list. First, a
+		// plan that names BATS libraries needs a place for them: settled first, so a runner without a usable `HOME` fails
+		// before a runtime is downloaded or the install runs, not after minutes of work.
 		const wantsLibraries = (setup.tools ?? []).some((tool) => tool.kind === "bats" && namedLibraries(tool).length > 0);
 		if (wantsLibraries) {
 			yield* libraryRoot(context.environment.HOME).pipe(Effect.mapError((cause) => stopped(cause)));

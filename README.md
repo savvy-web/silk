@@ -175,9 +175,9 @@ What setup does not do:
 
 - It does not read `devEngines` or `packageManager` from the repository. The versions come from the plan, except Biome's, which a plan may ask to be read from the repository's own Biome configuration.
 - It does not check the runtimes', Biome's or BATS's downloads against a checksum. The version a binary reports is the only check on them, and it is not a defence against a hostile download. A `download` is hashed against its `sha256` when the file is downloaded, and a hit is not hashed again (the record beside the entry holds the digest, which is a note of what was checked at install time and not a boundary): no version is probed.
-- It does not repair a tool-cache entry that reports another version. For a runtime or a tool, every later run that finds the entry fails until it is deleted. For a package manager, a plan that gives an integrity the entry has no record of downloads it again, and any other plan fails the same way. A `download` with a `sha256` is downloaded again over an entry whose record does not hold the digest; with none, an entry that holds the binary is used as it is. This concerns a runner whose tool cache persists, such as a self-hosted one: a hosted runner starts each job with a fresh cache apart from the entries its image carries.
+- It does not repair a tool-cache entry that reports another version. For a runtime or a tool, every later run that finds the entry fails until it is deleted, except a `build` tool's tree, which is deleted and built again when its `check` fails. For a package manager, a plan that gives an integrity the entry has no record of downloads it again, and any other plan fails the same way. A `download` with a `sha256` is downloaded again over an entry whose record does not hold the digest; with none, an entry that holds the binary is used as it is. This concerns a runner whose tool cache persists, such as a self-hosted one: a hosted runner starts each job with a fresh cache apart from the entries its image carries.
 - It does not support Windows runners. The whole action refuses one. Setup supports Linux and macOS, on `X64` and `ARM64`.
-- It does not set up kcov, and it does not cache Turbo.
+- It has no code for kcov or any other one tool, and it does not cache Turbo. A plan sets kcov up as a `build` tool.
 
 ## Trust
 

@@ -315,7 +315,7 @@ describe("installDownload: the tool cache", () => {
 			}),
 		).pipe(Effect.provide(NodeServices.layer));
 
-	it.live("an entry that holds the binary is a hit: nothing is downloaded and no version is probed", () =>
+	it.live("an entry that holds the binary is a hit: nothing is downloaded and the answer is unverified", () =>
 		Effect.gen(function* () {
 			// The binary is a file the kit counts and nothing runs it: a download never has a version check.
 			const { exit, downloads, directory } = yield* seeded(downloadOf({ format: "file" }), [

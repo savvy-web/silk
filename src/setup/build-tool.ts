@@ -227,9 +227,9 @@ const reasonOf = (problem: CacheProblem): string =>
 	`(${problem.reason}${problem.status === undefined ? "" : ` with status ${problem.status}`})`;
 
 /**
- * The one warning for a restore that went wrong, or for a key that could not be made. Closed words only: nothing the
- * backend said, and nothing of the image, the name, the version or the key. A switch with no default, so a reason added
- * to the problem fails to compile here.
+ * The one warning for a restore that went wrong, or for a key that could not be made. Closed words only: the tool's
+ * name and version (the `label`), the reason and its status, and nothing the backend said, nothing of the image and
+ * nothing of the key or its length. A switch with no default, so a reason added to the problem fails to compile here.
  */
 const restoreProblem = (label: string, problem: CacheProblem): string => {
 	switch (problem.reason) {

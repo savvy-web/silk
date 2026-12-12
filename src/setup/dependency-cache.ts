@@ -215,7 +215,8 @@ export type CacheOutcome = "exact" | "partial" | "miss" | "off";
  */
 export interface CacheProblem {
 	readonly operation: "key" | "restore" | "save";
-	readonly reason: ActionCacheError["reason"] | "lockfile";
+	/** `lockfile`: the lockfile could not be read. `keyTooLong`: the key would be longer than the cache allows. */
+	readonly reason: ActionCacheError["reason"] | "lockfile" | "keyTooLong";
 	readonly status?: number;
 }
 

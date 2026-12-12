@@ -1446,11 +1446,10 @@ describe("dist/ run as the runner runs it", () => {
 						cache: "miss",
 					});
 					assert.include(linesOf(run.main.stdout), "TREE=a");
-					// The restore says so once, and so does the save that follows it: nothing else.
+					// The restore says so once. No service is reachable, so no save is tried and nothing else is said.
 					const warnings = warningsOf(run);
-					assert.strictEqual(warnings.length, 2, warnings.join("\n"));
+					assert.strictEqual(warnings.length, 1, warnings.join("\n"));
 					assert.include(warnings[0] ?? "", "could not restore its tree from the cache (misconfigured)");
-					assert.include(warnings[1] ?? "", "could not save its tree to the cache (misconfigured)");
 					assert.strictEqual(run.post.status, 0, run.post.stdout + run.post.stderr);
 				});
 			}, 60_000);

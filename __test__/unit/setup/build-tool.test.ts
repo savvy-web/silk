@@ -993,6 +993,55 @@ describe("installBuild with a cache", () => {
 		),
 	);
 
+	it.live("a runner image too long for a key is one warning and a build, with nothing saved and nothing named", () =>
+		live(
+			Effect.gen(function* () {
+				const a = yield* arrange();
+				const tool = toolOf(a);
+				const kit = yield* kitCache(a);
+				const image = "IMAGE".repeat(120);
+				const called = yield* call(
+					a,
+					tool,
+					{ cache: PLAN, environment: { ...a.environment, ImageOS: image } },
+					kit.layer,
+				);
+				const tree = built(called);
+				assert.strictEqual(tree.origin, "build");
+				assert.strictEqual(tree.cache, "miss");
+				assert.deepStrictEqual(yield* words(a), ["build", "check"]);
+				assert.strictEqual(kit.saves.length, 0);
+				assert.strictEqual(kit.entries().length, 0);
+				const warnings = at(called.logged, "Warn");
+				assert.strictEqual(warnings.length, 1);
+				assert.include(warnings[0] ?? "", "mini 1");
+				assert.include(warnings[0] ?? "", "keyTooLong");
+				assert.include(warnings[0] ?? "", "built instead");
+				assert.notInclude(warnings[0] ?? "", "IMAGE");
+			}),
+		),
+	);
+
+	it.live("a long runner image that still fits a key is cached as before", () =>
+		live(
+			Effect.gen(function* () {
+				const a = yield* arrange();
+				const tool = toolOf(a);
+				const kit = yield* kitCache(a);
+				const called = yield* call(
+					a,
+					tool,
+					{ cache: PLAN, environment: { ...a.environment, ImageOS: "IMAGE".repeat(80) } },
+					kit.layer,
+				);
+				assert.strictEqual(built(called).cache, "miss");
+				assert.strictEqual(kit.saves.length, 1);
+				assert.strictEqual(kit.saves[0]?.result, "written");
+				assert.deepStrictEqual(at(called.logged, "Warn"), []);
+			}),
+		),
+	);
+
 	it.live(
 		"a second run on a runner with no tree restores it: origin cache, cache hit, no build, marked, not saved",
 		() =>

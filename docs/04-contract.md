@@ -398,7 +398,7 @@ A skipped save logs why. A save that went through says which of two things happe
 
 ### A cache failure never fails the run
 
-The cache is an optimisation. A restore that fails is logged as one warning and counts as a miss, and the install runs. A save that fails is logged as one warning and the job's verdict is unchanged. The warning carries a reason (`misconfigured`, `unreachable`, `refused`, `archiveFailed`, `transferFailed`, `timedOut`, or `lockfile` when the lockfile could not be read) and the HTTP status when the service gave one. It carries nothing else the service said.
+The cache is an optimisation. A restore that fails is logged as one warning and counts as a miss, and the install runs. A save that fails is logged as one warning and the job's verdict is unchanged. The warning carries a reason (`misconfigured`, `unreachable`, `refused`, `archiveFailed`, `transferFailed`, `timedOut`, `lockfile` when the lockfile could not be read, or `keyTooLong` when a key would be longer than the cache accepts) and the HTTP status when the service gave one. It carries nothing else the service said.
 
 A restore that did not complete saves nothing later. Whatever the reason, it leaves no state for `post`, because an extraction cut off partway can leave a half-restored store, and the entry saved from it could never be replaced. The install runs on top of what is there. `pnpm` and `npm` check what they read from their own stores; this build makes no claim for `bun`.
 
@@ -434,24 +434,26 @@ The key is `<namespace>-build-<platform>-<arch>-<image>-<name>@<version>-<digest
 
 **The generation.** The Actions cache cannot overwrite an entry, so a tree that was rebuilt needs a newer entry to go into. The generation is the time the key of this run was made, in milliseconds as lower-case hex. It is read once, when the restore makes the key, and the tree built in this run is saved under that key, so a rebuilt tree is saved under a key newer than the entry it replaces. The older entry stays. This action deletes none. The repository's cache budget and its eviction of the least recently used entries do the pruning.
 
-**Which entry is restored.** A restore asks for the newest entry of each namespace in turn: the `write` namespace first, then the `read` namespaces in the plan's order, each once. The first namespace that holds an entry of the identity answers. "Newest" is the cache service's word: it means the entry created last, and it holds within the one cache scope the service lets the job read. This action does not choose that scope. The kit's in-memory service the tests run against orders entries by when they were created. The hosted service was not run in this repository's tests, and the real-runner jobs are what show it.
+**Which entry is restored.** A restore asks for the newest entry of each namespace in turn: the `write` namespace first, then the `read` namespaces in the plan's order, each once. Within one cache scope, the first namespace that holds an entry of the identity answers. "Newest" is the cache service's word: the entry created last. GitHub documents that a job reads its own ref's scope first and then the default branch's, and looks through every key of a scope before the next, so both the order and "newest" hold within each scope. This action does not choose the scope. The kit's in-memory service the tests run against has one scope and orders entries by when they were created. This repository has not yet run the hosted service, and the real-runner jobs are what show it.
 
 **What happens, row by row.**
 
 | Situation | What the action does | `origin` and `cache` |
 | --- | --- | --- |
-| The plan has no `cache` | The cache is never asked. | built, `off` |
+| The plan has no `cache` | The cache is never asked. A tree on the runner is used, else the tool is built. | `runner`, `off` or `build`, `off` |
 | A complete tree on the runner, `check` passes | It is used. The cache is never asked. | `runner`, `off` |
 | A complete tree on the runner, `check` fails | One warning, the tree is deleted whole, then the cache is asked as for a tree that is not there. | as below |
 | Restored, `check` passes | The mark is written and the tree is used. It is not saved again. | `cache`, `hit` |
-| Restored, `check` fails or the entry holds no directory | One warning, the prefix is deleted whole (no file of the restored tree survives), `build` runs, and the new tree is saved under this run's key. | `build`, `hit` |
+| Restored, `check` fails or the entry holds no directory | One warning, the prefix is deleted whole (no file of the restored tree survives), and `build` runs. The new tree is saved under this run's key when the plan has a `write` namespace. | `build`, `hit` |
 | Restored, `check` cannot be started | Setup fails with `Checking <name> <version> failed: its check command could not be run.` The tree is left with no mark, so the next run removes it. | none |
 | A miss | The tool is built and saved. | `build`, `miss` |
 | A restore fails or times out | One warning. Whatever it left in the prefix is deleted, then as a miss: built and saved. | `build`, `miss` |
+| The key would be longer than the cache accepts (512 characters), which only an unusually long `ImageOS` can cause | One warning that says `keyTooLong` and nothing of the image, the name, the version or the key. The cache is not asked, no key is made and nothing is saved. The tool is built. | `build`, `miss` |
+| A restore fails `misconfigured` (no cache service is reachable from this job) | One warning. Nothing is saved, because no key is made. The tool is built. | `build`, `miss` |
 | A save fails or times out | One warning. The tree is there, setup succeeds, and the next run builds it again. | unchanged |
-| `read` and no `write` | It restores and never saves. | `cache`, `hit` or `build`, `miss` |
+| `read` and no `write` | It restores and never saves. | `cache`, `hit`; `build`, `hit` (the restored tree failed its `check`); or `build`, `miss` |
 
-When the cache service is not reachable at all, the restore warns once and the save warns once more, two warnings in the run. A build that fails, a `check` that fails after it and a run that is interrupted save nothing: only a tree whose `check` passed in this run is saved, and it is saved by `main`, as soon as the mark is written, before the plan's operations run. `post` is not involved and has no state for it.
+When no cache service is reachable from the job (`misconfigured`), the restore warns once and nothing is saved, so the run has one warning for the tool. Any other restore problem is a warning, a build and an attempt to save, which can warn once more. A build that fails, a `check` that fails after it and a run that is interrupted save nothing: only a tree whose `check` passed in this run is saved, and it is saved by `main`, as soon as the mark is written, before the plan's operations run. `post` is not involved and has no state for it.
 
 A warning names the tool, the operation (restore or save), the reason and the HTTP status when the service gave one. It carries nothing else the service said, nothing a command printed and no path. A namespace is a name that plans which cooperate share. It is not a boundary: the plan's commands are trusted, and code that runs in the job can reach the cache service with the job's own credentials. A restore puts the files on disk as the service gave them, so read only namespaces your own runs write.
 

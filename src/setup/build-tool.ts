@@ -226,21 +226,47 @@ const logWay = (tool: SetupBuild, way: string, prefix: string) =>
 const reasonOf = (problem: CacheProblem): string =>
 	`(${problem.reason}${problem.status === undefined ? "" : ` with status ${problem.status}`})`;
 
-/** The one warning for a restore that went wrong. Closed words only: nothing the backend said. */
-const restoreProblem = (label: string, problem: CacheProblem): string =>
-	problem.reason === "timedOut"
-		? `Build tool ${label}: restoring its tree from the cache timed out after ${Duration.toMinutes(RESTORE_DEADLINE)} minutes and was abandoned. It is built instead.`
-		: `Build tool ${label}: could not restore its tree from the cache ${reasonOf(problem)}. ${
-				problem.reason === "misconfigured"
-					? "The Actions cache is only reachable from a `uses:` step, never from `run:`. "
-					: ""
-			}It is built instead.`;
+/**
+ * The one warning for a restore that went wrong, or for a key that could not be made. Closed words only: nothing the
+ * backend said, and nothing of the image, the name, the version or the key. A switch with no default, so a reason added
+ * to the problem fails to compile here.
+ */
+const restoreProblem = (label: string, problem: CacheProblem): string => {
+	switch (problem.reason) {
+		case "timedOut":
+			return `Build tool ${label}: restoring its tree from the cache timed out after ${Duration.toMinutes(RESTORE_DEADLINE)} minutes and was abandoned. It is built instead.`;
+		case "misconfigured":
+			return `Build tool ${label}: could not restore its tree from the cache ${reasonOf(problem)}. The Actions cache is only reachable from a \`uses:\` step, never from \`run:\`. It is built instead.`;
+		case "keyTooLong":
+			return `Build tool ${label}: could not make its cache key (${problem.reason}), so the cache is not used for it. It is built instead.`;
+		case "lockfile":
+		case "unreachable":
+		case "refused":
+		case "archiveFailed":
+		case "transferFailed":
+			return `Build tool ${label}: could not restore its tree from the cache ${reasonOf(problem)}. It is built instead.`;
+		default:
+			return problem.reason satisfies never;
+	}
+};
 
-/** The one warning for a save that went wrong. */
-const saveProblem = (label: string, problem: CacheProblem): string =>
-	problem.reason === "timedOut"
-		? `Build tool ${label}: saving its tree to the cache timed out after ${Duration.toMinutes(SAVE_DEADLINE)} minutes and was abandoned. The next run builds it again.`
-		: `Build tool ${label}: could not save its tree to the cache ${reasonOf(problem)}. The next run builds it again.`;
+/** The one warning for a save that went wrong: a switch with no default, as {@link restoreProblem} is. */
+const saveProblem = (label: string, problem: CacheProblem): string => {
+	switch (problem.reason) {
+		case "timedOut":
+			return `Build tool ${label}: saving its tree to the cache timed out after ${Duration.toMinutes(SAVE_DEADLINE)} minutes and was abandoned. The next run builds it again.`;
+		case "keyTooLong":
+		case "lockfile":
+		case "misconfigured":
+		case "unreachable":
+		case "refused":
+		case "archiveFailed":
+		case "transferFailed":
+			return `Build tool ${label}: could not save its tree to the cache ${reasonOf(problem)}. The next run builds it again.`;
+		default:
+			return problem.reason satisfies never;
+	}
+};
 
 /**
  * Sets up a tool the plan builds: finds it on the runner and checks it, or builds it and checks it, and answers where
@@ -377,7 +403,7 @@ export const installBuild = (
 				onSome: (problem) => Effect.logWarning(restoreProblem(label, problem)),
 			});
 			if (restored.outcome === "hit") {
-				// Only a real directory is a tree: a link or a file at the prefix is what a hostile or broken entry would leave.
+				// Only a real directory is a tree: a link or a file at the prefix is what a broken entry would leave.
 				const isTree = yield* fs.lstat(prefix).pipe(
 					Effect.map((info) => info.type === "Directory"),
 					Effect.orElseSucceed(() => false),

@@ -304,6 +304,20 @@ A `bats` entry of `result.setup.tools` carries the `version` and `libraries`, an
 3. For an archive, the first segment of `subdirectory` is the archive's wrapper directory, and the wrapper's contents are what is cached. `actionlint_1.7.9/bin` caches the contents of `actionlint_1.7.9` and puts the cached `bin` on `PATH`. `actionlint_1.7.9` alone puts the cached directory itself on it. Left out, the archive has no wrapper and the binary is at its top. The binary must be a regular file in that directory, or the installer fails with `layoutUnexpected` and caches nothing.
 4. The directory that holds the binary goes on `PATH` where the list puts it, after the directories of the tools listed before it.
 
+An example, from the fixture the `tools-download` job of the `Local Test` workflow runs (the digest is the one actionlint publishes for that archive):
+
+```json
+{
+  "kind": "download",
+  "name": "actionlint",
+  "version": "1.7.12",
+  "format": "tar",
+  "url": "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz",
+  "binary": "actionlint",
+  "sha256": "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+}
+```
+
 Nothing is run, so no version is checked. The action cannot know what an arbitrary tool prints. What stands between the download and the `PATH` is that the binary is a regular file in the entry, and, on a download, the `sha256` when the plan gave one. With a digest, a hit counts only when the entry's record holds it, so an entry an earlier job left for the same name and version with no digest or with another digest is downloaded again, checked and installed over, and `verified` is `true`. Without a digest, an entry under that name and version is used as it is and `verified` is `false`. A hit is not hashed again: the record is a note of what was checked when the entry was installed, not a re-hash, and anything that can write the runner's tool cache can forge it. The record's file name, `.effected-integrity.json`, belongs to the installer. A `binary` that names it at the entry's root fails with the installer's `layoutUnexpected` line before anything is downloaded, which reaches the plan as the ordinary sentence below. The plan has no pattern for it. Apart from that replacement, a tool-cache entry is not repaired, as for the other tools. A failure is the one sentence the installer failures share, with the plan's `name` and `version`: `Cannot install actionlint 1.7.9 on linux x64: the installer failed (<line>).` The `<line>` is the installer's own, which prints the address with its user, query and fragment removed. No other message of the action holds the address or the digest the plan gave, except an integrity failure's line, which holds the digests.
 
 A `download` entry of `result.setup.tools` carries the `name`, the `version` and `verified`. It is written when the tool finished. `verified` is the installer's answer and nothing else: `true` only when the plan gave a `sha256` and the answer was checked against it (a fresh download that hashed to it, or a tool-cache entry whose record holds it), `false` when the plan gave none. The caveat above applies: `verified: true` on a hit means the record said so, not that the files were hashed again. No other kind of tool has the field. The address, the digest and the binary are not in the result.
@@ -316,6 +330,26 @@ A `download` entry of `result.setup.tools` carries the `name`, the `version` and
 4. When the plan has a `cache`, the cache is asked next. A restored tree is checked, and one that passes is marked complete and used (`origin: "cache"`). One that fails is deleted whole and built (see [A built tool's tree](#a-built-tools-tree)). After a restore that gave no usable tree, the prefix is removed again before the build, because a restore cut off part-way can leave files in it.
 5. Otherwise the prefix is made empty, `build` runs, then `check` runs, and only then is the mark written. The mark therefore means "this tree was built in this run and its `check` passed, or it was restored and its `check` passed". A failed, timed-out, killed or interrupted build leaves no mark and the prefix is removed (best effort: what it leaves is unmarked, so the next run removes it before it builds anyway). The entry says `origin: "build"`. A tree built in this run is then saved, when the plan can save it.
 6. The directories of `path` go on the `PATH` of the operations in front of it, at the tool's place in the list, each joined to the prefix. Each `env` value of `{ "path": ... }` is that path joined to the prefix, and one of `{ "value": ... }` is used as it is. The variables go under an operation's own `env`: an operation that sets the same name, in any case, gets its own value only, as for BATS. A later tool in the list wins over an earlier one for the same variable.
+
+An example, which is the Rust fixture the `tools-save` and `tools-restore` jobs of the `Local Test` workflow build on Linux (the fixture keeps `build` and `check` as lists of lines and the version once; a plan holds each as one string, the lines joined by line feeds):
+
+```json
+{
+  "kind": "build",
+  "name": "rust",
+  "version": "1.88.0",
+  "build": "export RUSTUP_INIT_SKIP_PATH_CHECK=yes\ncurl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs -o rustup-init.sh\nsh rustup-init.sh -y --no-modify-path --profile minimal --default-toolchain 1.88.0",
+  "check": "\"$SILK_TOOL_PREFIX/cargo/bin/rustc\" --version",
+  "path": ["cargo/bin"],
+  "env": {
+    "CARGO_HOME": { "path": "cargo" },
+    "RUSTUP_HOME": { "path": "rustup" }
+  },
+  "timeoutSeconds": 900
+}
+```
+
+The same jobs build kcov on both hosts, from its source tarball with `cmake` and `make`, after installing its libraries with the host's package manager (`apt-get` on Linux, `brew` on macOS). That tool links libraries of the runner image, which a runner that restores the tree has not installed, so what the jobs show for it is whether the restored tree passes its `check`.
 
 Two limits, as facts. Two jobs that share one persisted tool cache and build the same name, version and architecture at once are not supported: the second removes the first's unfinished prefix, and both then build into one path. A hosted runner's tool cache is the job's own. A tree found on the runner is found by name, version and architecture alone, so a plan that changes `build` under the same `version` uses the old tree on a runner whose tool cache persists: a changed `build` gets a new `version`. The hosted cache is not subject to that: its key holds a digest of the tool's commands, so a changed `build` never restores the old entry.
 

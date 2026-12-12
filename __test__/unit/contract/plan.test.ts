@@ -186,6 +186,38 @@ describe("setup and cache", () => {
 		}),
 	);
 
+	it.effect("decodes a cache beside a build tool and no install: the cache is the tool's", () =>
+		Effect.gen(function* () {
+			const plan = yield* decodePlan(withCache({ write: "tools", read: ["tools", "main"] }, { tools: [build({})] }));
+			assert.isUndefined(plan.setup?.install);
+			assert.strictEqual(plan.cache?.write, "tools");
+			// A build tool among others is enough, wherever it stands in the list.
+			yield* decodePlan(
+				withCache(
+					{ read: ["main"] },
+					{ tools: [{ kind: "biome", version: "2.3.14" }, download({ name: "other" }), build({})] },
+				),
+			);
+		}),
+	);
+
+	for (const [what, setup] of [
+		["a download", { tools: [download({})] }],
+		["a Biome", { tools: [{ kind: "biome", version: "2.3.14" }] }],
+		["a BATS", { tools: [{ kind: "bats", version: "1.14.0" }] }],
+		["a Biome and a download", { tools: [{ kind: "biome", source: "config" }, download({})] }],
+		["a runtime", { runtimes: [{ name: "node", version: "24.11.0" }] }],
+	] as const) {
+		it.effect(`refuses a cache beside ${what} and no install, at cache, with the rule's own sentence`, () =>
+			Effect.gen(function* () {
+				const plan = withCache({ write: "deps", read: [] }, setup);
+				assert.deepStrictEqual(yield* refusedAt(plan), [[key("cache")]]);
+				const error = yield* Effect.flip(decodePlan(plan));
+				assert.include(String(error), "cache needs setup.install or a build tool");
+			}),
+		);
+	}
+
 	it.effect("decodes tools as a list, each entry its own class, and refuses the object form", () =>
 		Effect.gen(function* () {
 			const plan = yield* decodePlan(

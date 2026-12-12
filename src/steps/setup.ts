@@ -56,6 +56,7 @@ import type { InstalledBats } from "../setup/bats.js";
 import { installBats, libraryRoot, namedLibraries } from "../setup/bats.js";
 import type { BiomeChoice, InstalledBiome } from "../setup/biome.js";
 import { chooseBiome, installBiomeAt } from "../setup/biome.js";
+import type { BuildCache } from "../setup/build-cache.js";
 import type { BuiltTool } from "../setup/build-tool.js";
 import { buildRoot, installBuild } from "../setup/build-tool.js";
 import type { CacheOutcome } from "../setup/dependency-cache.js";
@@ -337,6 +338,7 @@ export const runSetup = (
 	| ToolInstaller
 	| PackageManagerInstaller
 	| DependencyCache
+	| BuildCache
 	| ActionState
 	| ChildProcessSpawner.ChildProcessSpawner
 	| FileSystem.FileSystem
@@ -491,7 +493,11 @@ export const runSetup = (
 				case "build":
 					tools.push({
 						kind: "build",
-						...(yield* installBuild(step.tool, { ...toolContext, root: step.root }).pipe(Effect.mapError(failedWith))),
+						...(yield* installBuild(step.tool, {
+							...toolContext,
+							root: step.root,
+							...(context.cache === undefined ? {} : { cache: context.cache }),
+						}).pipe(Effect.mapError(failedWith))),
 					});
 					break;
 			}

@@ -103,7 +103,8 @@ export class Plan extends Schema.Class<Plan>("Plan")(
 				"What to set up after the checkout and before the operations: runtimes, a package manager, an install. Absent means nothing is set up.",
 		}),
 		cache: Schema.optionalKey(PlanCache).annotateKey({
-			description: "The dependency cache the install reads and writes. Needs setup.install. Absent means no cache.",
+			description:
+				"The cache the install's store and every build tool's tree are read from and written to. Needs setup.install or a tool of kind build in setup.tools. Absent means no cache.",
 		}),
 		failFast: Schema.optionalKey(Schema.Boolean).annotateKey({
 			description:
@@ -137,10 +138,15 @@ export class Plan extends Schema.Class<Plan>("Plan")(
 		.check(
 			Schema.makeFilter(
 				(plan) =>
-					plan.cache !== undefined && plan.setup?.install === undefined
-						? { path: ["cache"], issue: "cache needs setup.install" }
+					plan.cache !== undefined &&
+					plan.setup?.install === undefined &&
+					!(plan.setup?.tools ?? []).some((tool) => tool.kind === "build")
+						? { path: ["cache"], issue: "cache needs setup.install or a build tool" }
 						: undefined,
-				{ description: "A cache needs setup.install: the cache is the install's." },
+				{
+					description:
+						"A cache needs setup.install or a tool of kind build in setup.tools: the cache is the install's store or a built tool's tree.",
+				},
 			),
 		),
 ) {}

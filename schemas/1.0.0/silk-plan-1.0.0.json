@@ -514,13 +514,13 @@
 					"description": "A cache namespace: lower-case letters, digits, dots and underscores, 1 to 63 characters, starting with a letter or digit.",
 					"allOf": [
 						{
-							"description": "The namespace to save the install's cache under after a successful install. Left out means none is saved."
+							"description": "The namespace to save under: the install's store after a successful install, and the tree of each tool of kind build after it was built and checked in this run. Left out means none is saved."
 						}
 					]
 				},
 				"read": {
 					"type": "array",
-					"description": "The namespaces to restore from, in order, when the cache is not found under write. At most 8, each once.",
+					"description": "The namespaces to restore from, in order, when nothing is found under write: the newest entry of the same identity wins, the write namespace's first. At most 8, each once.",
 					"maxItems": 8,
 					"uniqueItems": true,
 					"items": {
@@ -535,7 +535,7 @@
 			],
 			"additionalProperties": false,
 			"title": "Plan cache",
-			"description": "The namespaces the dependency install's cache is written to and read from. Needs setup.install, and write or at least one read."
+			"description": "The namespaces the install's store and the trees of the tools the plan builds are written to and read from. Needs setup.install or a tool of kind build in setup.tools, which this document cannot state, and write or at least one read. A namespace is a name two plans share on purpose, not a boundary: the plan's commands are trusted and can reach the cache."
 		},
 		"RunOperationEncoded": {
 			"type": "object",

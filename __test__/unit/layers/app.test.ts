@@ -16,6 +16,7 @@ import type { checkoutLayer } from "../../../src/layers/checkout.js";
 import type { dependencyCacheLayer } from "../../../src/layers/dependency-cache.js";
 import type { post } from "../../../src/post.js";
 import { makeProgram, program } from "../../../src/program.js";
+import type { BuildCache } from "../../../src/setup/build-cache.js";
 import type { DependencyCache } from "../../../src/setup/dependency-cache.js";
 import { runnerInputs } from "../../utils/action-manifest.js";
 import type { SentRequest } from "../../utils/bot.js";
@@ -83,14 +84,14 @@ const _programNeedsNothingBeyondActionRun: [UnsatisfiedProgramRequirements] exte
 type MutuallyAssignable<A, B> = [A] extends [B] ? ([B] extends [A] ? true : A) : B;
 
 /**
- * The layer provides exactly the six services the program resolves, and
+ * The layer provides exactly the seven services the program resolves, and
  * cannot fail to build: every layer it composes has `never` in its error
  * channel (`OidcTokenIssuer.layerUnmasked` fails at use, not at construction), so a
  * layer-build failure is not a state the program has to handle.
  */
-const _layerProvidesTheSixServices: MutuallyAssignable<
+const _layerProvidesTheSevenServices: MutuallyAssignable<
 	ProvidesOfLayer<ReturnType<typeof makeAppLayer>>,
-	PlanSource | Reporter | Checkout | ToolInstaller | PackageManagerInstaller | DependencyCache
+	PlanSource | Reporter | Checkout | ToolInstaller | PackageManagerInstaller | DependencyCache | BuildCache
 > = true;
 
 const _layerCannotFailToBuild: [ErrorOfLayer<ReturnType<typeof makeAppLayer>>] extends [never] ? true : never = true;
@@ -101,7 +102,7 @@ const _layerCannotFailToBuild: [ErrorOfLayer<ReturnType<typeof makeAppLayer>>] e
  *
  * Layer side: the kit's live installer needs nothing beyond `ActionServices`
  * (a kit bump that added a requirement would name it here), and `makeAppLayer`
- * provides it (`_layerProvidesTheSixServices`; drop it from the layer and the
+ * provides it (`_layerProvidesTheSevenServices`; drop it from the layer and the
  * annotation on `makeAppLayer` stops compiling).
  *
  * Program side: the setup step resolves `ToolInstaller` inside a step body,
@@ -117,16 +118,20 @@ const _installerLayerNeedsNothingBeyondActionRun: [UnsatisfiedInstallerRequireme
 	: UnsatisfiedInstallerRequirements = true;
 
 /**
- * The positive control for the three `@ts-expect-error` proofs below and after: the full set of services is
+ * The positive control for the `@ts-expect-error` proofs below and after: the full set of services is
  * accepted, so each of them fails only for the one service it leaves out, and not for a changed parameter type or
  * a broken import (a bare `@ts-expect-error` is satisfied by any error on the next line). No directive here.
  */
 const _programAcceptsTheFullSet = (
-	full: Layer.Layer<PlanSource | Reporter | Checkout | ToolInstaller | PackageManagerInstaller | DependencyCache>,
+	full: Layer.Layer<
+		PlanSource | Reporter | Checkout | ToolInstaller | PackageManagerInstaller | DependencyCache | BuildCache
+	>,
 ) => makeProgram(() => full);
 
 const _programDemandsTheInstaller = (
-	withoutInstaller: Layer.Layer<PlanSource | Reporter | Checkout | PackageManagerInstaller | DependencyCache>,
+	withoutInstaller: Layer.Layer<
+		PlanSource | Reporter | Checkout | PackageManagerInstaller | DependencyCache | BuildCache
+	>,
 ) =>
 	// @ts-expect-error `makeProgram` needs a layer function that provides `ToolInstaller`
 	makeProgram(() => withoutInstaller);
@@ -150,7 +155,7 @@ const _managerInstallerLayerNeedsOnlyTheToolInstallerBeyondActionRun: [
 	: UnsatisfiedManagerInstallerRequirements = true;
 
 const _programDemandsTheManagerInstaller = (
-	withoutManagerInstaller: Layer.Layer<PlanSource | Reporter | Checkout | ToolInstaller | DependencyCache>,
+	withoutManagerInstaller: Layer.Layer<PlanSource | Reporter | Checkout | ToolInstaller | DependencyCache | BuildCache>,
 ) =>
 	// @ts-expect-error `makeProgram` needs a layer function that provides `PackageManagerInstaller`
 	makeProgram(() => withoutManagerInstaller);
@@ -189,10 +194,36 @@ const _dependencyCacheLayerNeedsOnlyTheActionCacheBeyondActionRun: [UnsatisfiedD
 	: UnsatisfiedDependencyCacheRequirements = true;
 
 const _programDemandsTheDependencyCache = (
-	withoutCache: Layer.Layer<PlanSource | Reporter | Checkout | ToolInstaller | PackageManagerInstaller>,
+	withoutCache: Layer.Layer<PlanSource | Reporter | Checkout | ToolInstaller | PackageManagerInstaller | BuildCache>,
 ) =>
 	// @ts-expect-error `makeProgram` needs a layer function that provides `DependencyCache`
 	makeProgram(() => withoutCache);
+
+/**
+ * `BuildCache` is the cache of a tool the plan builds, and is proven from both sides too.
+ *
+ * Layer side: `BuildCache.layerActions` needs the `ActionCache` and nothing else, so what `makeAppLayer` leaves of
+ * its requirements is `ActionServices` (`_layerNeedsNothingBeyondActionRun`). Program side: the setup step resolves
+ * it inside the build tool's body, which no layer's input channel can see, so `makeProgram` must refuse a layer
+ * function that does not provide it. `post` never builds a tool: its requirement is exactly `DependencyCache`
+ * (`_postNeedsExactlyTheDependencyCache`), so the cache of a built tool is not in `post.js`.
+ */
+type UnsatisfiedBuildCacheRequirements = Exclude<
+	RequirementsOfLayer<typeof BuildCache.layerActions>,
+	ActionServices | ActionCache
+>;
+
+const _buildCacheLayerNeedsOnlyTheActionCacheBeyondActionRun: [UnsatisfiedBuildCacheRequirements] extends [never]
+	? true
+	: UnsatisfiedBuildCacheRequirements = true;
+
+const _programDemandsTheBuildCache = (
+	withoutBuildCache: Layer.Layer<
+		PlanSource | Reporter | Checkout | ToolInstaller | PackageManagerInstaller | DependencyCache
+	>,
+) =>
+	// @ts-expect-error `makeProgram` needs a layer function that provides `BuildCache`
+	makeProgram(() => withoutBuildCache);
 
 type PostRequirementsBeyondActionRun = Exclude<RequirementsOfEffect<typeof post>, ActionServices>;
 
@@ -250,9 +281,9 @@ describe("checkoutLayer", () => {
 });
 
 describe("makeAppLayer", () => {
-	it("requires nothing beyond ActionServices, provides the six services and cannot fail to build", () => {
+	it("requires nothing beyond ActionServices, provides the seven services and cannot fail to build", () => {
 		assert.isTrue(_layerNeedsNothingBeyondActionRun);
-		assert.isTrue(_layerProvidesTheSixServices);
+		assert.isTrue(_layerProvidesTheSevenServices);
 		assert.isTrue(_layerCannotFailToBuild);
 		assert.isDefined(makeAppLayer({ _tag: "Inline", json: "{}" }));
 	});
@@ -282,6 +313,14 @@ describe("DependencyCache", () => {
 		assert.isTrue(_dependencyCacheLayerProvidesTheCache);
 		assert.isTrue(_dependencyCacheLayerNeedsNothingBeyondActionRun);
 		assert.isTrue(_dependencyCacheLayerCannotFailToBuild);
+	});
+});
+
+describe("BuildCache", () => {
+	it("needs only the ActionCache beyond ActionServices, the program demands it and post does not", () => {
+		assert.isTrue(_buildCacheLayerNeedsOnlyTheActionCacheBeyondActionRun);
+		assert.isDefined(_programDemandsTheBuildCache);
+		assert.isTrue(_postNeedsExactlyTheDependencyCache);
 	});
 });
 

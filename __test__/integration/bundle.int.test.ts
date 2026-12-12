@@ -2056,9 +2056,10 @@ describe("dist/ carries bats-mock's loader as inert text", () => {
 
 /**
  * The offsets of the raw control bytes in `text`: a C0 control other than tab, newline and carriage return, or DEL.
- * That is the builder's own rule (`BUNDLE_CONTROL_BYTES` in `@effected/plugin`), which does not count DEL, and the
- * pre-commit text lint's, which does. The loop reads char codes because a control character written into a regular
- * expression is itself a lint finding.
+ * That is the builder's own rule (`BUNDLE_CONTROL_BYTES` in `@effected/plugin`; its first linked copy did not count
+ * DEL) and the pre-commit text lint's. Only `dist/` is read: `pnpm validate` holds the copies under
+ * `.github/actions/local/dist` equal to a fresh build. The loop reads char codes because a control character
+ * written into a regular expression is itself a lint finding.
  */
 const rawControlOffsets = (text: string): ReadonlyArray<number> => {
 	const found: Array<number> = [];

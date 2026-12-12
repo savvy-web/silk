@@ -1,9 +1,11 @@
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
-import type { Layer, Scope } from "effect";
-import { Cause, Duration, Effect, Exit, Fiber, FileSystem, Option, Result } from "effect";
+import { ActionCache, ActionEnvironment, TestActionCacheService } from "@effected/github-actions";
+import type { Context, Scope } from "effect";
+import { Cause, Duration, Effect, Exit, Fiber, FileSystem, Layer, Option, Result } from "effect";
 import type { ChildProcess } from "effect/process";
-import { SetupBuild } from "../../../src/contract/setup.js";
+import { PlanCache, SetupBuild } from "../../../src/contract/setup.js";
+import { BuildCache } from "../../../src/setup/build-cache.js";
 import type { BuiltTool } from "../../../src/setup/build-tool.js";
 import { buildEnvironment, buildPrefix, buildRoot, installBuild } from "../../../src/setup/build-tool.js";
 import { SetupError } from "../../../src/setup/error.js";
@@ -94,7 +96,12 @@ interface Called {
  * Calls `installBuild` with every child's output piped and read (so nothing it prints reaches the test run's own), the
  * commands recorded and the log captured.
  */
-const call = (a: Arranged, tool: SetupBuild, extra: Partial<Parameters<typeof installBuild>[1]> = {}) =>
+const call = (
+	a: Arranged,
+	tool: SetupBuild,
+	extra: Partial<Parameters<typeof installBuild>[1]> = {},
+	cache: Layer.Layer<BuildCache> = BuildCache.layerTest(),
+) =>
 	Effect.gen(function* () {
 		const commands: Array<ChildProcess.Command> = [];
 		const logged: Array<LogLine> = [];
@@ -107,7 +114,7 @@ const call = (a: Arranged, tool: SetupBuild, extra: Partial<Parameters<typeof in
 					root: a.root,
 					killGrace: Duration.millis(300),
 					...extra,
-				}).pipe(Effect.provide(captureLogger(logged))),
+				}).pipe(Effect.provide(captureLogger(logged)), Effect.provide(cache)),
 				commands,
 			),
 		);
@@ -829,6 +836,537 @@ describe("installBuild", () => {
 				const infos = at(first.logged, "Info").filter((line) => line.startsWith("Build tool mini 1:"));
 				assert.strictEqual(infos.filter((line) => line.includes(prefix)).length, 1);
 				assert.include(infos.join("\n"), "built in this run");
+			}),
+		),
+	);
+});
+
+/** The namespaces of the cache cases: written and read under `main`. */
+const PLAN = new PlanCache({ write: "main", read: ["main"] });
+
+/** A plan that only reads. */
+const READ_ONLY = new PlanCache({ read: ["main"] });
+
+/** What a recorded save saw at the moment it was asked: the mark and the tree must already be there. */
+interface SavedCall {
+	readonly prefix: string;
+	readonly key: string;
+	readonly result: "written" | "exists" | { readonly operation: string; readonly reason: string };
+	readonly markThere: boolean;
+	readonly treeThere: boolean;
+}
+
+/**
+ * The real `BuildCache` over the kit's real `ActionCache` and its in-memory Actions cache service (real `tar`, the
+ * prefix match with the newest entry first), recording every restore and save. `a` is where the marks are looked for.
+ */
+const kitCache = (a: Arranged) =>
+	Effect.gen(function* () {
+		const service = yield* TestActionCacheService.make();
+		const real = BuildCache.layerActions.pipe(
+			Layer.provide(
+				ActionCache.layer.pipe(
+					Layer.provide(
+						Layer.mergeAll(ActionEnvironment.layerTest(service.env), service.httpClient, NodeServices.layer),
+					),
+				),
+			),
+		);
+		const restores: Array<{ readonly outcome: string; readonly key: Option.Option<string> }> = [];
+		const saves: Array<SavedCall> = [];
+		const layer = Layer.effect(
+			BuildCache,
+			Effect.gen(function* () {
+				const inner = yield* BuildCache;
+				return {
+					restore: (request) =>
+						inner.restore(request).pipe(Effect.tap((restored) => Effect.sync(() => restores.push(restored)))),
+					save: (prefix, key) =>
+						Effect.gen(function* () {
+							const markThere = yield* a.fs.exists(markOf(prefix));
+							const treeThere = yield* a.fs.exists(prefix);
+							const result = yield* inner.save(prefix, key);
+							saves.push({ prefix, key, result, markThere, treeThere });
+							return result;
+						}).pipe(Effect.orDie),
+				};
+			}),
+		).pipe(Layer.provide(real));
+		return { layer, restores, saves, entries: service.entries };
+	});
+
+/** A runner that has lost its tool cache: the tree and the mark are gone, the cache service is not. */
+const freshRunner = (a: Arranged, tool: SetupBuild) =>
+	Effect.gen(function* () {
+		const prefix = prefixOf(a, tool);
+		yield* a.fs.remove(prefix, { recursive: true, force: true });
+		yield* a.fs.remove(markOf(prefix), { force: true });
+	});
+
+/** The generation a key ends in, as a number. */
+const generationOfKey = (key: string): number => Number.parseInt(key.slice(key.lastIndexOf("-") + 1), 16);
+
+/** A `BuildCache` whose answers are the test's, recording each call. */
+const stubCache = (
+	answers: {
+		readonly restore?: (
+			request: Parameters<Context.Service.Shape<typeof BuildCache>["restore"]>[0],
+		) => ReturnType<Context.Service.Shape<typeof BuildCache>["restore"]>;
+		readonly save?: (prefix: string, key: string) => ReturnType<Context.Service.Shape<typeof BuildCache>["save"]>;
+	} = {},
+) => {
+	const restores: Array<string> = [];
+	const saves: Array<{ readonly prefix: string; readonly key: string }> = [];
+	const layer = BuildCache.layerTest({
+		restore: (request) =>
+			Effect.suspend(() => {
+				restores.push(request.prefix);
+				return (
+					answers.restore?.(request) ??
+					Effect.succeed({ outcome: "miss" as const, key: Option.some("k1"), problem: Option.none() })
+				);
+			}),
+		save: (prefix, key) =>
+			Effect.suspend(() => {
+				saves.push({ prefix, key });
+				return answers.save?.(prefix, key) ?? Effect.succeed("written" as const);
+			}),
+	});
+	return { layer, restores, saves };
+};
+
+describe("installBuild with a cache", () => {
+	it.live("a plan with no cache never touches the service, and the result says off", () =>
+		live(
+			Effect.gen(function* () {
+				const a = yield* arrange();
+				const tool = toolOf(a);
+				const cache = stubCache();
+				const tree = built(yield* call(a, tool, {}, cache.layer));
+				assert.strictEqual(tree.cache, "off");
+				assert.strictEqual(tree.origin, "build");
+				assert.deepStrictEqual([cache.restores, cache.saves], [[], []]);
+			}),
+		),
+	);
+
+	it.live("a tree on the runner is used and the cache is never asked: origin runner, cache off", () =>
+		live(
+			Effect.gen(function* () {
+				const a = yield* arrange();
+				const tool = toolOf(a);
+				built(yield* call(a, tool));
+				// The service dies if it is asked at all.
+				const called = yield* call(a, tool, { cache: PLAN }, BuildCache.layerTest());
+				const tree = built(called);
+				assert.strictEqual(tree.origin, "runner");
+				assert.strictEqual(tree.cache, "off");
+				assert.deepStrictEqual(yield* words(a), ["build", "check", "check"]);
+			}),
+		),
+	);
+
+	it.live("a miss builds, checks, marks and then saves under the key restore made: origin build, cache miss", () =>
+		live(
+			Effect.gen(function* () {
+				const a = yield* arrange();
+				const tool = toolOf(a);
+				const kit = yield* kitCache(a);
+				const called = yield* call(a, tool, { cache: PLAN }, kit.layer);
+				const tree = built(called);
+				assert.strictEqual(tree.origin, "build");
+				assert.strictEqual(tree.cache, "miss");
+				assert.deepStrictEqual(yield* words(a), ["build", "check"]);
+				assert.strictEqual(kit.restores.length, 1);
+				assert.strictEqual(kit.restores[0]?.outcome, "miss");
+				assert.strictEqual(kit.saves.length, 1);
+				const [saved] = kit.saves;
+				assert.strictEqual(saved?.result, "written");
+				assert.strictEqual(saved?.key, Option.getOrThrow(kit.restores[0]?.key ?? Option.none()));
+				assert.strictEqual(saved?.prefix, prefixOf(a, tool));
+				// Saved once the check passed and the mark was written, never before.
+				assert.isTrue(saved?.markThere, "saved before the mark");
+				assert.isTrue(saved?.treeThere);
+				assert.strictEqual(kit.entries().length, 1);
+				assert.deepStrictEqual(at(called.logged, "Warn"), []);
+			}),
+		),
+	);
+
+	it.live(
+		"a second run on a runner with no tree restores it: origin cache, cache hit, no build, marked, not saved",
+		() =>
+			live(
+				Effect.gen(function* () {
+					const a = yield* arrange();
+					const tool = toolOf(a);
+					const prefix = prefixOf(a, tool);
+					const kit = yield* kitCache(a);
+					built(yield* call(a, tool, { cache: PLAN }, kit.layer));
+					yield* freshRunner(a, tool);
+					yield* sleepReal(5);
+					const called = yield* call(a, tool, { cache: PLAN }, kit.layer);
+					const tree = built(called);
+					assert.strictEqual(tree.origin, "cache");
+					assert.strictEqual(tree.cache, "hit");
+					assert.deepStrictEqual(tree.pathPrepends, [`${prefix}/bin`]);
+					// The build did not run again, only the check of the restored tree.
+					assert.deepStrictEqual(yield* words(a), ["build", "check", "check"]);
+					assert.strictEqual(called.commands.length, 1);
+					assert.strictEqual(yield* a.fs.readFileString(`${prefix}/file`), "one");
+					assert.strictEqual(yield* a.fs.readFileString(markOf(prefix)), "");
+					// Not saved again, and the second run held no warning.
+					assert.strictEqual(kit.saves.length, 1);
+					assert.strictEqual(kit.entries().length, 1);
+					assert.deepStrictEqual(at(called.logged, "Warn"), []);
+					// The mark was written by the action after the check, and a third call finds the tree on the runner.
+					const third = built(yield* call(a, tool, { cache: PLAN }, BuildCache.layerTest()));
+					assert.strictEqual(third.origin, "runner");
+				}),
+			),
+	);
+
+	// Review focus 3: a restored tree that no longer works. The build reads the file `want` (outside the tree), so the
+	// tool and its identity stay the same while the entry stops passing its check, as one built on another image would.
+	describe("a restored tree whose check fails", () => {
+		const gated = (a: Arranged) =>
+			toolOf(a, {
+				build:
+					'echo build >> "$LOG"; if [ "$(cat "$WANT")" = one ]; then touch "$SILK_TOOL_PREFIX/old-only"; fi; cat "$WANT" > "$SILK_TOOL_PREFIX/file"',
+				check: 'echo check >> "$LOG"; test "$(cat "$SILK_TOOL_PREFIX/file")" = "$(cat "$WANT")"',
+				env: { LOG: { value: a.log }, WANT: { value: `${a.side}/want` } },
+			});
+
+		it.live("is one warning, deleted whole, built again and saved under a newer key: origin build, cache hit", () =>
+			live(
+				Effect.gen(function* () {
+					const a = yield* arrange();
+					const tool = gated(a);
+					const prefix = prefixOf(a, tool);
+					const kit = yield* kitCache(a);
+					yield* a.fs.writeFileString(`${a.side}/want`, "one");
+					built(yield* call(a, tool, { cache: PLAN }, kit.layer));
+					assert.isTrue(yield* a.fs.exists(`${prefix}/old-only`));
+					// The tree no longer works where it is restored: the entry says "one" and the runner now wants "two".
+					yield* freshRunner(a, tool);
+					yield* a.fs.writeFileString(`${a.side}/want`, "two");
+					yield* sleepReal(5);
+					const called = yield* call(a, tool, { cache: PLAN }, kit.layer);
+					const tree = built(called);
+					assert.strictEqual(tree.origin, "build");
+					assert.strictEqual(tree.cache, "hit");
+					// Run 1 built; run 2 checked the restored tree, which failed, then built and checked.
+					assert.deepStrictEqual(yield* words(a), ["build", "check", "check", "build", "check"]);
+					const warnings = at(called.logged, "Warn");
+					assert.strictEqual(warnings.length, 1);
+					assert.include(warnings[0] ?? "", "mini 1");
+					assert.include(warnings[0] ?? "", "restored from the cache");
+					assert.include(warnings[0] ?? "", "failed its check");
+					assert.include(warnings[0] ?? "", "exit code 1");
+					assert.include(warnings[0] ?? "", "deleted and built again");
+					// No file of the old tree survived into the new one.
+					assert.strictEqual(yield* a.fs.readFileString(`${prefix}/file`), "two");
+					assert.isFalse(yield* a.fs.exists(`${prefix}/old-only`), "a file of the restored tree survived");
+					assert.isTrue(yield* a.fs.exists(markOf(prefix)));
+					// Saved under this run's key, which is newer than the entry that was restored.
+					assert.strictEqual(kit.saves.length, 2);
+					const [first, second] = kit.saves;
+					assert.isTrue(second !== undefined && first !== undefined && second.key !== first.key);
+					assert.isTrue(generationOfKey(second?.key ?? "") > generationOfKey(first?.key ?? ""));
+					assert.isTrue(second?.markThere);
+					assert.strictEqual(second?.result, "written");
+					assert.strictEqual(kit.entries().length, 2);
+					// The next runner restores the rebuilt tree, not the one that stopped working.
+					yield* freshRunner(a, tool);
+					yield* sleepReal(5);
+					const third = built(yield* call(a, tool, { cache: PLAN }, kit.layer));
+					assert.strictEqual(third.origin, "cache");
+					assert.strictEqual(yield* a.fs.readFileString(`${prefix}/file`), "two");
+					assert.isFalse(yield* a.fs.exists(`${prefix}/old-only`));
+				}),
+			),
+		);
+
+		it.live("with no write namespace it is rebuilt and not saved", () =>
+			live(
+				Effect.gen(function* () {
+					const a = yield* arrange();
+					const tool = gated(a);
+					const kit = yield* kitCache(a);
+					yield* a.fs.writeFileString(`${a.side}/want`, "one");
+					built(yield* call(a, tool, { cache: PLAN }, kit.layer));
+					yield* freshRunner(a, tool);
+					yield* a.fs.writeFileString(`${a.side}/want`, "two");
+					const tree = built(yield* call(a, tool, { cache: READ_ONLY }, kit.layer));
+					assert.strictEqual(tree.origin, "build");
+					assert.strictEqual(tree.cache, "hit");
+					assert.strictEqual(kit.saves.length, 1);
+					assert.strictEqual(kit.entries().length, 1);
+				}),
+			),
+		);
+
+		it.live("whose check cannot be run fails setup like a tree on the runner, leaves no mark and builds nothing", () =>
+			live(
+				Effect.gen(function* () {
+					const a = yield* arrange();
+					const tool = toolOf(a);
+					const prefix = prefixOf(a, tool);
+					const cache = stubCache({
+						restore: () =>
+							Effect.gen(function* () {
+								yield* a.fs.makeDirectory(prefix, { recursive: true });
+								yield* a.fs.writeFileString(`${prefix}/file`, "restored");
+								return { outcome: "hit" as const, key: Option.some("k1"), problem: Option.none() };
+							}).pipe(Effect.orDie),
+					});
+					const called = yield* call(
+						a,
+						tool,
+						{ cache: PLAN, environment: { ...a.environment, PATH: "/nonexistent" } },
+						cache.layer,
+					);
+					assert.strictEqual(errorOf(called).message, "Checking mini 1 failed: its check command could not be run.");
+					assert.isFalse(yield* a.fs.exists(markOf(prefix)), "a mark was left");
+					assert.strictEqual(cache.saves.length, 0);
+					assert.deepStrictEqual(yield* words(a), []);
+					// The next run finds an unmarked prefix, removes it and builds.
+					const next = built(yield* call(a, tool, {}));
+					assert.strictEqual(next.origin, "build");
+					assert.strictEqual(yield* a.fs.readFileString(`${prefix}/file`), "one");
+				}),
+			),
+		);
+	});
+
+	it.live(
+		"a tree on the runner whose check fails is deleted with one warning, then the cache is asked as for no tree",
+		() =>
+			live(
+				Effect.gen(function* () {
+					const a = yield* arrange();
+					const tool = toolOf(a);
+					const prefix = prefixOf(a, tool);
+					built(yield* call(a, tool));
+					yield* a.fs.remove(`${prefix}/file`);
+					const cache = stubCache();
+					const called = yield* call(a, tool, { cache: PLAN }, cache.layer);
+					const tree = built(called);
+					assert.strictEqual(tree.origin, "build");
+					assert.strictEqual(tree.cache, "miss");
+					assert.strictEqual(cache.restores.length, 1);
+					assert.strictEqual(at(called.logged, "Warn").length, 1);
+					assert.deepStrictEqual(cache.saves, [{ prefix, key: "k1" }]);
+				}),
+			),
+	);
+
+	describe("a restore that does not give a usable tree leaves nothing for the build", () => {
+		// The build counts what it finds in its prefix before it writes anything.
+		const counting = (a: Arranged) =>
+			toolOf(a, {
+				build: 'ls -A "$SILK_TOOL_PREFIX" | wc -l | tr -d " " >> "$LOG"; printf one > "$SILK_TOOL_PREFIX/file"',
+			});
+
+		/** A restore that writes a file into the prefix and a directory beside it, and then answers `answer`. */
+		const leaving = (
+			a: Arranged,
+			tool: SetupBuild,
+			answer: Omit<Effect.Success<ReturnType<Context.Service.Shape<typeof BuildCache>["restore"]>>, "key">,
+		) =>
+			stubCache({
+				restore: () =>
+					Effect.gen(function* () {
+						const prefix = prefixOf(a, tool);
+						yield* a.fs.makeDirectory(`${prefix}/half-dir`, { recursive: true });
+						yield* a.fs.writeFileString(`${prefix}/half`, "extracted before it failed");
+						return { ...answer, key: Option.some("k1") };
+					}).pipe(Effect.orDie),
+			});
+
+		for (const [what, reason, status, sentence] of [
+			["fails", "archiveFailed", undefined, "(archiveFailed)"],
+			["is refused", "refused", 403, "(refused with status 403)"],
+			["times out", "timedOut", undefined, "timed out after 10 minutes"],
+		] as const) {
+			it.live(`a restore that ${what} is one warning and a build from an empty prefix, saved as a miss`, () =>
+				live(
+					Effect.gen(function* () {
+						const a = yield* arrange();
+						const tool = counting(a);
+						const prefix = prefixOf(a, tool);
+						const cache = leaving(a, tool, {
+							outcome: "miss",
+							problem: Option.some({ operation: "restore", reason, ...(status === undefined ? {} : { status }) }),
+						});
+						const called = yield* call(a, tool, { cache: PLAN }, cache.layer);
+						const tree = built(called);
+						assert.strictEqual(tree.origin, "build");
+						assert.strictEqual(tree.cache, "miss");
+						// What the restore left was gone when the build started.
+						assert.deepStrictEqual((yield* words(a)).slice(0, 1), ["0"]);
+						assert.isFalse(yield* a.fs.exists(`${prefix}/half`));
+						assert.isFalse(yield* a.fs.exists(`${prefix}/half-dir`));
+						const warnings = at(called.logged, "Warn");
+						assert.strictEqual(warnings.length, 1);
+						assert.include(warnings[0] ?? "", "mini 1");
+						assert.include(warnings[0] ?? "", sentence);
+						assert.include(warnings[0] ?? "", "built");
+						assert.deepStrictEqual(cache.saves, [{ prefix, key: "k1" }]);
+					}),
+				),
+			);
+		}
+
+		it.live("a miss that left files is a build from an empty prefix too", () =>
+			live(
+				Effect.gen(function* () {
+					const a = yield* arrange();
+					const tool = counting(a);
+					const cache = leaving(a, tool, { outcome: "miss", problem: Option.none() });
+					const called = yield* call(a, tool, { cache: PLAN }, cache.layer);
+					assert.strictEqual(built(called).cache, "miss");
+					assert.deepStrictEqual((yield* words(a)).slice(0, 1), ["0"]);
+					assert.deepStrictEqual(at(called.logged, "Warn"), []);
+				}),
+			),
+		);
+
+		it.live("a hit that left a file where the tree's directory should be is not a tree: one warning and a build", () =>
+			live(
+				Effect.gen(function* () {
+					const a = yield* arrange();
+					const tool = counting(a);
+					const prefix = prefixOf(a, tool);
+					const cache = stubCache({
+						restore: () =>
+							Effect.gen(function* () {
+								yield* a.fs.makeDirectory(`${a.root}/mini/1`, { recursive: true });
+								yield* a.fs.writeFileString(prefix, "a file, not a directory");
+								return { outcome: "hit" as const, key: Option.some("k1"), problem: Option.none() };
+							}).pipe(Effect.orDie),
+					});
+					const called = yield* call(a, tool, { cache: PLAN }, cache.layer);
+					const tree = built(called);
+					assert.strictEqual(tree.origin, "build");
+					assert.strictEqual(tree.cache, "hit");
+					assert.strictEqual(at(called.logged, "Warn").length, 1);
+					assert.deepStrictEqual(yield* words(a), ["0", "check"]);
+				}),
+			),
+		);
+	});
+
+	describe("a save", () => {
+		it.live("that fails is one warning and a successful setup", () =>
+			live(
+				Effect.gen(function* () {
+					const a = yield* arrange();
+					const tool = toolOf(a);
+					const prefix = prefixOf(a, tool);
+					const cache = stubCache({
+						save: () => Effect.succeed({ operation: "save" as const, reason: "refused" as const, status: 500 }),
+					});
+					const called = yield* call(a, tool, { cache: PLAN }, cache.layer);
+					const tree = built(called);
+					assert.strictEqual(tree.origin, "build");
+					assert.strictEqual(tree.cache, "miss");
+					assert.isTrue(yield* a.fs.exists(markOf(prefix)));
+					const warnings = at(called.logged, "Warn");
+					assert.strictEqual(warnings.length, 1);
+					assert.include(warnings[0] ?? "", "mini 1");
+					assert.include(warnings[0] ?? "", "save");
+					assert.include(warnings[0] ?? "", "refused with status 500");
+				}),
+			),
+		);
+
+		it.live("that times out says so, in one warning", () =>
+			live(
+				Effect.gen(function* () {
+					const a = yield* arrange();
+					const tool = toolOf(a);
+					const cache = stubCache({
+						save: () => Effect.succeed({ operation: "save" as const, reason: "timedOut" as const }),
+					});
+					const called = yield* call(a, tool, { cache: PLAN }, cache.layer);
+					built(called);
+					const warnings = at(called.logged, "Warn");
+					assert.strictEqual(warnings.length, 1);
+					assert.include(warnings[0] ?? "", "timed out after 10 minutes");
+				}),
+			),
+		);
+
+		it.live("that finds the key taken is no warning", () =>
+			live(
+				Effect.gen(function* () {
+					const a = yield* arrange();
+					const tool = toolOf(a);
+					const cache = stubCache({ save: () => Effect.succeed("exists" as const) });
+					const called = yield* call(a, tool, { cache: PLAN }, cache.layer);
+					built(called);
+					assert.deepStrictEqual(at(called.logged, "Warn"), []);
+				}),
+			),
+		);
+
+		it.live("is not asked of a plan with no write namespace, whether the restore hit or missed", () =>
+			live(
+				Effect.gen(function* () {
+					const a = yield* arrange();
+					const tool = toolOf(a);
+					const kit = yield* kitCache(a);
+					// Nothing to restore: a miss, built and not saved.
+					const first = built(yield* call(a, tool, { cache: READ_ONLY }, kit.layer));
+					assert.strictEqual(first.origin, "build");
+					assert.strictEqual(first.cache, "miss");
+					assert.strictEqual(kit.saves.length, 0);
+					assert.strictEqual(kit.entries().length, 0);
+					// An entry another plan wrote: restored, and still nothing saved.
+					yield* freshRunner(a, tool);
+					yield* sleepReal(5);
+					built(yield* call(a, tool, { cache: PLAN }, kit.layer));
+					assert.strictEqual(kit.saves.length, 1);
+					yield* freshRunner(a, tool);
+					const again = built(yield* call(a, tool, { cache: READ_ONLY }, kit.layer));
+					assert.strictEqual(again.origin, "cache");
+					assert.strictEqual(again.cache, "hit");
+					assert.strictEqual(kit.saves.length, 1);
+					assert.strictEqual(kit.entries().length, 1);
+				}),
+			),
+		);
+
+		it.live("is not asked of a build that failed or of a check that failed after it", () =>
+			live(
+				Effect.gen(function* () {
+					const a = yield* arrange();
+					const failing = toolOf(a, { build: "exit 3" });
+					const cache = stubCache();
+					errorOf(yield* call(a, failing, { cache: PLAN }, cache.layer));
+					const unchecked = toolOf(a, { name: "other", check: "exit 1" });
+					errorOf(yield* call(a, unchecked, { cache: PLAN }, cache.layer));
+					assert.strictEqual(cache.restores.length, 2);
+					assert.deepStrictEqual(cache.saves, []);
+				}),
+			),
+		);
+	});
+
+	it.live("logs the cache's answer in one Info line without the prefix", () =>
+		live(
+			Effect.gen(function* () {
+				const a = yield* arrange();
+				const tool = toolOf(a);
+				const prefix = prefixOf(a, tool);
+				const called = yield* call(a, tool, { cache: PLAN }, stubCache().layer);
+				const lines = at(called.logged, "Info").filter(
+					(line) => line.startsWith("Build tool mini 1:") && line.includes(" the cache"),
+				);
+				// What the restore found and what the save did.
+				assert.strictEqual(lines.length, 2);
+				for (const line of lines) assert.notInclude(line, prefix);
 			}),
 		),
 	);

@@ -34,6 +34,7 @@ import {
 	SetupRuntime,
 } from "../../src/contract/setup.js";
 import { RunFailedError, makeProgram } from "../../src/program.js";
+import { BuildCache } from "../../src/setup/build-cache.js";
 import { DependencyCache, DependencyCacheState } from "../../src/setup/dependency-cache.js";
 import { STATE_KEYS } from "../../src/state.js";
 import { CheckoutStepError } from "../../src/steps/checkout.js";
@@ -114,6 +115,8 @@ interface Arrangement {
 	readonly managerInstaller?: Layer.Layer<PackageManagerInstaller>;
 	/** The dependency cache; the double that dies on any call, unless a test answers for it. */
 	readonly dependencyCache?: Layer.Layer<DependencyCache>;
+	/** The cache of a built tool; the double that dies on any call, unless a test answers for it. */
+	readonly buildCache?: Layer.Layer<BuildCache>;
 	/** Called inside the plan source's `resolve`, with the outputs recorded up to that moment. */
 	readonly onResolve?: (outputs: ActionOutputsRecording) => void;
 }
@@ -176,7 +179,9 @@ const runProgram = (arrangement: Arrangement) =>
 					}),
 				).pipe(Layer.provide(inner));
 			const program = makeProgram(
-				(): Layer.Layer<PlanSource | Reporter | Checkout | ToolInstaller | PackageManagerInstaller | DependencyCache> =>
+				(): Layer.Layer<
+					PlanSource | Reporter | Checkout | ToolInstaller | PackageManagerInstaller | DependencyCache | BuildCache
+				> =>
 					Layer.mergeAll(
 						observed(planSourceLayer(arrangement.plan)),
 						reported(reporterRecordingLayer(events)),
@@ -184,6 +189,7 @@ const runProgram = (arrangement: Arrangement) =>
 						arrangement.installer ?? ToolInstaller.layerTest(),
 						arrangement.managerInstaller ?? PackageManagerInstaller.layerTest(),
 						arrangement.dependencyCache ?? DependencyCache.layerTest(),
+						arrangement.buildCache ?? BuildCache.layerTest(),
 					),
 			);
 			const exit = yield* Effect.exit(

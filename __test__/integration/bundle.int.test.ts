@@ -1254,6 +1254,243 @@ describe("dist/ run as the runner runs it", () => {
 			assert.strictEqual(run.post.status, 0, run.post.stdout + run.post.stderr);
 		}, 30_000);
 
+		// The cache of a built tool, through the built bundle and the kit's in-memory Actions cache service behind a loopback
+		// server. The runner's tool cache is one directory of the test's own for every run (the entry's version is a digest of
+		// the tree's path, as on a real runner, where the path never changes), emptied between runs: a runner that has lost it.
+		describe("the cache of a built tool", () => {
+			/** `RUNNER_TOOL_CACHE`, a log of what the build and the check did and the file the tree must match, in a directory of the test's own. */
+			const scratch = async <A>(
+				use: (dirs: {
+					readonly toolCache: string;
+					readonly side: string;
+					readonly want: string;
+					readonly log: string;
+				}) => Promise<A>,
+			) => {
+				const root = mkdtempSync(join(tmpdir(), "action-build-cache-"));
+				const toolCache = join(root, "toolcache");
+				const side = join(root, "side");
+				mkdirSync(toolCache);
+				mkdirSync(side);
+				try {
+					return await use({ toolCache, side, want: join(side, "want"), log: join(side, "log") });
+				} finally {
+					rmSync(root, { recursive: true, force: true });
+				}
+			};
+
+			/**
+			 * A tool whose tree holds `bin/tool`, a copy of the file `WANT` names when it was built. Its check passes only while
+			 * the tree and that file agree, so a tree restored after the file changed is one that no longer works. Its own `env`
+			 * names the log, so a run that builds appends the word `build` and every check appends `check`.
+			 */
+			const planFor = (want: string, log: string, cache: unknown) => ({
+				...withSetup(
+					{
+						tools: [
+							{
+								kind: "build",
+								name: "kcov",
+								version: "43",
+								build: `echo build >> "$LOG"; mkdir -p "$SILK_TOOL_PREFIX/bin"; cat "$WANT" > "$SILK_TOOL_PREFIX/bin/tool"`,
+								check: `echo check >> "$LOG"; test "$(cat "$SILK_TOOL_PREFIX/bin/tool")" = "$(cat "$WANT")"`,
+								path: ["bin"],
+								env: { LOG: { value: log }, WANT: { value: want }, TREE_FILE: { path: "bin/tool" } },
+							},
+						],
+					},
+					[{ id: "tree", command: 'printf "TREE=%s\\n" "$(cat "$TREE_FILE")"' }],
+				),
+				cache,
+			});
+
+			const wordsIn = (log: string): ReadonlyArray<string> =>
+				existsSync(log)
+					? readFileSync(log, "utf8")
+							.split("\n")
+							.filter((line) => line !== "")
+					: [];
+
+			const warningsOf = (run: ActionRun) =>
+				linesOf(run.main.stdout + run.main.stderr + run.post.stdout + run.post.stderr).filter((line) =>
+					line.startsWith("::warning::"),
+				);
+
+			const toolOf = (result: Record<string, unknown>) =>
+				(result.setup as { readonly tools: ReadonlyArray<Record<string, unknown>> }).tools[0];
+
+			it("builds and saves, then a fresh runner restores it with no build, and a restored tree that no longer works is rebuilt and saved newer", async () => {
+				const service = await startFakeCache();
+				try {
+					await scratch(async ({ toolCache, want, log }) => {
+						const plan = planFor(want, log, { write: "tools", read: [] });
+						const run = (): Promise<ActionRun> =>
+							runBundleAsync({
+								distDir,
+								inputs: runnerInputs({ plan: JSON.stringify(plan) }),
+								runner: { RUNNER_TOOL_CACHE: toolCache, ...service.runnerEnv },
+							});
+						/** A runner that has lost its tool cache, and a clock that has moved on. */
+						const freshRunner = async () => {
+							rmSync(toolCache, { recursive: true, force: true });
+							mkdirSync(toolCache);
+							await sleep(20);
+						};
+						const keyPattern = /^tools-build-linux-x64-none-kcov@43-[0-9a-f]{16}-[0-9a-f]+$/u;
+
+						// 1. Nothing is cached: built, checked, marked and saved in main.
+						writeFileSync(want, "a");
+						const first = await run();
+						assert.strictEqual(first.main.status, 0, first.main.stdout + first.main.stderr);
+						const firstResult = await resultOf(first, "a built tool, first run");
+						assert.deepStrictEqual(toolOf(firstResult), {
+							kind: "build",
+							name: "kcov",
+							version: "43",
+							origin: "build",
+							cache: "miss",
+						});
+						assert.include(linesOf(first.main.stdout), "TREE=a");
+						assert.deepStrictEqual(wordsIn(log), ["build", "check"]);
+						assert.deepStrictEqual(warningsOf(first), []);
+						assert.strictEqual(first.post.status, 0, first.post.stdout + first.post.stderr);
+						const afterFirst = service.entries();
+						assert.strictEqual(afterFirst.length, 1);
+						assert.match(afterFirst[0]?.key ?? "", keyPattern);
+						assert.isAbove(afterFirst[0]?.size ?? 0, 0);
+						assert.isTrue(afterFirst[0]?.finalized);
+						// Only main talks to the cache of a built tool: post saves no store here, so nothing came from it.
+						assert.notInclude(first.post.stdout, "cache");
+
+						// 2. A fresh runner: the tree comes back from the cache and its build does not run again.
+						await freshRunner();
+						const second = await run();
+						assert.strictEqual(second.main.status, 0, second.main.stdout + second.main.stderr);
+						assert.deepStrictEqual(toolOf(await resultOf(second, "a built tool, second run")), {
+							kind: "build",
+							name: "kcov",
+							version: "43",
+							origin: "cache",
+							cache: "hit",
+						});
+						assert.include(linesOf(second.main.stdout), "TREE=a");
+						// The marker: the build appended `build` once, and the second run only checked what it restored.
+						assert.deepStrictEqual(wordsIn(log), ["build", "check", "check"]);
+						assert.deepStrictEqual(warningsOf(second), []);
+						assert.strictEqual(service.entries().length, 1, "a tree that passed its check was saved again");
+						assert.include(second.main.stdout, "restored its tree from the cache");
+
+						// 3. A fresh runner whose file has changed: the restored tree fails its check, is deleted, built again and
+						// saved under a key newer than the entry it replaced, and the entry that stopped working stays where it was.
+						await freshRunner();
+						writeFileSync(want, "b");
+						const third = await run();
+						assert.strictEqual(third.main.status, 0, third.main.stdout + third.main.stderr);
+						assert.deepStrictEqual(toolOf(await resultOf(third, "a built tool, third run")), {
+							kind: "build",
+							name: "kcov",
+							version: "43",
+							origin: "build",
+							cache: "hit",
+						});
+						assert.include(linesOf(third.main.stdout), "TREE=b");
+						assert.deepStrictEqual(wordsIn(log), ["build", "check", "check", "check", "build", "check"]);
+						const warnings = warningsOf(third);
+						assert.strictEqual(warnings.length, 1, warnings.join("\n"));
+						assert.include(warnings[0] ?? "", "Build tool kcov 43: the tree restored from the cache failed its check");
+						assert.include(warnings[0] ?? "", "deleted and built again");
+						assert.strictEqual(third.post.status, 0, third.post.stdout + third.post.stderr);
+						const keys = service.entries().map((entry) => entry.key);
+						assert.strictEqual(keys.length, 2, `expected a second entry, the cache holds ${JSON.stringify(keys)}`);
+						assert.strictEqual(keys[0], afterFirst[0]?.key);
+						assert.match(keys[1] ?? "", keyPattern);
+						const generation = (key: string) => Number.parseInt(key.slice(key.lastIndexOf("-") + 1), 16);
+						assert.isAbove(generation(keys[1] ?? ""), generation(keys[0] ?? ""));
+
+						// 4. Another fresh runner restores the newest tree of the identity, the rebuilt one.
+						await freshRunner();
+						const fourth = await run();
+						assert.strictEqual(fourth.main.status, 0, fourth.main.stdout + fourth.main.stderr);
+						assert.deepStrictEqual(toolOf(await resultOf(fourth, "a built tool, fourth run")), {
+							kind: "build",
+							name: "kcov",
+							version: "43",
+							origin: "cache",
+							cache: "hit",
+						});
+						assert.include(linesOf(fourth.main.stdout), "TREE=b");
+						assert.strictEqual(service.entries().length, 2);
+						assert.deepStrictEqual(warningsOf(fourth), []);
+					});
+				} finally {
+					await service.close();
+				}
+			}, 120_000);
+
+			it("with no cache service reachable from here it is one warning and a build, and the tool is set up", async () => {
+				await scratch(async ({ toolCache, want, log }) => {
+					writeFileSync(want, "a");
+					const run = await runBundleAsync({
+						distDir,
+						inputs: runnerInputs({ plan: JSON.stringify(planFor(want, log, { write: "tools", read: [] })) }),
+						// The harness sets neither `ACTIONS_RESULTS_URL` nor `ACTIONS_RUNTIME_TOKEN`.
+						runner: { RUNNER_TOOL_CACHE: toolCache },
+					});
+					assert.strictEqual(run.main.status, 0, run.main.stdout + run.main.stderr);
+					const result = await resultOf(run, "a built tool, no cache service");
+					assert.deepStrictEqual(toolOf(result), {
+						kind: "build",
+						name: "kcov",
+						version: "43",
+						origin: "build",
+						cache: "miss",
+					});
+					assert.include(linesOf(run.main.stdout), "TREE=a");
+					// The restore says so once, and so does the save that follows it: nothing else.
+					const warnings = warningsOf(run);
+					assert.strictEqual(warnings.length, 2, warnings.join("\n"));
+					assert.include(warnings[0] ?? "", "could not restore its tree from the cache (misconfigured)");
+					assert.include(warnings[1] ?? "", "could not save its tree to the cache (misconfigured)");
+					assert.strictEqual(run.post.status, 0, run.post.stdout + run.post.stderr);
+				});
+			}, 60_000);
+
+			it("a plan that only reads restores and never saves", async () => {
+				const service = await startFakeCache();
+				try {
+					await scratch(async ({ toolCache, want, log }) => {
+						writeFileSync(want, "a");
+						const run = (cache: unknown): Promise<ActionRun> =>
+							runBundleAsync({
+								distDir,
+								inputs: runnerInputs({ plan: JSON.stringify(planFor(want, log, cache)) }),
+								runner: { RUNNER_TOOL_CACHE: toolCache, ...service.runnerEnv },
+							});
+						const first = await run({ read: ["tools"] });
+						assert.strictEqual(first.main.status, 0, first.main.stdout + first.main.stderr);
+						assert.strictEqual(toolOf(await resultOf(first, "a read-only plan, nothing to read"))?.cache, "miss");
+						assert.deepStrictEqual(service.entries(), [], "a plan with no write saved");
+						// Another plan writes it; a reader then restores it and saves nothing.
+						rmSync(toolCache, { recursive: true, force: true });
+						mkdirSync(toolCache);
+						assert.strictEqual((await run({ write: "tools", read: [] })).main.status, 0);
+						assert.strictEqual(service.entries().length, 1);
+						rmSync(toolCache, { recursive: true, force: true });
+						mkdirSync(toolCache);
+						await sleep(20);
+						const reader = await run({ read: ["tools"] });
+						assert.strictEqual(reader.main.status, 0, reader.main.stdout + reader.main.stderr);
+						const tool = toolOf(await resultOf(reader, "a read-only plan, an entry to read"));
+						assert.strictEqual(tool?.origin, "cache");
+						assert.strictEqual(tool?.cache, "hit");
+						assert.strictEqual(service.entries().length, 1);
+					});
+				} finally {
+					await service.close();
+				}
+			}, 120_000);
+		});
+
 		// Without a usable HOME the libraries have nowhere to go: the built bundle refuses before any request, and a plan
 		// that names no library needs no HOME at all.
 		it("bats libraries with no HOME fail setup with the fixed message, before anything is requested", async () => {

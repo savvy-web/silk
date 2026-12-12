@@ -704,23 +704,23 @@ export class PlanSetup extends Schema.Class<PlanSetup>("PlanSetup")(
 		),
 ) {}
 
-/** The dependency cache a plan reads and writes. */
+/** The cache a plan reads and writes: the install's store and the tree of each tool the plan builds. */
 export class PlanCache extends Schema.Class<PlanCache>("PlanCache")(
 	Schema.Struct({
 		write: Schema.optionalKey(Namespace).annotateKey({
 			description:
-				"The namespace to save the install's cache under after a successful install. Left out means none is saved.",
+				"The namespace to save under: the install's store after a successful install, and the tree of each tool of kind build after it was built and checked in this run. Left out means none is saved.",
 		}),
 		read: Schema.Array(Namespace)
 			.annotate({
-				description: `The namespaces to restore from, in order, when the cache is not found under write. At most ${MAX_READ_NAMESPACES}, each once.`,
+				description: `The namespaces to restore from, in order, when nothing is found under write: the newest entry of the same identity wins, the write namespace's first. At most ${MAX_READ_NAMESPACES}, each once.`,
 			})
 			.check(Schema.isMaxLength(MAX_READ_NAMESPACES), Schema.isUnique()),
 	})
 		.annotate({
 			title: "Plan cache",
 			description:
-				"The namespaces the dependency install's cache is written to and read from. Needs setup.install, and write or at least one read.",
+				"The namespaces the install's store and the trees of the tools the plan builds are written to and read from. Needs setup.install or a tool of kind build in setup.tools, which this document cannot state, and write or at least one read. A namespace is a name two plans share on purpose, not a boundary: the plan's commands are trusted and can reach the cache.",
 		})
 		.check(
 			Schema.makeFilter(

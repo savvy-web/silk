@@ -48,6 +48,7 @@ import { emptyRun, timedPhase, toResult, withPhase } from "./run.js";
 import type { InputError, Inputs, PlanInput } from "./schema/inputs.js";
 import { readInputs } from "./schema/inputs.js";
 import { emitOutputs } from "./schema/outputs.js";
+import type { BuildCache } from "./setup/build-cache.js";
 import type { DependencyCache } from "./setup/dependency-cache.js";
 import { STATE_KEYS, StartTimeState } from "./state.js";
 import type { CheckoutStepError } from "./steps/checkout.js";
@@ -139,7 +140,14 @@ const runPhases = (
 	| SetupStepError
 	| UnsupportedRunnerError
 	| RunFailedError,
-	RuntimeServices | PlanSource | Reporter | Checkout | ToolInstaller | PackageManagerInstaller | DependencyCache
+	| RuntimeServices
+	| PlanSource
+	| Reporter
+	| Checkout
+	| ToolInstaller
+	| PackageManagerInstaller
+	| DependencyCache
+	| BuildCache
 > =>
 	Effect.gen(function* () {
 		const logger = yield* ActionLogger;
@@ -349,7 +357,7 @@ export const makeProgram = <R>(
 	layerFor: (
 		plan: PlanInput,
 	) => Layer.Layer<
-		PlanSource | Reporter | Checkout | ToolInstaller | PackageManagerInstaller | DependencyCache,
+		PlanSource | Reporter | Checkout | ToolInstaller | PackageManagerInstaller | DependencyCache | BuildCache,
 		never,
 		R
 	>,

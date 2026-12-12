@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import {
@@ -25,6 +26,8 @@ import {
 	SetupPackageManager,
 	SetupRuntime,
 } from "../../../src/contract/setup.js";
+import type { BuildRequest, BuildRestored } from "../../../src/setup/build-cache.js";
+import { BuildCache } from "../../../src/setup/build-cache.js";
 import type { CacheRequest, CacheRestored } from "../../../src/setup/dependency-cache.js";
 import { DependencyCache, DependencyCacheState } from "../../../src/setup/dependency-cache.js";
 import { SetupError } from "../../../src/setup/error.js";
@@ -127,6 +130,8 @@ const setUp = (
 		readonly cache?: PlanCache;
 		/** What the cache answers to a restore; the request it was asked is recorded. Left out, the cache dies if called. */
 		readonly restore?: (request: CacheRequest) => CacheRestored;
+		/** The cache of a built tool; the double that dies on any call, unless a test answers for it. */
+		readonly buildCache?: Layer.Layer<BuildCache>;
 		/** Makes saving state fail. */
 		readonly stateFails?: boolean;
 		/** Files written into the workspace before setup runs, by name. */
@@ -267,7 +272,17 @@ const setUp = (
 						...(options.withToolCache === true ? { RUNNER_TOOL_CACHE: toolCache } : {}),
 					},
 					...(options.cache === undefined ? {} : { cache: options.cache }),
-				}).pipe(Effect.provide(Layer.mergeAll(installer, cacheLayer, stateLayer, captureLogger(lines)))),
+				}).pipe(
+					Effect.provide(
+						Layer.mergeAll(
+							installer,
+							cacheLayer,
+							options.buildCache ?? BuildCache.layerTest(),
+							stateLayer,
+							captureLogger(lines),
+						),
+					),
+				),
 			);
 			// Read while the workspace still exists: the scope removes it when this effect ends.
 			const written: Record<string, string> = {};
@@ -1870,6 +1885,181 @@ describe("runSetup", () => {
 			}),
 		);
 
+		describe("the cache of a built tool", () => {
+			const plan = new PlanCache({ write: "main", read: ["main", "pr.12"] });
+			const pnpm = new SetupPackageManager({ name: "pnpm", version: "12.10.1" });
+
+			/** A `BuildCache` that records each request and answers as the test says. */
+			const recordingBuildCache = (
+				answer: (request: BuildRequest) => Effect.Effect<BuildRestored> = () =>
+					Effect.succeed({ outcome: "miss", key: Option.some("k1"), problem: Option.none() }),
+			) => {
+				const requests: Array<BuildRequest> = [];
+				const saves: Array<{ readonly prefix: string; readonly key: string }> = [];
+				const layer = BuildCache.layerTest({
+					restore: (request) =>
+						Effect.suspend(() => {
+							requests.push(request);
+							return answer(request);
+						}),
+					save: (prefix, key) =>
+						Effect.sync(() => {
+							saves.push({ prefix, key });
+							return "written" as const;
+						}),
+				});
+				return { layer, requests, saves };
+			};
+
+			it.live("a cache beside a build tool and no install asks only the build cache, with what the tree is for", () =>
+				Effect.gen(function* () {
+					const kcov = buildOf("kcov");
+					const cache = recordingBuildCache();
+					// No dependency cache is stubbed: it dies if setup asks it, and no state is saved for post.
+					const { exit, toolCache, saved, workspace } = yield* setUp(new PlanSetup({ tools: [kcov] }), {
+						withToolCache: true,
+						environment: { ...base, ImageOS: "ubuntu24" },
+						cache: plan,
+						buildCache: cache.layer,
+					});
+					assert.isTrue(Exit.isSuccess(exit), Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "");
+					if (!Exit.isSuccess(exit)) return;
+					assert.strictEqual(cache.requests.length, 1);
+					const [asked] = cache.requests;
+					assert.deepStrictEqual(asked?.cache, plan);
+					assert.strictEqual(asked?.tool.name, "kcov");
+					assert.strictEqual(asked?.tool.build, kcov.build);
+					assert.deepStrictEqual(asked?.host, host);
+					assert.strictEqual(asked?.environment.ImageOS, "ubuntu24");
+					assert.strictEqual(asked?.prefix, prefixIn(toolCache, "kcov"));
+					assert.deepStrictEqual(cache.saves, [{ prefix: prefixIn(toolCache, "kcov"), key: "k1" }]);
+					assert.deepStrictEqual(saved, []);
+					assert.isDefined(workspace);
+					assert.deepStrictEqual(exit.value.report, {
+						runtimes: [],
+						tools: [{ kind: "build", name: "kcov", version: "1", origin: "build", cache: "miss" }],
+					});
+				}),
+			);
+
+			it.live("a restored tree is reported as origin cache and cache hit, and nothing is saved", () =>
+				Effect.gen(function* () {
+					const kcov = buildOf("kcov", { path: ["bin"] });
+					const cache = recordingBuildCache((request) =>
+						Effect.promise(async () => {
+							await mkdir(request.prefix, { recursive: true });
+							await writeFile(`${request.prefix}/f`, "restored");
+							return { outcome: "hit" as const, key: Option.some("k1"), problem: Option.none() };
+						}),
+					);
+					const { exit, toolCache } = yield* setUp(new PlanSetup({ tools: [kcov] }), {
+						withToolCache: true,
+						environment: base,
+						cache: plan,
+						buildCache: cache.layer,
+					});
+					assert.isTrue(Exit.isSuccess(exit), Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "");
+					if (!Exit.isSuccess(exit)) return;
+					assert.deepStrictEqual(exit.value.report.tools, [
+						{ kind: "build", name: "kcov", version: "1", origin: "cache", cache: "hit" },
+					]);
+					assert.deepStrictEqual(exit.value.pathPrepends, [`${prefixIn(toolCache, "kcov")}/bin`]);
+					assert.deepStrictEqual(cache.saves, []);
+				}),
+			);
+
+			it.live("a plan with no cache never asks the build cache, whatever it builds", () =>
+				Effect.gen(function* () {
+					const cache = recordingBuildCache();
+					const { exit } = yield* setUp(new PlanSetup({ tools: [buildOf("kcov")] }), {
+						withToolCache: true,
+						environment: base,
+						buildCache: cache.layer,
+					});
+					assert.isTrue(Exit.isSuccess(exit), Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "");
+					assert.deepStrictEqual([cache.requests, cache.saves], [[], []]);
+					if (Exit.isSuccess(exit)) assert.strictEqual(exit.value.report.tools?.[0]?.kind, "build");
+				}),
+			);
+
+			it.live("a tool that is not built never asks it, and neither does a plan whose tools are not builds", () =>
+				Effect.gen(function* () {
+					const cache = recordingBuildCache();
+					const { exit } = yield* setUp(new PlanSetup({ tools: [biomeAt, actionlint] }), {
+						environment: base,
+						buildCache: cache.layer,
+					});
+					assert.isTrue(Exit.isSuccess(exit), Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "");
+					assert.deepStrictEqual(cache.requests, []);
+				}),
+			);
+
+			it.live("with an install too, the store and each built tree are restored from the same namespaces", () =>
+				Effect.gen(function* () {
+					const store = "/home/runner/.local/share/pnpm/store";
+					const key = "main-store-linux-x64-pnpm@12.10.1-0123456789abcdef";
+					const cache = recordingBuildCache();
+					const setup = new PlanSetup({
+						runtimes: [node],
+						packageManager: pnpm,
+						install: new SetupInstall({ mode: "frozen", ignoreScripts: true }),
+						tools: [buildOf("kcov"), buildOf("zig")],
+					});
+					const { exit, requests, toolCache } = yield* setUp(setup, {
+						managerScript: managerWithInstallScript("12.10.1", "printf wrote > installed"),
+						withToolCache: true,
+						environment: { ...base, HOME: "/home/runner" },
+						cache: plan,
+						buildCache: cache.layer,
+						restore: () => ({
+							outcome: "miss",
+							state: Option.some(new DependencyCacheState({ paths: [store], key, exact: false, installed: false })),
+							matched: Option.none(),
+							problem: Option.none(),
+						}),
+					});
+					assert.isTrue(Exit.isSuccess(exit), Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "");
+					if (!Exit.isSuccess(exit)) return;
+					assert.strictEqual(requests.length, 1);
+					assert.deepStrictEqual(requests[0]?.request.cache, plan);
+					assert.deepStrictEqual(
+						cache.requests.map((request) => [request.tool.name, request.prefix, request.cache]),
+						[
+							["kcov", prefixIn(toolCache, "kcov"), plan],
+							["zig", prefixIn(toolCache, "zig"), plan],
+						],
+					);
+					assert.strictEqual(exit.value.report.install?.cache, "miss");
+					assert.deepStrictEqual(
+						exit.value.report.tools?.map((tool) => (tool.kind === "build" ? tool.cache : "")),
+						["miss", "miss"],
+					);
+				}),
+			);
+
+			it.live("a build cache that fails nothing but answers a problem still sets the tool up", () =>
+				Effect.gen(function* () {
+					const cache = recordingBuildCache(() =>
+						Effect.succeed({
+							outcome: "miss",
+							key: Option.some("k1"),
+							problem: Option.some({ operation: "restore", reason: "unreachable" }),
+						}),
+					);
+					const { exit, lines } = yield* setUp(new PlanSetup({ tools: [buildOf("kcov")] }), {
+						withToolCache: true,
+						environment: base,
+						cache: plan,
+						buildCache: cache.layer,
+					});
+					assert.isTrue(Exit.isSuccess(exit), Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "");
+					if (!Exit.isSuccess(exit)) return;
+					assert.strictEqual(exit.value.report.tools?.[0]?.kind, "build");
+					assert.strictEqual(lines.filter((line) => line.level === "Warn").length, 1);
+				}),
+			);
+		});
+
 		describe("an unusable RUNNER_TOOL_CACHE", () => {
 			const withRuntime = (tools: ReadonlyArray<SetupTool>) => new PlanSetup({ runtimes: [node], tools });
 
@@ -1961,6 +2151,10 @@ describe("runSetup", () => {
 							environment: { ...base, SIDE: side, HOME: "/home/runner" },
 							managerScript: managerWithInstallScript("12.10.1", ""),
 							cache: new PlanCache({ write: "deps", read: [] }),
+							// The plan's cache is the builds' too: a miss with no key to save under, so nothing is saved.
+							buildCache: BuildCache.layerTest({
+								restore: () => Effect.succeed({ outcome: "miss", key: Option.none(), problem: Option.none() }),
+							}),
 							restore: () => ({
 								outcome: "exact",
 								state: Option.none(),

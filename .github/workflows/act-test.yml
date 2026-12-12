@@ -1297,6 +1297,29 @@ jobs:
           export INPUT_PLAN
           GITHUB_WORKSPACE="$fixture" node .github/actions/local/dist/main.js
 
+      # The kit writes each integrity record at mode 0644 whatever the process umask. The build this repository
+      # linked before wrote it at the process's own mode (0666 on the Linux runner, 0644 on macOS), so the value is
+      # printed beside what was expected and a record written at any other mode fails the job.
+      - name: Check each integrity record of the first install is mode 644
+        env:
+          ACTIONLINT: ${{ steps.fixture.outputs.actionlint }}
+          ZIG: ${{ steps.fixture.outputs.zig }}
+        run: |
+          . lib/scripts/tool-cache.sh
+          # mode <tool> <description>: the record of the tool's entry is mode 644.
+          mode() {
+            version="$(jq -r .version <<<"$2")"
+            record="$(record_of "silk-tool-$1" "$version")"
+            test -n "$record" || { echo "::error::the first install of $1 left no integrity record"; exit 1; }
+            expected=644
+            actual="$(mode_of "$record")"
+            echo "$1 record: $record"
+            echo "$1 record mode: expected $expected, actual $actual"
+            test "$actual" = "$expected" || { echo "::error::the record of $1 is mode $actual, expected $expected"; exit 1; }
+          }
+          mode actionlint "$ACTIONLINT"
+          mode zig "$ZIG"
+
       # The same plan again, in the same job: both entries are in the tool cache and each holds a record of its digest,
       # so this is a hit and nothing is downloaded. The signals, none of them timing: the kit logs no "reinstalling it
       # over" line (it logs one when it refuses an entry), and each record is the very file the first run wrote (same

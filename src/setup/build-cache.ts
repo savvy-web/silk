@@ -30,20 +30,23 @@
  *   that was rebuilt (because a restored one no longer worked) needs a newer entry to go into. It is the time the key of
  *   this run was made, in milliseconds through `Clock`, as lower-case hex, read once when {@link BuildCache}'s `restore`
  *   makes the key, so a rebuild is saved under a key newer than the entry it replaced. **"Newest" is the service's word**:
- *   a restore finds the most recently created entry that prefix-matches a rung, within the one cache scope the job can
- *   read (the repository's, by branch, as the service defines it). A clock that runs backwards between two runners can
+ *   a restore finds the most recently created entry that prefix-matches a rung, and GitHub documents that the job reads
+ *   its own ref's scope first and then the default branch's, looking through every key of a scope before the next, so
+ *   "newest" and the namespace order hold within each scope. This repository has not yet run that against the hosted service. A clock that runs backwards between two runners can
  *   save under a generation that sorts older, which changes nothing: the service orders by when an entry was created,
  *   and the generation exists to make the key new.
  *
  * **Which namespace answers.** The rungs are the write namespace's identity first, then each read namespace's in the
- * plan's order (a namespace named twice once), so a restore finds the newest tree of the identity under the first
- * namespace that has one. With no `write` the first read namespace stands in for the primary key, and no key to save under
+ * plan's order (a namespace named twice once), so within one cache scope a restore finds the newest tree of the identity
+ * under the first namespace that has one. With no `write` the first read namespace stands in for the primary key, and no key to save under
  * is answered. A namespace is a name that plans which cooperate share, not a boundary: a plan's commands are trusted and
  * can reach the cache service with the job's own credentials.
  *
  * **Failure posture: degrade-to-warning.** Neither member fails. A backend that cannot be reached or a save that is
  * refused comes back as a {@link CacheProblem} for the caller to log, and a restore that went wrong reads as a `miss`: the
- * caller removes whatever it may have left and builds. Each call is given {@link RESTORE_DEADLINE} or
+ * caller removes whatever it may have left and builds. A restore that fails `misconfigured` (no service is reachable
+ * from this job) answers no key, so nothing is saved and the run has the one warning; any other problem still answers it.
+ * Each call is given {@link RESTORE_DEADLINE} or
  * {@link SAVE_DEADLINE} as the kit's `timeout` (ten minutes, this action's own figure, the dependency cache's): past it
  * the call fails `timedOut`, which is one problem like any other. A problem is a closed set (an operation and a reason,
  * and the HTTP status when the backend gave one): nothing the backend said is carried.
@@ -79,6 +82,13 @@ export const NO_IMAGE = "none";
 
 /** The segments that are the identity: the number a restore key keeps. */
 const IDENTITY_SEGMENTS = 7;
+
+/**
+ * The longest key GitHub accepts. The kit does not export it: this mirrors `MAX_KEY_LENGTH` in the installed
+ * `@effected/github-actions`' `CacheKey.js` (line 56), where `CacheKey.of` throws past it. Checked here first so that a
+ * key that cannot be made is a cache problem and never a defect.
+ */
+const MAX_KEY_LENGTH = 512;
 
 /** How many characters of the digest the key keeps. */
 const DIGEST_LENGTH = 16;
@@ -116,17 +126,27 @@ export const buildDigest = (tool: Pick<SetupBuild, "build" | "check" | "path" | 
 /** The generation of a key made at this time: the milliseconds as lower-case hex. */
 export const generationOf = (milliseconds: number): string => Math.max(0, Math.trunc(milliseconds)).toString(16);
 
+/** The segments of a key, in order, as the kit joins them with a `-`. */
+const segmentsOf = (identity: BuildIdentity, generation: string): readonly [string, ...string[]] => [
+	CacheKey.encodeSegment(identity.namespace),
+	"build",
+	identity.platform,
+	identity.arch,
+	CacheKey.encodeSegment(identity.image),
+	CacheKey.encodeSegment(`${identity.name}@${identity.version}`),
+	identity.digest,
+	generation,
+];
+
 const keyOf = (identity: BuildIdentity, generation: string): CacheKey =>
-	CacheKey.of(
-		CacheKey.encodeSegment(identity.namespace),
-		"build",
-		identity.platform,
-		identity.arch,
-		CacheKey.encodeSegment(identity.image),
-		CacheKey.encodeSegment(`${identity.name}@${identity.version}`),
-		identity.digest,
-		generation,
-	);
+	CacheKey.of(...segmentsOf(identity, generation));
+
+/**
+ * Whether the key of this identity at this generation is one the cache accepts: the length the kit joins its segments
+ * to, at most {@link MAX_KEY_LENGTH}. Pure, so a caller asks before {@link buildKey}, which throws for a key past it.
+ */
+export const keyFits = (identity: BuildIdentity, generation: string): boolean =>
+	segmentsOf(identity, generation).join("-").length <= MAX_KEY_LENGTH;
 
 /** The key a tree of this identity is saved under, at this generation. */
 export const buildKey = (identity: BuildIdentity, generation: string): string => keyOf(identity, generation).key;
@@ -223,6 +243,19 @@ export class BuildCache extends Context.Service<BuildCache, BuildCacheShape>()("
 							version: request.tool.version,
 							digest,
 						});
+						// A key the cache would refuse cannot be made: that is a problem and a miss, never a defect. The primary key
+						// is the longest of its rung's family, and a read namespace's rung (made at generation `0`) is checked too.
+						if (
+							!namespaces.every((namespace) =>
+								keyFits(identityOf(namespace), namespace === primaryNamespace ? generation : "0"),
+							)
+						) {
+							return {
+								outcome: "miss",
+								key: Option.none<string>(),
+								problem: Option.some({ operation: "key", reason: "keyTooLong" }),
+							};
+						}
 						const primary = buildKey(identityOf(primaryNamespace), generation);
 						const key = write === undefined ? Option.none<string>() : Option.some(primary);
 						const answer = yield* Effect.result(
@@ -234,7 +267,13 @@ export class BuildCache extends Context.Service<BuildCache, BuildCacheShape>()("
 							),
 						);
 						if (Result.isFailure(answer)) {
-							return { outcome: "miss", key, problem: Option.some(problemOf("restore", answer.failure)) };
+							// No service is reachable from this job (`misconfigured`): a save cannot succeed either, so no key is
+							// answered and the one warning is the restore's. Any other problem may be passing, so the tree is still saved.
+							return {
+								outcome: "miss",
+								key: answer.failure.reason === "misconfigured" ? Option.none<string>() : key,
+								problem: Option.some(problemOf("restore", answer.failure)),
+							};
 						}
 						return {
 							outcome: Option.isSome(answer.success) ? "hit" : "miss",

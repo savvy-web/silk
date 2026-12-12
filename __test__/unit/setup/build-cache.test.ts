@@ -8,7 +8,15 @@ import { Cause, Effect, Exit, FileSystem, Layer, Option } from "effect";
 import { TestClock } from "effect/testing";
 import { PlanCache, SetupBuild } from "../../../src/contract/setup.js";
 import type { BuildIdentity, BuildRequest } from "../../../src/setup/build-cache.js";
-import { BuildCache, buildDigest, buildKey, buildRung, generationOf, imageOf } from "../../../src/setup/build-cache.js";
+import {
+	BuildCache,
+	buildDigest,
+	buildKey,
+	buildRung,
+	generationOf,
+	imageOf,
+	keyFits,
+} from "../../../src/setup/build-cache.js";
 import type { CacheProblem } from "../../../src/setup/dependency-cache.js";
 import { RESTORE_DEADLINE, SAVE_DEADLINE } from "../../../src/setup/dependency-cache.js";
 
@@ -117,12 +125,18 @@ describe("the key and the restore key", () => {
 		assert.include(buildKey(beta, "3e8"), "rust@1.92.0%2Dbeta.1");
 		assert.isFalse(buildKey(beta, "3e8").startsWith(buildRung(release)));
 		assert.isFalse(buildKey(release, "3e8").startsWith(buildRung(beta)));
-		// The control: spelled raw, the release's rung is a prefix of the pre-release's key, which is what the encoding prevents.
-		assert.isTrue(
-			"main-build-linux-x64-ubuntu24-rust@1.92.0-beta.1-abc-3e8".startsWith(
-				"main-build-linux-x64-ubuntu24-rust@1.92.0-",
-			),
-		);
+	});
+
+	it("never lets a release's restore key match a pre-release whose version holds the release's own digest", () => {
+		// The digest follows the version in a rung, so only a version that spells `-<digest>-` can be matched by it raw.
+		const digest = sha(CANONICAL);
+		const release = identityOf({ name: "rust", version: "1.92.0" });
+		const tricky = identityOf({ name: "rust", version: `1.92.0-${digest}-x` });
+		assert.isFalse(buildKey(tricky, "3e8").startsWith(buildRung(release)));
+		// The control, a real key spelled raw: the release's rung IS its prefix, which is what the encoding prevents.
+		const raw = `main-build-linux-x64-ubuntu24-rust@${tricky.version}-${digest}-3e8`;
+		assert.isTrue(raw.startsWith(buildRung(release)));
+		assert.include(buildKey(tricky, "3e8"), `rust@1.92.0%2D${digest}%2Dx-`);
 	});
 
 	it("never lets a name that holds a dash meet a shorter name", () => {
@@ -302,6 +316,94 @@ describe("BuildCache over a recording ActionCache", () => {
 				assert.isTrue(Option.isSome(restored.key));
 			}),
 	);
+
+	it.effect(
+		"a restore that fails misconfigured answers no key, so nothing is saved and the one warning is the restore's",
+		() =>
+			Effect.gen(function* () {
+				const cache = recordingCache({ restore: () => Effect.fail(new ActionCacheError({ reason: "misconfigured" })) });
+				const restored = yield* overStub(cache, (service) => service.restore(request(both)));
+				assert.strictEqual(restored.outcome, "miss");
+				assert.deepStrictEqual(problem(restored.problem), { operation: "restore", reason: "misconfigured" });
+				assert.isTrue(Option.isNone(restored.key));
+				// The control: every other reason keeps its key, so the rebuilt tree is saved.
+				for (const reason of ["unreachable", "refused", "archiveFailed", "transferFailed", "timedOut"] as const) {
+					const other = recordingCache({ restore: () => Effect.fail(new ActionCacheError({ reason })) });
+					const answered = yield* overStub(other, (service) => service.restore(request(both)));
+					assert.isTrue(Option.isSome(answered.key), reason);
+				}
+			}),
+	);
+
+	describe("a key of 512 characters", () => {
+		const NOW = 1_786_000_000_000;
+		/** The runner image that makes the write namespace's key exactly this long. */
+		const imageFor = (length: number): string => {
+			const digest = buildDigest(toolOf());
+			const base = buildKey(identityOf({ digest, image: "i" }), generationOf(NOW)).length;
+			return "i".repeat(1 + length - base);
+		};
+
+		it("is the longest the cache accepts: keyFits, and the key is as long as asked", () => {
+			const digest = buildDigest(toolOf());
+			const fits = identityOf({ digest, image: imageFor(512) });
+			assert.strictEqual(buildKey(fits, generationOf(NOW)).length, 512);
+			assert.isTrue(keyFits(fits, generationOf(NOW)));
+			assert.isFalse(keyFits(identityOf({ digest, image: imageFor(513) }), generationOf(NOW)));
+		});
+
+		it.effect("fits: the restore is asked and works as before, with its key", () =>
+			Effect.gen(function* () {
+				yield* TestClock.setTime(NOW);
+				const cache = recordingCache();
+				const restored = yield* overStub(cache, (service) =>
+					service.restore(request(both, { environment: { ImageOS: imageFor(512) } })),
+				);
+				assert.strictEqual(restored.outcome, "miss");
+				assert.isTrue(Option.isNone(restored.problem));
+				assert.strictEqual(Option.getOrThrow(restored.key).length, 512);
+				assert.strictEqual(cache.restores.length, 1);
+			}),
+		);
+
+		it.effect(
+			"one over: a miss with the problem keyTooLong, no key, nothing asked of the cache and nothing named",
+			() =>
+				Effect.gen(function* () {
+					yield* TestClock.setTime(NOW);
+					const cache = recordingCache();
+					const image = imageFor(513);
+					const restored = yield* overStub(cache, (service) =>
+						service.restore(request(both, { environment: { ImageOS: image } })),
+					);
+					assert.strictEqual(restored.outcome, "miss");
+					assert.deepStrictEqual(problem(restored.problem), { operation: "key", reason: "keyTooLong" });
+					assert.isTrue(Option.isNone(restored.key));
+					assert.strictEqual(cache.restores.length, 0);
+					assert.strictEqual(cache.saves.length, 0);
+					assert.notInclude(JSON.stringify(restored), image);
+				}),
+		);
+
+		it.effect("a read namespace whose rung is the one past the limit is refused too, before anything is asked", () =>
+			Effect.gen(function* () {
+				yield* TestClock.setTime(NOW);
+				const cache = recordingCache();
+				// The write namespace's key (an 11 character generation) fits; the longer namespace's rung at generation 0 does not.
+				const write = "w";
+				const read = "r".repeat(40);
+				const digest = buildDigest(toolOf());
+				let image = "i";
+				while (keyFits(identityOf({ namespace: read, digest, image: `${image}i` }), "0")) image += "i";
+				assert.isTrue(keyFits(identityOf({ namespace: write, digest, image }), generationOf(NOW)));
+				const restored = yield* overStub(cache, (service) =>
+					service.restore(request(new PlanCache({ write, read: [read] }), { environment: { ImageOS: `${image}i` } })),
+				);
+				assert.deepStrictEqual(problem(restored.problem), { operation: "key", reason: "keyTooLong" });
+				assert.strictEqual(cache.restores.length, 0);
+			}),
+		);
+	});
 
 	it.effect("a restore that times out is a miss with the problem timedOut and no status", () =>
 		Effect.gen(function* () {

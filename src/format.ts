@@ -136,6 +136,7 @@ export const formatCacheProblem = (problem: CacheProblem): string => {
 		case "misconfigured":
 			return `Dependency cache: could not ${what} (${problem.reason}${status}). The Actions cache is only reachable from a \`uses:\` step, never from \`run:\`. ${outcome}`;
 		case "lockfile":
+		case "keyTooLong":
 		case "unreachable":
 		case "refused":
 		case "archiveFailed":

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
+import { ToolInstaller } from "@effected/github-actions";
 import { Schema } from "effect";
 import { PlanIdentity, ResultIdentity } from "../../src/contract/identity.js";
 import { manifest, runnerInputs } from "../utils/action-manifest.js";
@@ -327,7 +328,7 @@ describe("dist/ run as the runner runs it", () => {
 		}, 30_000);
 
 		// A package manager the kit finds in the tool cache is a hit, with nothing downloaded, when the plan gave
-		// no integrity (any entry) or when the entry holds a record of that integrity (`.effected-integrity.json`).
+		// no integrity (any entry) or when the entry holds a record of that integrity (`ToolInstaller.integrityRecordName`).
 		// An entry with no record is NOT a hit for a plan with an integrity: the kit downloads it again, which
 		// needs the network, so the seeds below carry no record and every plan that uses them gives no integrity
 		// (`verified: false`); the entry that does carry a record is the one seeded for the integrity plan, and the
@@ -431,7 +432,10 @@ describe("dist/ run as the runner runs it", () => {
 				inputs: runnerInputs({ plan: JSON.stringify(plan) }),
 				toolCache: [
 					...seeded,
-					{ ...entry, files: { ...entry.files, ".effected-integrity.json": JSON.stringify({ package: integrity }) } },
+					{
+						...entry,
+						files: { ...entry.files, [ToolInstaller.integrityRecordName]: JSON.stringify({ package: integrity }) },
+					},
 				],
 			});
 			assert.strictEqual(run.main.status, 0, run.main.stdout + run.main.stderr);
@@ -1101,7 +1105,7 @@ describe("dist/ run as the runner runs it", () => {
 			const record = (digest: string) => JSON.stringify({ package: `sha256.${digest}` });
 			for (const [label, entryFiles] of [
 				["no record", files],
-				["another digest's record", { ...files, ".effected-integrity.json": record("cd".repeat(32)) }],
+				["another digest's record", { ...files, [ToolInstaller.integrityRecordName]: record("cd".repeat(32)) }],
 			] as const) {
 				const refused = await runBundleAsync({
 					distDir,
@@ -1120,7 +1124,7 @@ describe("dist/ run as the runner runs it", () => {
 					{
 						tool: "silk-tool-actionlint",
 						version: "1.7.9",
-						files: { ...files, ".effected-integrity.json": record(sha256) },
+						files: { ...files, [ToolInstaller.integrityRecordName]: record(sha256) },
 					},
 				],
 			});
@@ -2050,6 +2054,52 @@ describe("dist/ carries bats-mock's loader as inert text", () => {
 	});
 });
 
+/**
+ * The offsets of the raw control bytes in `text`: a C0 control other than tab, newline and carriage return, or DEL.
+ * That is the builder's own rule (`BUNDLE_CONTROL_BYTES` in `@effected/plugin`), which does not count DEL, and the
+ * pre-commit text lint's, which does. The loop reads char codes because a control character written into a regular
+ * expression is itself a lint finding.
+ */
+const rawControlOffsets = (text: string): ReadonlyArray<number> => {
+	const found: Array<number> = [];
+	for (let at = 0; at < text.length; at++) {
+		const code = text.charCodeAt(at);
+		const isControl = (code < 0x20 && code !== 0x09 && code !== 0x0a && code !== 0x0d) || code === 0x7f;
+		if (isControl) found.push(at);
+	}
+	return found;
+};
+
+describe("dist/ holds no raw control byte", () => {
+	// A bundler can print an escape a source spelled (`\0` in a template) as the raw byte. The bundle still runs, but
+	// git then treats the file as binary and the pre-commit text lint refuses it, so a committed bundle must hold none.
+	// The text is built here from code points, so this file holds no control byte itself.
+	const sample = (code: number) => `before${String.fromCodePoint(code)}after`;
+
+	it("finds a NUL, any other C0 control and DEL (the control)", () => {
+		for (const code of [0x00, 0x01, 0x08, 0x0b, 0x0c, 0x0e, 0x1b, 0x1e, 0x1f, 0x7f]) {
+			assert.deepStrictEqual(rawControlOffsets(sample(code)), [6], `code ${code}`);
+		}
+		assert.deepStrictEqual(rawControlOffsets(`${sample(0)}${sample(0x7f)}`), [6, 18]);
+	});
+
+	it("does not count tab, newline or carriage return, which a bundle holds", () => {
+		assert.deepStrictEqual(rawControlOffsets("a\tb\nc\r\nd"), []);
+	});
+
+	for (const { file, source } of bundles) {
+		it(`dist/${file} holds none`, () => {
+			assert.isAbove(source.length, 100_000, `dist/${file} is empty or not the bundle, so its count proves nothing`);
+			const found = rawControlOffsets(source);
+			assert.deepStrictEqual(
+				found.slice(0, 10).map((at) => ({ at, code: source.charCodeAt(at) })),
+				[],
+				`${found.length} raw control byte(s) in dist/${file}: the bundler wrote a control character as itself`,
+			);
+		});
+	}
+});
+
 describe("dist/ carries no heavy engine", () => {
 	// Each is confined upstream to modules this action never imports: ajv to
 	// the `effected` tool in `@effected/plugin` (a devDependency), Azure to the cache/artifact
@@ -2118,10 +2168,10 @@ describe("dist/ carries no heavy engine", () => {
 		});
 	}
 
-	// `@effected/npm` resolves to two versions in this tree (0.39.0 for this repository and the kit, 0.38.1 inside the
-	// development toolchain under `@savvy-web/silk` 5.1.21), and only one of them may reach the bundle. `InvalidPackageManagerPinError` is the class tag of
-	// the package's pin parser: it survives minification as one string per copy, and the control is that the
-	// installed source of each copy holds it, so a second copy in `main.js` would make the count two.
+	// `@effected/npm` resolves to one version in this tree (0.39.0, for this repository, the kit and the development
+	// toolchain alike; a toolchain that asks for another copy would add a second). `InvalidPackageManagerPinError` is
+	// the class tag of the package's pin parser: it survives minification as one string per copy, and the control is
+	// that the installed source holds it, so a second copy in `main.js` would make the count two.
 	it("carries one copy of @effected/npm: its pin parser's tag appears once in main.js and never in post.js", () => {
 		const needle = "InvalidPackageManagerPinError";
 		const [main, post] = bundles;

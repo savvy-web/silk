@@ -1,7 +1,6 @@
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
-import type { ToolInstaller } from "@effected/github-actions";
-import { ToolInstallerError } from "@effected/github-actions";
+import { ToolInstaller, ToolInstallerError } from "@effected/github-actions";
 import { Cause, Effect, Exit, Option } from "effect";
 import { SetupDownload } from "../../../src/contract/setup.js";
 import { TOOL_CACHE_PREFIX, installDownload } from "../../../src/setup/download.js";
@@ -479,12 +478,18 @@ describe("installDownload: the tool cache", () => {
 			}),
 	);
 
+	it("the kit's record name is the literal the runner scripts and the documents write", () => {
+		// `lib/scripts/tool-cache.sh`, `act-test.yml`, `docs/04-contract.md` and `README.md` spell the name out, so a kit
+		// that renames it must fail here and not leave them describing a file that is not written.
+		assert.strictEqual(ToolInstaller.integrityRecordName, ".effected-integrity.json");
+	});
+
 	it.live(
 		"a binary named for the kit's record file fails the install before any download, as the installer's sentence",
 		() =>
 			Effect.gen(function* () {
 				// The kit refuses it, so no rule of ours is needed: the plan sees the one sentence every installer failure has.
-				for (const binary of [".effected-integrity.json", ".EFFECTED-Integrity.JSON"]) {
+				for (const binary of [ToolInstaller.integrityRecordName, ToolInstaller.integrityRecordName.toUpperCase()]) {
 					for (const format of ["file", "tar"] as const) {
 						const { exit, downloads } = yield* seeded(
 							downloadOf({ format, binary, url: FILE_URL, sha256: DIGEST }),

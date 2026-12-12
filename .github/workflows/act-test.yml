@@ -2,8 +2,9 @@ name: Local Test
 on:
   push:
     branches: [dev]
-  pull_request:
-    branches: [main]
+  # On a pull request this workflow runs as the `Integration` job of the release workflow (`release-dispatcher.yml`),
+  # so it has no `pull_request` trigger of its own: with one, every pull request would run it twice.
+  workflow_call:
   workflow_dispatch:
     inputs:
       cancel-probe:
@@ -20,8 +21,8 @@ concurrency:
 
 # The self-dogfood loop: the action runs ITSELF, from the committed
 # persistLocal bundle (.github/actions/local), on a real runner. Runnable on a
-# laptop with `act` (see .actrc) or from the Actions tab, and on every pull
-# request.
+# laptop with `act` (see .actrc) or from the Actions tab, on every push to
+# `dev`, and on every pull request as a job of the release workflow.
 #
 # The unit suite runs src/ and the bundle-truth integration test runs dist/
 # over a simulated runner; this is the only check that the built action runs
@@ -34,7 +35,30 @@ concurrency:
 # The bundle it runs is COMMITTED, and the Test workflow's dist-freshness gate
 # is what keeps it honest; this job would otherwise smoke-test whatever was
 # last committed rather than what src/ says today.
+#
+# While the kit is linked from a developer's machine (`file:` overrides in
+# `pnpm-workspace.yaml`) that gate is withheld, because nothing can install on
+# a runner, and so is `install-repo` below, the one job here that installs this
+# repository. Every other job runs the committed bundle, which was built on
+# that machine with the link in place and needs no install, so this workflow
+# is then the only check that runs.
 jobs:
+  # Whether the tree carries a machine-local kit link (`lib/scripts/kit-link.sh`). Only `install-repo` waits for it.
+  link:
+    name: Kit link
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      linked: ${{ steps.link.outputs.linked }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Look for a local kit link
+        id: link
+        run: bash lib/scripts/kit-link.sh "install-repo (it installs this repository on the runner)"
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1958,7 +1982,13 @@ jobs:
   # (which lists the `t` namespace) never counts its entry, and `cache-cleanup` deletes it after `post` has saved it.
   # It is a miss every time: a fresh namespace for every run and attempt. What `post` decides is `cache-verify`'s to
   # prove, not this job's.
+  #
+  # Withheld while the kit is linked: the plan's frozen install would fail on `file:` paths that exist on one machine
+  # (pnpm's `ERR_PNPM_OUTDATED_LOCKFILE`), which says nothing about the action. `cache-cleanup` still runs, and prints
+  # 0 for this job's namespace.
   install-repo:
+    needs: link
+    if: ${{ needs.link.outputs.linked != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:

@@ -1,0 +1,21 @@
+{
+	"kind": "build",
+	"name": "kcov",
+	"version": "43",
+	"build": [
+		"brew install dwarfutils openssl@3",
+		"curl -fsSL -o kcov.tar.gz https://github.com/SimonKagstrom/kcov/archive/refs/tags/v@VERSION@.tar.gz",
+		"tar xzf kcov.tar.gz",
+		"mkdir build",
+		"cd build",
+		"cmake -DCMAKE_INSTALL_PREFIX=\"$SILK_TOOL_PREFIX\" ../kcov-@VERSION@",
+		"make -j\"$(getconf _NPROCESSORS_ONLN)\"",
+		"make install",
+		"mkdir -p \"$SILK_TOOL_PREFIX/silk-marker\"",
+		"printf '%s\\n' \"$GITHUB_JOB\" > \"$KCOV_MARKER\""
+	],
+	"check": ["\"$SILK_TOOL_PREFIX/bin/kcov\" --version"],
+	"path": ["bin"],
+	"env": { "KCOV_MARKER": { "path": "silk-marker/built-by" } },
+	"timeoutSeconds": 1200
+}

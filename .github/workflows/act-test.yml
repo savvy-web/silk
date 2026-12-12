@@ -1267,12 +1267,7 @@ jobs:
                 ]
               },
               "operations": [
-                {
-                  "kind": "run",
-                  "id": "actionlint-version",
-                  "name": "actionlint prints the version asked for",
-                  "command": ("actual=\"$(actionlint -version | sed -n 1p)\"; echo \"expected: " + $actionlint.version + "\"; echo \"actual:   $actual\"; test \"$actual\" = \"" + $actionlint.version + "\"")
-                },
+                actionlint_version("actionlint-version"; $actionlint),
                 {
                   "kind": "run",
                   "id": "zig-version",
@@ -1386,14 +1381,7 @@ jobs:
               "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
               "id": "local-test-tools-download-late-bare",
               "setup": { "tools": [download("actionlint-late"; $actionlint; "actionlint"; null)] },
-              "operations": [
-                {
-                  "kind": "run",
-                  "id": "version",
-                  "name": "actionlint prints the version asked for",
-                  "command": ("actual=\"$(actionlint -version | sed -n 1p)\"; echo \"expected: " + $actionlint.version + "\"; echo \"actual:   $actual\"; test \"$actual\" = \"" + $actionlint.version + "\"")
-                }
-              ]
+              "operations": [actionlint_version("version"; $actionlint)]
             }')"
           export INPUT_PLAN
           GITHUB_WORKSPACE="$fixture" node .github/actions/local/dist/main.js
@@ -1422,14 +1410,7 @@ jobs:
               "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
               "id": "local-test-tools-download-late-digest",
               "setup": { "tools": [download("actionlint-late"; $actionlint; "actionlint"; $actionlint.sha256)] },
-              "operations": [
-                {
-                  "kind": "run",
-                  "id": "version",
-                  "name": "actionlint prints the version asked for",
-                  "command": ("actual=\"$(actionlint -version | sed -n 1p)\"; echo \"expected: " + $actionlint.version + "\"; echo \"actual:   $actual\"; test \"$actual\" = \"" + $actionlint.version + "\"")
-                }
-              ]
+              "operations": [actionlint_version("version"; $actionlint)]
             }')"
           export INPUT_PLAN
           set +e
@@ -1608,6 +1589,143 @@ jobs:
           for payload in "$FIRST" "$AGAIN" "$BARE" "$LATE" "$WRONG"; do
             bash lib/scripts/validate-result.sh <<<"$payload"
           done
+
+  # Tools the plan builds, on real runners, through the hosted cache: kcov on both hosts and Rust on Linux, each a tool
+  # of kind `build`, mixed in one plan with a `download` (actionlint, from `hosts.json`) so that a list of kinds is
+  # proved together: the result lists the entries in the plan's order, and the directories are on `PATH` in that order.
+  # The plan is `kcov`, `actionlint`, then Rust where the leg has it. `tools-save` runs it on a runner that has nothing
+  # built (`origin: "build"`, `cache: "miss"`) and the action saves each tree in `main`; `tools-restore` runs the same
+  # plan on another runner, which has never installed what the builds installed, and must restore both trees
+  # (`origin: "cache"`, `cache: "hit"`) and run the same operations. Each job runs through `uses:` because the cache
+  # service is reachable from nothing else. The fixtures are `.github/fixtures/tools/kcov-linux.json`, `kcov-macos.json`
+  # and `rust.json`, and the plan, its operations and the result it must produce are `mixed_plan`, `mixed_operations`
+  # and `expected_tools` in `tools.jq`, and the steps are `lib/scripts/mixed-plan.sh`, `assert-mixed-plan.sh` and
+  # `show-built-tools.sh`, so the two jobs cannot drift apart.
+  #
+  # How a job shows that no `build` ran after a restore: a job run through `uses:` cannot read its own log, so the proof
+  # is in the tree. Each fixture's `build` writes a marker file inside the prefix holding `$GITHUB_JOB`, and the tool's
+  # `env` exports its path as `<NAME>_MARKER`. An operation of both jobs fails unless the marker names `tools-save`, so
+  # a tree that was restored and then built again by `tools-restore` fails there, and the result's `origin: "cache"`
+  # and `cache: "hit"` is the first assert.
+  #
+  # The open risk this proves: kcov links the runner image's own libraries, and the restoring runner never installed
+  # the packages the build did. A restored kcov that fails its `check` is deleted and built again (`origin: "build"`,
+  # `cache: "hit"`), so `tools-restore` fails its asserts, and the step that always runs prints what the binary links
+  # and what the runner has.
+  #
+  # The namespace is `c<run id>a<attempt>`, apart from the chain's `t…` and `install-repo`'s `r…`, so `cache-verify`'s
+  # count is not touched; `cache-cleanup` deletes it. Re-run ALL jobs, never only the failed ones, for the reason the
+  # cache chain below gives: the attempt is in the namespace.
+  tools-save:
+    name: tools-save (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            fixtures: kcov-linux.json rust.json
+          - os: macos-latest
+            fixtures: kcov-macos.json
+    env:
+      NAMESPACE: c${{ github.run_id }}a${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # The plan is built by `jq` from the fixtures and this host's actionlint, so no version is written twice. A host
+      # `hosts.json` has no entry for fails by name.
+      - name: Build the plan from the fixtures
+        id: build
+        env:
+          FIXTURES: ${{ matrix.fixtures }}
+        run: bash lib/scripts/mixed-plan.sh local-test-tools-save
+
+      - name: Run a plan that builds kcov and Rust and downloads actionlint, with the cache
+        id: plan
+        uses: ./.github/actions/local
+        with:
+          plan: ${{ steps.build.outputs.plan }}
+
+      - name: Show what the built tools look like on this runner
+        if: always()
+        run: bash lib/scripts/show-built-tools.sh
+
+      - name: Assert the results
+        env:
+          CONCLUSION: ${{ steps.plan.outputs.conclusion }}
+          RESULT: ${{ steps.plan.outputs.result }}
+          PLAN: ${{ steps.build.outputs.plan }}
+        run: bash lib/scripts/assert-mixed-plan.sh build miss
+
+      - name: Validate the result payload against the committed schema
+        if: runner.os == 'Linux'
+        env:
+          RESULT: ${{ steps.plan.outputs.result }}
+        run: |
+          bash lib/scripts/validate-result.sh <<<"$RESULT"
+
+  # The same plan on another runner of the same image: `tools-save` ended, so each tree is in the service, and this
+  # runner has never built anything or installed what the builds installed. Both trees must come out of the cache with
+  # their `check` passed (`origin: "cache"`, `cache: "hit"`), nothing built, and every operation must pass on them,
+  # the markers included.
+  tools-restore:
+    name: tools-restore (${{ matrix.os }})
+    needs: tools-save
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            fixtures: kcov-linux.json rust.json
+          - os: macos-latest
+            fixtures: kcov-macos.json
+    env:
+      NAMESPACE: c${{ github.run_id }}a${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # The same plan as `tools-save`'s, down to the builder the markers must name: only its id differs.
+      - name: Build the plan from the fixtures
+        id: build
+        env:
+          FIXTURES: ${{ matrix.fixtures }}
+        run: bash lib/scripts/mixed-plan.sh local-test-tools-restore
+
+      # What this runner has before the plan runs: no built tree, and the packages the builds installed, which is the
+      # question this job answers.
+      - name: Show what this runner has before the plan
+        run: bash lib/scripts/show-built-tools.sh
+
+      - name: Run the same plan, which restores each tree from the cache
+        id: plan
+        uses: ./.github/actions/local
+        with:
+          plan: ${{ steps.build.outputs.plan }}
+
+      - name: Show what the restored tools look like on this runner
+        if: always()
+        run: bash lib/scripts/show-built-tools.sh
+
+      - name: Assert the results
+        env:
+          CONCLUSION: ${{ steps.plan.outputs.conclusion }}
+          RESULT: ${{ steps.plan.outputs.result }}
+          PLAN: ${{ steps.build.outputs.plan }}
+        run: bash lib/scripts/assert-mixed-plan.sh cache hit
+
+      - name: Validate the result payload against the committed schema
+        if: runner.os == 'Linux'
+        env:
+          RESULT: ${{ steps.plan.outputs.result }}
+        run: |
+          bash lib/scripts/validate-result.sh <<<"$RESULT"
 
   # The dependency cache, on a real runner against the real Actions cache service: the one place the
   # restore, the save in `post` and the service's own rules (entries are immutable, restore keys are
@@ -2021,7 +2139,7 @@ jobs:
   # the run would go red for it: the job is skipped there, and the entries expire on their own.
   cache-cleanup:
     if: ${{ always() && !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork) }}
-    needs: [cache-save, cache-restore, cache-grow, cache-verify, install-repo]
+    needs: [cache-save, cache-restore, cache-grow, cache-verify, install-repo, tools-save, tools-restore]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -2029,14 +2147,15 @@ jobs:
     env:
       NAMESPACE: t${{ github.run_id }}a${{ github.run_attempt }}
       REPO_NAMESPACE: r${{ github.run_id }}a${{ github.run_attempt }}
+      TOOLS_NAMESPACE: c${{ github.run_id }}a${{ github.run_attempt }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      # The chain's namespace and `install-repo`'s, each as an exact prefix: the trailing `-` keeps one attempt's
+      # The chain's namespace, `install-repo`'s and the built tools', each as an exact prefix: the trailing `-` keeps one attempt's
       # entries from matching another's. Each namespace and the number of entries deleted under it are printed, so
       # a run shows whether `post` saved; the count is not asserted, because a failed save is a warning by design.
       - name: Delete the run's cache entries
         run: |
-          for namespace in "$NAMESPACE" "$REPO_NAMESPACE"; do
+          for namespace in "$NAMESPACE" "$REPO_NAMESPACE" "$TOOLS_NAMESPACE"; do
             ids="$(gh cache list --repo "$GITHUB_REPOSITORY" --key "$namespace-" --limit 100 --json id --jq '.[].id')"
             count=0
             for id in $ids; do

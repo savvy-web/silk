@@ -28,6 +28,10 @@ if [ -n "$kcov" ]; then
 	else
 		echo "what kcov links (otool -L):"
 		otool -L "$kcov" || true
+		echo "the libraries the build carried in the tree, and what each links:"
+		for dylib in $( { find "${kcov%/bin/kcov}/lib" -type f -name '*.dylib' 2>/dev/null || true; } | sort ); do
+			otool -L "$dylib" || true
+		done
 		# Most system libraries are in the dynamic linker's cache and have no file, so only a library under Homebrew
 		# is looked for.
 		echo "libraries under Homebrew it cannot find:"

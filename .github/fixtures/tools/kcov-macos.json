@@ -15,11 +15,51 @@
 		"cmake -DCMAKE_INSTALL_PREFIX=\"$SILK_TOOL_PREFIX\" -DDWARFUTILS_INCLUDE_DIR=\"$(dirname \"$header\")\" -DOPENSSL_ROOT_DIR=\"$(brew --prefix openssl@3)\" ../kcov-@VERSION@",
 		"make -j\"$(getconf _NPROCESSORS_ONLN)\"",
 		"make install",
+		"# Carry what the binary links under Homebrew in the tree, so a runner that restores it needs no formula: copy each such library (and the ones it links) into lib, point the binary at the copies, and sign what was changed again, the binary with the entitlements kcov's own build signs it with",
+		"prefix=\"$SILK_TOOL_PREFIX\"",
+		"entitlements=\"$PWD/../kcov-@VERSION@/osx-entitlements.xml\"",
+		"test -f \"$entitlements\"",
+		"mkdir -p \"$prefix/lib\"",
+		"homebrew='^(/opt/homebrew|/usr/local)/'",
+		"bundle() {",
+		"  local file=\"$1\" rel dir up dep name",
+		"  rel=\"${file#\"$prefix\"/}\"",
+		"  dir=\"$(dirname \"$rel\")\"",
+		"  if [ \"$dir\" = . ]; then up=.; else up=\"$(echo \"$dir\" | sed 's#[^/][^/]*#..#g')\"; fi",
+		"  for dep in $(otool -L \"$file\" | awk 'NR > 1 { print $1 }' | grep -E \"$homebrew\" || true); do",
+		"    name=\"$(basename \"$dep\")\"",
+		"    if [ ! -e \"$prefix/lib/$name\" ]; then",
+		"      cp -L \"$dep\" \"$prefix/lib/$name\"",
+		"      chmod u+w \"$prefix/lib/$name\"",
+		"      install_name_tool -id \"@loader_path/$name\" \"$prefix/lib/$name\"",
+		"      bundle \"$prefix/lib/$name\"",
+		"    fi",
+		"    install_name_tool -change \"$dep\" \"@loader_path/$up/lib/$name\" \"$file\"",
+		"  done",
+		"}",
+		"for file in $(find \"$prefix/bin\" \"$prefix/lib\" -type f); do",
+		"  if otool -L \"$file\" >/dev/null 2>&1; then bundle \"$file\"; fi",
+		"done",
+		"for file in $(find \"$prefix/bin\" -type f); do",
+		"  if otool -L \"$file\" >/dev/null 2>&1; then codesign --force --sign - --entitlements \"$entitlements\" \"$file\"; fi",
+		"done",
+		"for file in $(find \"$prefix/lib\" -type f); do",
+		"  if otool -L \"$file\" >/dev/null 2>&1; then codesign --force --sign - \"$file\"; fi",
+		"done",
 		"mkdir -p \"$SILK_TOOL_PREFIX/silk-marker\"",
 		"printf '%s\\n' \"$GITHUB_JOB\" > \"$KCOV_MARKER\""
 	],
-	"check": ["\"$SILK_TOOL_PREFIX/bin/kcov\" --version"],
+	"check": [
+		"\"$SILK_TOOL_PREFIX/bin/kcov\" --version",
+		"leaks=\"$(for file in $(find \"$SILK_TOOL_PREFIX/bin\" \"$SILK_TOOL_PREFIX/lib\" -type f); do { otool -L \"$file\" 2>/dev/null || true; } | awk -v file=\"$file\" 'NR > 1 && $1 ~ \"^/(opt/homebrew|usr/local)/\" { print file \": \" $1 }'; done || true)\"",
+		"echo \"links under Homebrew: ${leaks:-none}\"",
+		"test -z \"$leaks\""
+	],
 	"path": ["bin"],
-	"env": { "KCOV_MARKER": { "path": "silk-marker/built-by" } },
+	"env": {
+		"KCOV_MARKER": {
+			"path": "silk-marker/built-by"
+		}
+	},
 	"timeoutSeconds": 1200
 }

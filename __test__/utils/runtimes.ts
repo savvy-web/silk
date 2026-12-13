@@ -21,8 +21,12 @@ import type {
 	ToolInstallerTestProvisionFile,
 } from "@effected/github-actions";
 import { ToolInstaller, ToolInstallerError } from "@effected/github-actions";
+import type { RuntimeDistribution } from "@effected/runtimes/distribution";
 import { Effect, FileSystem, Layer } from "effect";
+import type { HttpClient } from "effect/http";
 import type { RuntimeName } from "../../src/contract/setup.js";
+import type { Answer, SentRequest } from "./bot.js";
+import { fakeBot } from "./bot.js";
 
 /** A string as one shell word, in single quotes. */
 const shellQuote = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`;
@@ -267,3 +271,29 @@ export const seededToolCache = (
 				ToolInstaller.cachePath({ root, tool, version, arch: process.arch }),
 		};
 	});
+
+/**
+ * An `HttpClient` for the publisher's checksum file: it answers each request from `answers`, in order (an attempt the
+ * kit retries is a request of its own, so a case that retries gives one answer per attempt), and records every request.
+ * A request with no answer left dies, so a call nobody expected cannot pass for a pass. No request leaves the machine.
+ */
+export const checksumClient = (
+	answers: ReadonlyArray<Answer> = [],
+): { readonly layer: Layer.Layer<HttpClient.HttpClient>; readonly requests: Array<SentRequest> } => {
+	const requests: Array<SentRequest> = [];
+	return { layer: fakeBot(answers, requests), requests };
+};
+
+/**
+ * A publisher's checksum file as the kit reads it: one `<digest>  <name>` line for the distribution's archive among the
+ * lines for archives of other names, as a release's `SHASUMS256.txt` lists them. `extra` lines are added as they are.
+ */
+export const checksumFileFor = (
+	distribution: RuntimeDistribution,
+	digest: string,
+	extra: ReadonlyArray<string> = [],
+): string => {
+	const name = distribution.checksum?.name;
+	if (name === undefined) throw new Error("the distribution names no checksum file");
+	return [`${"c".repeat(64)}  other-${name}`, `${digest}  ${name}`, ...extra, ""].join("\n");
+};

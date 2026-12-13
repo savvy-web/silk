@@ -82,8 +82,8 @@ describe("run headlines", () => {
 		assert.strictEqual(
 			formatSetUp({
 				runtimes: [
-					{ name: "node", version: "22.11.0" },
-					{ name: "bun", version: "1.1.0" },
+					{ name: "node", version: "22.11.0", verified: false },
+					{ name: "bun", version: "1.1.0", verified: false },
 				],
 				packageManager: { name: "pnpm", version: "10.0.0", verified: false },
 				install: { mode: "frozen", ignoreScripts: true, cache: "off" },
@@ -93,7 +93,7 @@ describe("run headlines", () => {
 		// The tools come last, after the install, as they are set up.
 		assert.strictEqual(
 			formatSetUp({
-				runtimes: [{ name: "node", version: "22.11.0" }],
+				runtimes: [{ name: "node", version: "22.11.0", verified: false }],
 				install: { mode: "update", ignoreScripts: false, cache: "off" },
 				tools: [{ kind: "biome", version: "2.3.14", source: "plan" }],
 			}),

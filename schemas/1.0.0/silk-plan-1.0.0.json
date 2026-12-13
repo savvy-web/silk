@@ -51,6 +51,15 @@
 					"type": "string",
 					"pattern": "^(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)(?:-(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*))*)?$",
 					"description": "An exact version, major.minor.patch with an optional pre-release. A range or a tag is refused."
+				},
+				"sha256": {
+					"type": "string",
+					"pattern": "^[0-9a-f]{64}$",
+					"allOf": [
+						{
+							"description": "The SHA-256 of the runtime's archive for the runner the job runs on, as 64 lowercase hex digits. It is checked when the archive is downloaded. A runtime already in the runner's tool cache counts only when the entry holds a record of that digest, and is downloaded again otherwise. Left out, the action fetches the publisher's own checksum for that archive and checks against it, and installs the runtime unverified when the publisher ships none or the file cannot be fetched."
+						}
+					]
 				}
 			},
 			"required": [
@@ -59,7 +68,7 @@
 			],
 			"additionalProperties": false,
 			"title": "Setup runtime",
-			"description": "A runtime to install at an exact version."
+			"description": "A runtime to install at an exact version, optionally checked against the SHA-256 of its archive for the runner the job runs on."
 		},
 		"SetupPackageManagerEncoded": {
 			"type": "object",

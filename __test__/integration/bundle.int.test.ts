@@ -229,7 +229,16 @@ describe("dist/ run as the runner runs it", () => {
 		const fakeNode = (version: string) =>
 			`#!/bin/sh\nif [ "$1" = "--version" ]; then printf 'v${version}\\n'; else printf 'FAKE-NODE-RAN\\n'; fi\n`;
 
-		const seeded = [{ tool: "node", version: "22.11.0", files: { "bin/node": fakeNode("22.11.0") } }] as const;
+		// The runtime's archive is checked against a digest, the plan's own or else the publisher's, which a bundle
+		// cannot be given a fake for (the request would leave the machine). So every plan here that names a runtime gives
+		// this `sha256`, and the seeded entry holds the integrity record of it, as one the kit installed would: without
+		// the record the kit downloads the real Node again, which is exactly what the case below proves does not happen.
+		const NODE_DIGEST = "d".repeat(64);
+		const NODE = { name: "node", version: "22.11.0", sha256: NODE_DIGEST } as const;
+
+		const seeded = [
+			{ tool: "node", version: "22.11.0", files: { "bin/node": fakeNode("22.11.0") }, sha256: NODE_DIGEST },
+		] as const;
 
 		const withSetup = (setup: unknown, operations: ReadonlyArray<Op>) => ({ ...planOf(operations), setup });
 
@@ -239,7 +248,7 @@ describe("dist/ run as the runner runs it", () => {
 			);
 
 		it("installs a runtime from the tool cache, and the operations run with it in front of PATH", async () => {
-			const plan = withSetup({ runtimes: [{ name: "node", version: "22.11.0" }] }, [
+			const plan = withSetup({ runtimes: [NODE] }, [
 				{ id: "version", command: "node --version" },
 				{ id: "other", command: "node -e 1" },
 				{ id: "where", command: 'printf "NODE-AT=%s\\n" "$(command -v node)"' },
@@ -253,7 +262,7 @@ describe("dist/ run as the runner runs it", () => {
 			assert.strictEqual(run.main.outputs.conclusion, "success");
 			const result = await resultOf(run, "setup from the cache");
 			assert.deepStrictEqual(phasesOf(result), ["plan:success", "setup:success", "operations:success"]);
-			assert.deepStrictEqual(result.setup, { runtimes: [{ name: "node", version: "22.11.0" }] });
+			assert.deepStrictEqual(result.setup, { runtimes: [{ name: "node", version: "22.11.0", verified: true }] });
 			// The seeded runtime ran: it answered `--version`, and the second command got its other answer.
 			// A downloaded real node would have printed no such text.
 			assert.include(linesOf(run.main.stdout), "v22.11.0");
@@ -266,8 +275,10 @@ describe("dist/ run as the runner runs it", () => {
 		}, 30_000);
 
 		it("a runtime that reports another version fails the setup phase, skips every operation and still reports", async () => {
-			const lying = [{ tool: "node", version: "22.11.0", files: { "bin/node": fakeNode("22.10.0") } }];
-			const plan = withSetup({ runtimes: [{ name: "node", version: "22.11.0" }] }, [
+			const lying = [
+				{ tool: "node", version: "22.11.0", files: { "bin/node": fakeNode("22.10.0") }, sha256: NODE_DIGEST },
+			];
+			const plan = withSetup({ runtimes: [NODE] }, [
 				{ id: "one", name: "First", command: "echo one" },
 				{ id: "two", name: "Second", command: "true" },
 			]);
@@ -385,7 +396,7 @@ describe("dist/ run as the runner runs it", () => {
 			}) as const;
 
 		const pnpmSetup = {
-			runtimes: [{ name: "node", version: "22.11.0" }],
+			runtimes: [NODE],
 			packageManager: { name: "pnpm", version: "12.10.1" },
 		};
 
@@ -407,7 +418,7 @@ describe("dist/ run as the runner runs it", () => {
 			const result = await resultOf(run, "setup, package manager from the cache");
 			assert.deepStrictEqual(phasesOf(result), ["plan:success", "setup:success", "operations:success"]);
 			assert.deepStrictEqual(result.setup, {
-				runtimes: [{ name: "node", version: "22.11.0" }],
+				runtimes: [{ name: "node", version: "22.11.0", verified: true }],
 				packageManager: { name: "pnpm", version: "12.10.1", verified: false },
 			});
 			// The seeded manager ran, not a downloaded one, and its directory is the head of PATH.
@@ -441,7 +452,7 @@ describe("dist/ run as the runner runs it", () => {
 			assert.strictEqual(run.main.status, 0, run.main.stdout + run.main.stderr);
 			const result = await resultOf(run, "setup, package manager from the cache with a record");
 			assert.deepStrictEqual(result.setup, {
-				runtimes: [{ name: "node", version: "22.11.0" }],
+				runtimes: [{ name: "node", version: "22.11.0", verified: true }],
 				packageManager: { name: "pnpm", version: "12.10.1", integrity, verified: true },
 			});
 			assert.include(linesOf(run.main.stdout), "12.10.1");
@@ -458,7 +469,7 @@ describe("dist/ run as the runner runs it", () => {
 			assert.strictEqual(run.main.status, 1, run.main.stdout + run.main.stderr);
 			const result = await resultOf(run, "setup, package manager reports another version");
 			assert.deepStrictEqual(phasesOf(result), ["plan:success", "setup:failure"]);
-			assert.deepStrictEqual(result.setup, { runtimes: [{ name: "node", version: "22.11.0" }] });
+			assert.deepStrictEqual(result.setup, { runtimes: [{ name: "node", version: "22.11.0", verified: true }] });
 			assert.include(run.main.stdout + run.main.stderr, "12.10.0");
 			assert.notInclude(run.main.stdout, "$ echo one");
 			assert.strictEqual(run.post.status, 0, run.post.stdout + run.post.stderr);
@@ -482,7 +493,7 @@ describe("dist/ run as the runner runs it", () => {
 			const result = await resultOf(run, "setup, install");
 			assert.deepStrictEqual(phasesOf(result), ["plan:success", "setup:success", "operations:success"]);
 			assert.deepStrictEqual(result.setup, {
-				runtimes: [{ name: "node", version: "22.11.0" }],
+				runtimes: [{ name: "node", version: "22.11.0", verified: true }],
 				packageManager: { name: "pnpm", version: "12.10.1", verified: false },
 				install: { mode: "frozen", ignoreScripts: true, cache: "off" },
 			});
@@ -511,7 +522,7 @@ describe("dist/ run as the runner runs it", () => {
 			const result = await resultOf(run, "setup, failing install");
 			assert.deepStrictEqual(phasesOf(result), ["plan:success", "setup:failure"]);
 			assert.deepStrictEqual(result.setup, {
-				runtimes: [{ name: "node", version: "22.11.0" }],
+				runtimes: [{ name: "node", version: "22.11.0", verified: true }],
 				packageManager: { name: "pnpm", version: "12.10.1", verified: false },
 			});
 			assert.deepStrictEqual(
@@ -2385,6 +2396,37 @@ describe("dist/ carries no heavy engine", () => {
 			const [main, post] = bundles;
 			assert.include(main?.source, needle, `the needle is not in main.js, so its absence from post.js proves nothing`);
 			assert.notInclude(post?.source, needle, `${needle} reached dist/post.js`);
+		});
+	}
+
+	// The runtimes' checksum is `main`'s alone too (`@effected/runtimes/checksum`: the digest is settled by the setup
+	// phase). The kit's error tag survives minification as a string; the controls are `main.js` and the installed file.
+	it("carries ChecksumFetchError in main.js and not in post.js: the checksum fetch is not in post", () => {
+		const [main, post] = bundles;
+		assert.include(
+			main?.source,
+			"ChecksumFetchError",
+			"the needle is not in main.js, so its absence from post.js proves nothing",
+		);
+		assert.notInclude(post?.source, "ChecksumFetchError", "ChecksumFetchError reached dist/post.js");
+		assert.include(
+			readFileSync(`${repoRoot}node_modules/@effected/runtimes/checksum.js`, "utf8"),
+			"ChecksumFetchError",
+		);
+	});
+
+	// The two subpaths this action imports carry no resolver, no GitHub client and no release data: the error tags
+	// those modules define are in the resolvers' GitHub client and in neither bundle (the control is the installed client).
+	for (const needle of ["RateLimitError", "ResponseParseError", "AuthenticationError"]) {
+		it(`carries ${needle}, a tag of the resolvers' GitHub client, in neither bundle`, () => {
+			assert.include(
+				readFileSync(`${repoRoot}node_modules/@effected/runtimes/GitHub.js`, "utf8"),
+				needle,
+				"the installed GitHub client no longer spells the needle, so its absence proves nothing",
+			);
+			for (const { file, source } of bundles) {
+				assert.notInclude(source, needle, `${needle} reached dist/${file}: a resolver is bundled`);
+			}
 		});
 	}
 

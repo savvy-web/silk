@@ -16,7 +16,9 @@ import {
 	ToolInstaller,
 	ToolInstallerError,
 } from "@effected/github-actions";
-import { Cause, Effect, Exit, FileSystem, Layer, Option, Redacted, Schema } from "effect";
+import { RuntimeDistribution } from "@effected/runtimes/distribution";
+import { Cause, Effect, Exit, FileSystem, Layer, Option, Redacted, Result, Schema } from "effect";
+import type { HttpClient } from "effect/http";
 import { PlanSource, PlanSourceError } from "../../src/bot/plan-source.js";
 import { Reporter } from "../../src/bot/reporter.js";
 import type { PlanEvent } from "../../src/contract/event.js";
@@ -41,6 +43,7 @@ import { CheckoutStepError } from "../../src/steps/checkout.js";
 import { UnsupportedRunnerError } from "../../src/steps/operations.js";
 import { SetupStepError } from "../../src/steps/setup.js";
 import { runnerInputs } from "../utils/action-manifest.js";
+import { status } from "../utils/bot.js";
 import type { ActionOutputsRecording, ActionStateRecording, LogLine } from "../utils/doubles.js";
 import {
 	actionOutputsTestLayer,
@@ -60,6 +63,8 @@ import type { ProvisionCall, ProvisionFileCall } from "../utils/runtimes.js";
 import {
 	batsVersionScript,
 	biomeVersionScript,
+	checksumClient,
+	checksumFileFor,
 	recordingInstaller,
 	stageBats,
 	stageBinary,
@@ -68,6 +73,8 @@ import {
 } from "../utils/runtimes.js";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
+/** The digest a plan's runtime gives, so that no run here asks the publisher for one. */
+const DIGEST = "d".repeat(64);
 const REF = "refs/pull/128/head";
 
 const op = (id: string, command: string, extra: { readonly timeoutSeconds?: number } = {}): RunOperation =>
@@ -85,7 +92,9 @@ const planOf = (
 
 const withCheckout = { checkout: new PlanCheckout({ ref: REF, sha: SHA }) };
 
-const withSetup = { setup: new PlanSetup({ runtimes: [new SetupRuntime({ name: "node", version: "22.11.0" })] }) };
+const withSetup = {
+	setup: new PlanSetup({ runtimes: [new SetupRuntime({ name: "node", version: "22.11.0", sha256: DIGEST })] }),
+};
 
 /** A tool installer whose every install fails the way a download that cannot be fetched does. */
 const failingInstaller = recordingInstaller(
@@ -117,6 +126,8 @@ interface Arrangement {
 	readonly dependencyCache?: Layer.Layer<DependencyCache>;
 	/** The cache of a built tool; the double that dies on any call, unless a test answers for it. */
 	readonly buildCache?: Layer.Layer<BuildCache>;
+	/** The HTTP client the runtimes' checksum files are asked through; answers nothing, so a request dies, unless a test answers. */
+	readonly httpClient?: Layer.Layer<HttpClient.HttpClient>;
 	/** Called inside the plan source's `resolve`, with the outputs recorded up to that moment. */
 	readonly onResolve?: (outputs: ActionOutputsRecording) => void;
 }
@@ -206,6 +217,7 @@ const runProgram = (arrangement: Arrangement) =>
 							logger,
 							actionOutputsTestLayer(outputs),
 							actionStateTestLayer(state),
+							arrangement.httpClient ?? checksumClient().layer,
 							captureLogger(lines),
 							arrangement.stepDebug === true ? Action.layerStepDebug : Layer.empty,
 							NodeServices.layer,
@@ -229,7 +241,7 @@ const resultPayload = (recording: ActionOutputsRecording, index = -1) => {
 		readonly phases: ReadonlyArray<{ readonly name: string; readonly conclusion: string; readonly durationMs: number }>;
 		readonly checkout?: { readonly ref: string; readonly sha: string };
 		readonly setup?: {
-			readonly runtimes: ReadonlyArray<{ readonly name: string; readonly version: string }>;
+			readonly runtimes: ReadonlyArray<{ readonly name: string; readonly version: string; readonly verified: boolean }>;
 			readonly packageManager?: { readonly name: string; readonly version: string; readonly verified: boolean };
 			readonly install?: { readonly mode: string; readonly ignoreScripts: boolean; readonly cache: string };
 			readonly tools?: ReadonlyArray<{ readonly kind: string; readonly version: string; readonly source?: string }>;
@@ -288,7 +300,9 @@ const failingManager = new PackageManagerInstallerError({
 	version: "12.10.1",
 });
 
-const SETUP_NODE = new PlanSetup({ runtimes: [new SetupRuntime({ name: "node", version: "22.11.0" })] });
+const SETUP_NODE = new PlanSetup({
+	runtimes: [new SetupRuntime({ name: "node", version: "22.11.0", sha256: DIGEST })],
+});
 
 /** The one operation of a staged run: records the `PATH` it ran with and what `node --version` says. */
 const recordingPlan = (paths: { readonly pathFile: string; readonly versionFile: string }, extra = {}) =>
@@ -918,7 +932,7 @@ describe("program", () => {
 			it.live("the final result lists the runtime that was set up, and the bot is told the same", () =>
 				Effect.gen(function* () {
 					const { outputs, events } = yield* runStaged((paths) => recordingPlan(paths));
-					const expected = { runtimes: [{ name: "node", version: "22.11.0" }] } as const;
+					const expected = { runtimes: [{ name: "node", version: "22.11.0", verified: true }] } as const;
 					assert.deepStrictEqual(resultPayload(outputs).setup, expected);
 					const finished = events.find((event) => event.type === "run-finished");
 					assert.isDefined(finished);
@@ -940,12 +954,45 @@ describe("program", () => {
 						afterSetup.phases.map((phase) => `${phase.name}:${phase.conclusion}`),
 						["plan:success", "checkout:success", "setup:success"],
 					);
-					assert.deepStrictEqual(afterSetup.setup, { runtimes: [{ name: "node", version: "22.11.0" }] });
+					assert.deepStrictEqual(afterSetup.setup, {
+						runtimes: [{ name: "node", version: "22.11.0", verified: true }],
+					});
 					assert.deepStrictEqual(afterSetup.checkout, { ref: REF, sha: SHA });
 					// Control: the result before it has no setup, so the interim is what carries it.
 					assert.isFalse("setup" in afterCheckout);
 					assert.strictEqual(resultPayload(outputs).conclusion, "success");
 				}),
+			);
+
+			it.live(
+				"a runtime the plan gives no digest for is checked against the publisher's, and the result and event say so",
+				() =>
+					Effect.gen(function* () {
+						const distribution = Result.getOrThrow(
+							RuntimeDistribution.resolveResult("node", { version: "22.11.0", os: "linux", arch: "x64" }),
+						);
+						const client = checksumClient([status(200, checksumFileFor(distribution, "e".repeat(64)))]);
+						const staged = yield* stageRuntime("node", versionScript("node", "22.11.0"));
+						const calls: Array<ProvisionCall> = [];
+						const { exit, outputs, events } = yield* runProgram({
+							plan: planOf([op("a", "true")], {
+								setup: new PlanSetup({ runtimes: [new SetupRuntime({ name: "node", version: "22.11.0" })] }),
+							}),
+							installer: recordingInstaller(calls, () => staged),
+							httpClient: client.layer,
+						});
+						assert.isTrue(Exit.isSuccess(exit), Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "");
+						assert.deepStrictEqual(
+							client.requests.map((request) => request.url),
+							[distribution.checksum?.url],
+						);
+						assert.strictEqual(calls[0]?.sha256, "e".repeat(64));
+						const expected = { runtimes: [{ name: "node", version: "22.11.0", verified: true }] } as const;
+						assert.deepStrictEqual(resultPayload(outputs).setup, expected);
+						const finished = events.find((event) => event.type === "run-finished");
+						assert.isDefined(finished);
+						if (finished?.type === "run-finished") assert.deepStrictEqual(finished.result.setup, expected);
+					}).pipe(Effect.provide(NodeServices.layer)),
 			);
 
 			it.live("the operations get the runtime's directory first on PATH", () =>
@@ -994,7 +1041,7 @@ describe("program", () => {
 			const INTEGRITY = `sha512.${"c".repeat(128)}`;
 			const SETUP_PNPM = (integrity?: string) =>
 				new PlanSetup({
-					runtimes: [new SetupRuntime({ name: "node", version: "22.11.0" })],
+					runtimes: [new SetupRuntime({ name: "node", version: "22.11.0", sha256: DIGEST })],
 					packageManager: new SetupPackageManager({
 						name: "pnpm",
 						version: "12.10.1",
@@ -1060,7 +1107,7 @@ describe("program", () => {
 						for (const integrity of [undefined, INTEGRITY]) {
 							const { outputs, events, calls } = yield* runWithManager(integrity);
 							const expected: NonNullable<RunResult["setup"]> = {
-								runtimes: [{ name: "node", version: "22.11.0" }],
+								runtimes: [{ name: "node", version: "22.11.0", verified: true }],
 								packageManager: {
 									name: "pnpm",
 									version: "12.10.1",
@@ -1103,7 +1150,9 @@ describe("program", () => {
 						assert.include(error.message, "integrityMismatch");
 					}
 					assert.deepStrictEqual(phaseSummary(outputs), ["plan:success", "setup:failure"]);
-					assert.deepStrictEqual(resultPayload(outputs).setup, { runtimes: [{ name: "node", version: "22.11.0" }] });
+					assert.deepStrictEqual(resultPayload(outputs).setup, {
+						runtimes: [{ name: "node", version: "22.11.0", verified: true }],
+					});
 					assert.deepStrictEqual(
 						events.map((event) => event.type),
 						["run-finished"],
@@ -1118,7 +1167,7 @@ describe("program", () => {
 			const TOOLS = [BIOME];
 			const SETUP_TOOLS = new PlanSetup({ tools: TOOLS });
 			const SETUP_ALL = new PlanSetup({
-				runtimes: [new SetupRuntime({ name: "node", version: "22.11.0" })],
+				runtimes: [new SetupRuntime({ name: "node", version: "22.11.0", sha256: DIGEST })],
 				packageManager: new SetupPackageManager({ name: "pnpm", version: "12.10.1" }),
 				install: new SetupInstall({ mode: "frozen", ignoreScripts: true }),
 				tools: TOOLS,
@@ -1244,7 +1293,7 @@ describe("program", () => {
 					}
 					assert.deepStrictEqual(phaseSummary(outputs), ["plan:success", "setup:failure"]);
 					assert.deepStrictEqual(resultPayload(outputs).setup, {
-						runtimes: [{ name: "node", version: "22.11.0" }],
+						runtimes: [{ name: "node", version: "22.11.0", verified: true }],
 						packageManager: { name: "pnpm", version: "12.10.1", verified: false },
 						install: { mode: "frozen", ignoreScripts: true, cache: "off" },
 					});
@@ -1414,7 +1463,7 @@ describe("program", () => {
 
 		describe("with an install", () => {
 			const SETUP_INSTALL = new PlanSetup({
-				runtimes: [new SetupRuntime({ name: "node", version: "22.11.0" })],
+				runtimes: [new SetupRuntime({ name: "node", version: "22.11.0", sha256: DIGEST })],
 				packageManager: new SetupPackageManager({ name: "pnpm", version: "12.10.1" }),
 				install: new SetupInstall({ mode: "frozen", ignoreScripts: true }),
 			});
@@ -1490,7 +1539,7 @@ describe("program", () => {
 				Effect.gen(function* () {
 					const { outputs, events } = yield* runWithInstall(installing);
 					const expected: NonNullable<RunResult["setup"]> = {
-						runtimes: [{ name: "node", version: "22.11.0" }],
+						runtimes: [{ name: "node", version: "22.11.0", verified: true }],
 						packageManager: { name: "pnpm", version: "12.10.1", verified: false },
 						install: { mode: "frozen", ignoreScripts: true, cache: "off" },
 					};
@@ -1522,7 +1571,7 @@ describe("program", () => {
 						}
 						assert.deepStrictEqual(phaseSummary(outputs), ["plan:success", "setup:failure"]);
 						assert.deepStrictEqual(resultPayload(outputs).setup, {
-							runtimes: [{ name: "node", version: "22.11.0" }],
+							runtimes: [{ name: "node", version: "22.11.0", verified: true }],
 							packageManager: { name: "pnpm", version: "12.10.1", verified: false },
 						});
 						assert.deepStrictEqual(
@@ -1572,7 +1621,7 @@ describe("program", () => {
 						assert.strictEqual(order, "install\noperation\n");
 						assert.deepStrictEqual(asked, ["/home/runner/.local/share/pnpm/store"]);
 						const expected: NonNullable<RunResult["setup"]> = {
-							runtimes: [{ name: "node", version: "22.11.0" }],
+							runtimes: [{ name: "node", version: "22.11.0", verified: true }],
 							packageManager: { name: "pnpm", version: "12.10.1", verified: false },
 							install: { mode: "frozen", ignoreScripts: true, cache: "partial" },
 						};

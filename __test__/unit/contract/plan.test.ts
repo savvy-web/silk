@@ -252,6 +252,35 @@ describe("setup and cache", () => {
 		}),
 	);
 
+	it.effect("decodes a runtime with a sha256, and keeps it", () =>
+		Effect.gen(function* () {
+			const digest = "b".repeat(64);
+			const plan = yield* decodePlan(withSetup({ runtimes: [{ name: "node", version: "24.11.0", sha256: digest }] }));
+			assert.strictEqual(plan.setup?.runtimes?.[0]?.sha256, digest);
+		}),
+	);
+
+	it.effect("refuses a bad runtime sha256 at setup.runtimes.0.sha256", () =>
+		Effect.gen(function* () {
+			for (const sha256 of ["B".repeat(64), "b".repeat(63), `sha256:${"b".repeat(64)}`]) {
+				assert.deepStrictEqual(
+					yield* refusedAt(withSetup({ runtimes: [{ name: "node", version: "24.11.0", sha256 }] })),
+					[[key("setup"), key("runtimes"), index(0), key("sha256")]],
+				);
+			}
+		}),
+	);
+
+	it("says in the plan document that a runtime's digest is for the archive of the runner the job runs on", () => {
+		const defs: Json = (Schema.toJsonSchemaDocument(Plan) as Json).definitions;
+		const name = Object.keys(defs).find((key) => key.startsWith("SetupRuntime"));
+		assert.isDefined(name);
+		const property: Json = defs[name as string].properties.sha256;
+		// The key's own description sits in an `allOf` beside the pattern.
+		assert.match(JSON.stringify(property.allOf), /archive for the runner the job runs on/);
+		assert.strictEqual(property.pattern, "^[0-9a-f]{64}$");
+	});
+
 	it("shares the version, integrity and namespace patterns with the plan document", () => {
 		const document = JSON.stringify(Schema.toJsonSchemaDocument(Plan));
 		// The pattern text as JSON writes it, so a drifted pattern in the document is a failure here.

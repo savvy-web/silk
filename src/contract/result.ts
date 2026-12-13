@@ -79,6 +79,10 @@ const SetupResult = Schema.Struct({
 		Schema.Struct({
 			name: RuntimeName,
 			version: ExactVersion,
+			verified: Schema.Boolean.annotate({
+				description:
+					"True only when the runtime's archive was checked against a digest, the plan's or the publisher's: a fresh download that hashed to it, or a tool-cache entry whose record holds it. False when no digest was available. The record is a note of what was verified when the entry was installed, not a re-hash, and anything that can write the runner's tool cache can forge it.",
+			}),
 		}).annotate({ description: "A runtime that was set up." }),
 	).annotate({ description: "The runtimes that were set up, in the order they finished. Empty when none had." }),
 	packageManager: Schema.optionalKey(

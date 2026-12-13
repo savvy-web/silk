@@ -154,11 +154,16 @@
 										"type": "string",
 										"pattern": "^(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)(?:-(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*))*)?$",
 										"description": "An exact version, major.minor.patch with an optional pre-release. A range or a tag is refused."
+									},
+									"verified": {
+										"type": "boolean",
+										"description": "True only when the runtime's archive was checked against a digest, the plan's or the publisher's: a fresh download that hashed to it, or a tool-cache entry whose record holds it. False when no digest was available. The record is a note of what was verified when the entry was installed, not a re-hash, and anything that can write the runner's tool cache can forge it."
 									}
 								},
 								"required": [
 									"name",
-									"version"
+									"version",
+									"verified"
 								],
 								"additionalProperties": false,
 								"description": "A runtime that was set up."

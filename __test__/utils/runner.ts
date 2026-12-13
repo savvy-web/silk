@@ -95,6 +95,13 @@ export interface ToolCacheEntry {
 	readonly version: string;
 	/** The files the entry holds: a path relative to the entry (`bin/node`) and its content. */
 	readonly files: Readonly<Record<string, string>>;
+	/**
+	 * The SHA-256 (64 lowercase hex digits) the entry's integrity record holds, as the kit writes it when an install
+	 * verified that digest: a call that gives the same `sha256` takes the entry as a hit and answers `verified`, and an
+	 * entry with no record, or another digest's, is downloaded again. Left out, the entry has no record, as a runner
+	 * image's own does.
+	 */
+	readonly sha256?: string;
 }
 
 /** Options for {@link runBundleAsync}. */
@@ -370,6 +377,12 @@ const seedToolCache = async (
 			mkdirSync(dirname(file), { recursive: true });
 			writeFileSync(file, content);
 			chmodSync(file, 0o755);
+		}
+		if (entry.sha256 !== undefined) {
+			// What an install that verified the digest leaves, in the kit's own shape (`package`, `sha256.<hex>`) and name.
+			const record = join(directory, ToolInstaller.integrityRecordName);
+			writeFileSync(record, JSON.stringify({ package: `sha256.${entry.sha256}` }));
+			chmodSync(record, 0o644);
 		}
 	}
 };

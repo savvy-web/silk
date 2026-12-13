@@ -204,9 +204,14 @@ export class SetupRuntime extends Schema.Class<SetupRuntime>("SetupRuntime")(
 	Schema.Struct({
 		name: RuntimeName,
 		version: ExactVersion,
+		sha256: Schema.optionalKey(Schema.String.check(Schema.isPattern(SHA256))).annotateKey({
+			description:
+				"The SHA-256 of the runtime's archive for the runner the job runs on, as 64 lowercase hex digits. It is checked when the archive is downloaded. A runtime already in the runner's tool cache counts only when the entry holds a record of that digest, and is downloaded again otherwise. Left out, the action fetches the publisher's own checksum for that archive and checks against it, and installs the runtime unverified when the publisher ships none or the file cannot be fetched.",
+		}),
 	}).annotate({
 		title: "Setup runtime",
-		description: "A runtime to install at an exact version.",
+		description:
+			"A runtime to install at an exact version, optionally checked against the SHA-256 of its archive for the runner the job runs on.",
 	}),
 ) {}
 

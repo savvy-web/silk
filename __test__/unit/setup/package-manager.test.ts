@@ -30,7 +30,7 @@ const CWD = tmpdir();
 const HEX = "a".repeat(128);
 const INTEGRITY = `sha512.${HEX}`;
 
-const node: InstalledRuntime = { name: "node", version: "26.14.0", binDir: "/cache/node/bin" };
+const node: InstalledRuntime = { name: "node", version: "26.14.0", binDir: "/cache/node/bin", verified: false };
 
 const managerOf = (name: "npm" | "pnpm" | "bun", version: string, integrity?: string) =>
 	new SetupPackageManager({ name, version, ...(integrity === undefined ? {} : { integrity }) });
@@ -378,7 +378,7 @@ describe("installPackageManager: a tool-cache hit and what it was verified again
 });
 
 describe("installPackageManager: bun", () => {
-	const bunRuntime: InstalledRuntime = { name: "bun", version: "1.4.5", binDir: "/cache/bun" };
+	const bunRuntime: InstalledRuntime = { name: "bun", version: "1.4.5", binDir: "/cache/bun", verified: false };
 	/** An installer that dies if it is asked for anything: bun is the runtime, there is nothing to install. */
 	const never = PackageManagerInstaller.layerTest();
 
@@ -490,7 +490,12 @@ describe("installPackageManager: the environment the manager runs in", () => {
 			const withNode = yield* Effect.scoped(
 				Effect.gen(function* () {
 					const staged = yield* stageRuntime("node", versionScript("node", "26.14.0"));
-					const runtime: InstalledRuntime = { name: "node", version: "26.14.0", binDir: staged.binDir };
+					const runtime: InstalledRuntime = {
+						name: "node",
+						version: "26.14.0",
+						binDir: staged.binDir,
+						verified: false,
+					};
 					const check = `[ "$PATH" = '${staged.binDir}:/ambient/bin' ] && [ "$(node --version)" = 'v26.14.0' ]`;
 					return yield* install(managerOf("pnpm", "12.10.1"), [runtime], {
 						script: onlyIf(check),

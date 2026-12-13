@@ -118,7 +118,7 @@ describe("RunResult", () => {
 
 /** What a run that set up node, pnpm and an install carries. */
 const setupExample: Json = {
-	runtimes: [{ name: "node", version: "24.11.0" }],
+	runtimes: [{ name: "node", version: "24.11.0", verified: true }],
 	packageManager: { name: "pnpm", version: "10.20.0", integrity: `sha512.${"a".repeat(128)}`, verified: true },
 	install: { mode: "frozen", ignoreScripts: true, cache: "exact" },
 };
@@ -144,6 +144,21 @@ describe("RunResult setup", () => {
 		Effect.gen(function* () {
 			assert.isUndefined((yield* decodeStrict(example)).setup);
 			assert.isUndefined(emptyResult.setup);
+		}),
+	);
+
+	it.effect("says whether each runtime was verified: a boolean, and an entry without it is refused", () =>
+		Effect.gen(function* () {
+			for (const verified of [true, false]) {
+				const decoded = yield* decodeStrict({
+					...example,
+					setup: { runtimes: [{ name: "node", version: "24.11.0", verified }] },
+				});
+				assert.strictEqual(decoded.setup?.runtimes[0]?.verified, verified);
+			}
+			yield* refuse({ runtimes: [{ name: "node", version: "24.11.0" }] });
+			yield* refuse({ runtimes: [{ name: "node", version: "24.11.0", verified: "yes" }] });
+			yield* refuse({ runtimes: [{ name: "node", version: "24.11.0", verified: true, sha256: "a".repeat(64) }] });
 		}),
 	);
 

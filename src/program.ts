@@ -28,6 +28,7 @@ import type {
 import { ActionEnvironment, ActionLogger, ActionState } from "@effected/github-actions";
 import type { Config, FileSystem, Layer, Path } from "effect";
 import { Clock, Data, Effect, Result } from "effect";
+import type { HttpClient } from "effect/http";
 import type { ChildProcessSpawner } from "effect/process";
 import type { PlanSourceError } from "./bot/plan-source.js";
 import { PlanSource } from "./bot/plan-source.js";
@@ -81,6 +82,7 @@ type RuntimeServices =
 	| ActionState
 	| ChildProcessSpawner.ChildProcessSpawner
 	| FileSystem.FileSystem
+	| HttpClient.HttpClient
 	| Path.Path;
 
 /** Every way the program can fail. */

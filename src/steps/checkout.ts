@@ -19,14 +19,18 @@
  * but the kit error's own words or the fixed phrases below.
  *
  * The words are the kit's `Checkout.show`, for every member of
- * `CheckoutFailure`. A `GitCommandError`'s `message` carries git's stderr, its
- * working directory and its argument values, so `show` prints its `display`
- * instead: `git <subcommand> failed (exit <n>)` and git's own reading of the
- * refusal, nothing git said. A `NotARepositoryError` and an `UnknownRefError`
- * are fixed lines that name no directory. Every other member is its `message`.
- * Line breaks become spaces and the line is neutralized, so text a remote wrote
- * (`CheckoutDefaultBranchError.detail` is git's text) cannot become a workflow
- * command in the log or in the failure line. The kit also removes the token and
+ * `CheckoutFailure`. A `GitCommandError`'s `message` names its working
+ * directory and its argument values (git's stderr is no longer in it, since
+ * `@effected/git` 0.47.0, and stays on the error), so `show` prints its
+ * `display` instead: `git <subcommand> failed (exit <n>)` and git's own
+ * reading of the refusal, nothing git said. A `NotARepositoryError` and an
+ * `UnknownRefError` are fixed lines that name no directory. Every other member
+ * is its `message`, which holds nothing git printed
+ * (`CheckoutDefaultBranchError.detail`, git's text when a listing failed, has
+ * stayed off its `message` since `@effected/github-actions` 0.44.0). Line
+ * breaks still become spaces and the line is still neutralized, so no text in
+ * it can become a workflow command in the log or in the failure line. The kit
+ * also removes the token and
  * its base64 credential from a failed checkout's errors before it fails. The
  * token never reaches a git command line (a credentials file, no userinfo in
  * the URL, redacted config values). The kit registers the token and its

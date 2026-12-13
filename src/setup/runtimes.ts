@@ -131,8 +131,18 @@ export const installRuntime = (
 			},
 		);
 		const installer = yield* ToolInstaller;
+		// Field by field, never a spread: the distribution also names where the publisher's checksum is published
+		// (`checksum`, since `@effected/runtimes` 0.23.0), which is no option of the installer's. Nothing reads it yet.
+		const { url, format, binary, subdirectory } = distribution;
 		const { binDir } = yield* installer
-			.provisionArchive({ tool: runtime.name, version: runtime.version, ...distribution })
+			.provisionArchive({
+				tool: runtime.name,
+				version: runtime.version,
+				url,
+				format,
+				binary,
+				...(subdirectory === undefined ? {} : { subdirectory }),
+			})
 			.pipe(Effect.mapError((error) => failed(installerFailed(runtime.name, runtime.version, host, error))));
 		yield* verifyVersion(`${binDir}/${distribution.binary}`, {
 			host,

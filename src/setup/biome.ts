@@ -21,8 +21,8 @@
  *    executable per host, so there is no archive: the release asset is cached
  *    under the name `biome`. A hit counts only when the entry holds that file,
  *    so a cache entry without it is installed again. No `sha256` is passed
- *    (tool downloads are not checksum-verified, as for the runtimes), so the
- *    version probe below is the only check on what came down.
+ *    (a Biome release is not checksum-verified), so the version probe below is
+ *    the only check on what came down.
  * 2. **Probe.** `<binDir>/biome --version` runs by absolute path in a neutral
  *    directory (`setup/probe.ts`), and what it prints must be one line,
  *    `Version: <version>`, naming the version asked for. Whatever the cache or

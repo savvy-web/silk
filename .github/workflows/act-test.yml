@@ -259,6 +259,234 @@ jobs:
         run: |
           bash lib/scripts/validate-result.sh <<<"$RUNTIMES"
 
+      # The same three runtimes carry no `sha256`, so each one's digest is the publisher's, fetched at run time: Node's
+      # SHASUMS256.txt, Bun's of the release, and, for Deno from 2.0.1, the archive's own `.sha256sum`. All three
+      # publish one for these versions, so each runtime must end verified. The job's first contact with them is this
+      # plan (the runner image's own Node is another version), so each archive is a fresh download checked against the
+      # fetched digest. Expected and actual are the whole list, with its keys sorted.
+      - name: Assert that each runtime was checked against the publisher's digest
+        env:
+          RUNTIMES: ${{ steps.runtimes.outputs.result }}
+        run: |
+          expected='[{"name":"node","verified":true,"version":"26.14.0"},{"name":"bun","verified":true,"version":"1.4.5"},{"name":"deno","verified":true,"version":"2.9.9"}]'
+          actual="$(jq -cS '.setup.runtimes' <<<"$RUNTIMES")"
+          echo "expected: $expected"
+          echo "actual:   $actual"
+          test "$actual" = "$expected" || { echo "::error::a runtime was not checked against the publisher's digest"; exit 1; }
+
+      # A digest the plan gives, on a Node version no earlier step of this job installs, so the first contact is a fresh
+      # download. The fixture holds the archive's SHA-256 for this host, copied from that release's SHASUMS256.txt on
+      # nodejs.org. Three runs follow, directly through the bundle so that the log can be read: a digest that is wrong
+      # (the right one with its first character changed), the right one, and the right one again. A plan that gives a
+      # `sha256` sends no request for the publisher's file, whatever the publisher ships.
+      - name: Read what the fixture holds for this host
+        id: digest-fixture
+        run: |
+          key="${RUNNER_OS}-${RUNNER_ARCH}"
+          file=.github/fixtures/runtimes/digests.json
+          jq -e --arg key "$key" 'has($key)' "$file" >/dev/null || { echo "::error::$file has no entry for $key"; exit 1; }
+          node="$(jq -c --arg key "$key" '.[$key].node' "$file")"
+          echo "the fixture for $key:"
+          jq . <<<"$node"
+          # The version is written once: the address and the archive's name follow from it, the digest is 64 lower-case hex
+          # characters, and a version the job already installed would make the first run a hit and not a download.
+          jq -e '. as $n | ($n.url | contains($n.version)) and ($n.url | endswith("/" + $n.file)) and ($n.sha256 | test("^[0-9a-f]{64}$"))' <<<"$node" >/dev/null || { echo "::error::the fixture for $key names an address without its version or file, or a digest that is not 64 hex characters"; exit 1; }
+          version="$(jq -r .version <<<"$node")"
+          if grep -F "\"$version\"" .github/workflows/act-test.yml | grep -F '"name": "node"' >/dev/null; then
+            echo "::error::an earlier plan of this job installs node $version"
+            exit 1
+          fi
+          echo "the tool cache entries for node before the first run:"
+          { ls -1 "$RUNNER_TOOL_CACHE/node" 2>/dev/null || echo none; }
+          test ! -e "$RUNNER_TOOL_CACHE/node/$version" || { echo "::error::the runner already has node $version in its tool cache"; exit 1; }
+          echo "node=$node" >> "$GITHUB_OUTPUT"
+
+      # One shape for the three runs, written once: a plan that sets up Node at the fixture's version with the digest it is
+      # given and one operation that fails unless `node` prints that version.
+      - name: Build the plans for the three runs
+        env:
+          NODE: ${{ steps.digest-fixture.outputs.node }}
+        run: |
+          right="$(jq -r .sha256 <<<"$NODE")"
+          wrong="$(jq -nr --arg right "$right" '(if $right[0:1] == "0" then "1" else "0" end) + $right[1:]')"
+          test "$wrong" != "$right" && test "${#wrong}" -eq 64
+          echo "right: $right"
+          echo "wrong: $wrong"
+          plan() {
+            jq -n --argjson node "$NODE" --arg id "$1" --arg sha256 "$2" '
+              {
+                "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+                "id": $id,
+                "setup": { "runtimes": [{ "name": "node", "version": $node.version, "sha256": $sha256 }] },
+                "operations": [
+                  {
+                    "kind": "run",
+                    "id": "node",
+                    "name": "Node is the planned version",
+                    "command": ("actual=\"$(node --version)\"; echo \"expected: v" + $node.version + "\"; echo \"actual:   $actual\"; test \"$actual\" = \"v" + $node.version + "\"")
+                  }
+                ]
+              }' > "$RUNNER_TEMP/$1.json"
+          }
+          plan local-test-runtime-digest-wrong "$wrong"
+          plan local-test-runtime-digest-right "$right"
+          plan local-test-runtime-digest-again "$right"
+
+      # The wrong digest: the download is hashed, does not match and fails the phase, so nothing is cached. The step
+      # passes only when the log holds the installer's sentence and its integrityMismatch line, so setup failing for
+      # another reason fails it, and the tool cache must hold nothing for the version.
+      - name: Run a plan whose runtime sha256 is wrong
+        id: digest-wrong
+        env:
+          NODE: ${{ steps.digest-fixture.outputs.node }}
+        run: |
+          version="$(jq -r .version <<<"$NODE")"
+          fixture="$RUNNER_TEMP/runtime-digest"
+          rm -rf "$fixture"
+          mkdir -p "$fixture"
+          INPUT_PLAN="$(cat "$RUNNER_TEMP/local-test-runtime-digest-wrong.json")"
+          export INPUT_PLAN
+          set +e
+          GITHUB_WORKSPACE="$fixture" node .github/actions/local/dist/main.js > "$RUNNER_TEMP/runtime-digest-wrong.log" 2>&1
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/runtime-digest-wrong.log"
+          test "$status" -ne 0 || { echo "::error::the action succeeded; a wrong sha256 should have failed setup"; exit 1; }
+          grep -F "Cannot install node $version on" "$RUNNER_TEMP/runtime-digest-wrong.log" || { echo "::error::the log does not hold the installer's sentence"; exit 1; }
+          grep -F "integrityMismatch" "$RUNNER_TEMP/runtime-digest-wrong.log" || { echo "::error::the log does not name integrityMismatch"; exit 1; }
+          entries="$( { find "$RUNNER_TOOL_CACHE/node" -maxdepth 1 -name "$version*" 2>/dev/null || true; } | sort)"
+          echo "expected tool cache entries for node $version: none"
+          echo "actual tool cache entries for node $version:   ${entries:-none}"
+          test -z "$entries" || { echo "::error::the wrong digest left an entry in the tool cache"; exit 1; }
+
+      # The right digest: a fresh download, hashed and checked, and the entry's record holds it.
+      - name: Run a plan whose runtime sha256 is right
+        id: digest-right
+        env:
+          NODE: ${{ steps.digest-fixture.outputs.node }}
+        run: |
+          . lib/scripts/tool-cache.sh
+          version="$(jq -r .version <<<"$NODE")"
+          digest="$(jq -r .sha256 <<<"$NODE")"
+          fixture="$RUNNER_TEMP/runtime-digest"
+          INPUT_PLAN="$(cat "$RUNNER_TEMP/local-test-runtime-digest-right.json")"
+          export INPUT_PLAN
+          GITHUB_WORKSPACE="$fixture" node .github/actions/local/dist/main.js
+          record="$(record_of node "$version")"
+          test -n "$record" || { echo "::error::the install left no integrity record"; exit 1; }
+          expected="sha256.$digest"
+          actual="$(jq -r '.package' "$record")"
+          echo "expected record digest: $expected"
+          echo "actual record digest:   $actual"
+          test "$actual" = "$expected" || { echo "::error::the record does not hold the digest"; exit 1; }
+          echo "the record: $record ($(ident "$record")): $(cat "$record")"
+          ident "$record" > "$RUNNER_TEMP/runtime-digest-record-before"
+          binary="$(find "$RUNNER_TOOL_CACHE/node/$version" -type f -path '*/bin/node' | head -n 1)"
+          test -n "$binary" || { echo "::error::the entry holds no node binary"; exit 1; }
+          actual="$("$binary" --version)"
+          echo "expected: v$version"
+          echo "actual:   $actual"
+          test "$actual" = "v$version"
+
+      # The same plan again, in the same job: the entry is in the tool cache and its record holds the digest, so this is a
+      # hit and nothing is downloaded. The signals, none of them timing: the kit logs no "reinstalling it over" line (it
+      # logs one when it refuses an entry), and the record is the very file the right run wrote (same inode and
+      # modification time), where a download again replaces the whole entry. The result still says verified.
+      - name: Run the same plan again, a tool-cache hit
+        id: digest-again
+        env:
+          NODE: ${{ steps.digest-fixture.outputs.node }}
+        run: |
+          . lib/scripts/tool-cache.sh
+          version="$(jq -r .version <<<"$NODE")"
+          fixture="$RUNNER_TEMP/runtime-digest"
+          INPUT_PLAN="$(cat "$RUNNER_TEMP/local-test-runtime-digest-again.json")"
+          export INPUT_PLAN
+          set +e
+          GITHUB_WORKSPACE="$fixture" node .github/actions/local/dist/main.js > "$RUNNER_TEMP/runtime-digest-again.log" 2>&1
+          status=$?
+          set -e
+          cat "$RUNNER_TEMP/runtime-digest-again.log"
+          test "$status" -eq 0
+          record="$(record_of node "$version")"
+          echo "record before: $(cat "$RUNNER_TEMP/runtime-digest-record-before")"
+          echo "record after:  $(ident "$record")"
+          test "$(ident "$record")" = "$(cat "$RUNNER_TEMP/runtime-digest-record-before")" || { echo "::error::the record was rewritten: the entry was installed again"; exit 1; }
+          if grep -F "reinstalling it over" "$RUNNER_TEMP/runtime-digest-again.log"; then
+            echo "::error::the kit refused a cached entry and installed it again"
+            exit 1
+          fi
+
+      # What the job could not know when it was written, printed whatever the runs did: the entries for the runtime, their
+      # records, and the lines of each log that name a digest or an entry the kit refused.
+      - name: Show what the digest runs left on this runner
+        if: always()
+        run: |
+          echo "the tool cache entries for node:"
+          { find "$RUNNER_TOOL_CACHE/node" -maxdepth 2 2>/dev/null | sort; } || true
+          echo "the records:"
+          for record in $( { find "$RUNNER_TOOL_CACHE/node" -type f -name .effected-integrity.json 2>/dev/null || true; } | sort ); do
+            echo "$record: $(cat "$record")"
+          done
+          for log in "$RUNNER_TEMP"/runtime-digest-*.log; do
+            test -f "$log" || continue
+            echo "$log:"
+            { grep -E "sha256|integrity|reinstalling|Cannot install" "$log" | cut -c 1-400; } || true
+          done
+
+      - name: Assert the digest results
+        env:
+          NODE: ${{ steps.digest-fixture.outputs.node }}
+          WRONG_CONCLUSION: ${{ steps.digest-wrong.outputs.conclusion }}
+          WRONG: ${{ steps.digest-wrong.outputs.result }}
+          RIGHT_CONCLUSION: ${{ steps.digest-right.outputs.conclusion }}
+          RIGHT: ${{ steps.digest-right.outputs.result }}
+          AGAIN_CONCLUSION: ${{ steps.digest-again.outputs.conclusion }}
+          AGAIN: ${{ steps.digest-again.outputs.result }}
+        run: |
+          failed=0
+          # assert <what> <expected> <actual>: prints both, and remembers a difference.
+          assert() {
+            if [ "$2" = "$3" ]; then
+              echo "ok   $1: $3"
+            else
+              echo "::error::$1: expected '$2', got '$3'"
+              failed=1
+            fi
+          }
+          phases() { jq -r '[.phases[] | .name + ":" + .conclusion] | join(",")' <<<"$1"; }
+          operations() { jq -r '[.operations[] | .id + ":" + .conclusion] | join(",")' <<<"$1"; }
+          runtimes() { jq -cS '.setup.runtimes' <<<"$1"; }
+          version="$(jq -r .version <<<"$NODE")"
+          verified="$(jq -cnS --arg version "$version" '[{ name: "node", version: $version, verified: true }]')"
+
+          assert "wrong digest: conclusion" "failure" "$WRONG_CONCLUSION"
+          assert "wrong digest: phases" "plan:success,setup:failure" "$(phases "$WRONG")"
+          assert "wrong digest: operations" "node:skipped" "$(operations "$WRONG")"
+          assert "wrong digest: runtimes" "[]" "$(runtimes "$WRONG")"
+
+          assert "right digest: conclusion" "success" "$RIGHT_CONCLUSION"
+          assert "right digest: phases" "plan:success,setup:success,operations:success" "$(phases "$RIGHT")"
+          assert "right digest: operations" "node:success" "$(operations "$RIGHT")"
+          assert "right digest: runtimes" "$verified" "$(runtimes "$RIGHT")"
+
+          assert "again: conclusion" "success" "$AGAIN_CONCLUSION"
+          assert "again: phases" "plan:success,setup:success,operations:success" "$(phases "$AGAIN")"
+          assert "again: operations" "node:success" "$(operations "$AGAIN")"
+          assert "again: runtimes" "$verified" "$(runtimes "$AGAIN")"
+
+          exit "$failed"
+
+      - name: Validate the digest result payloads against the committed schema
+        env:
+          WRONG: ${{ steps.digest-wrong.outputs.result }}
+          RIGHT: ${{ steps.digest-right.outputs.result }}
+          AGAIN: ${{ steps.digest-again.outputs.result }}
+        run: |
+          for payload in "$WRONG" "$RIGHT" "$AGAIN"; do
+            bash lib/scripts/validate-result.sh <<<"$payload"
+          done
+
       # A checkout and a runtime in one plan: the order the action owns (the checkout, then the setup,
       # then the operations) on a real runner. The first command proves the checkout repaired the
       # damage done by the step before it and the second that HEAD is this commit. The third fails unless

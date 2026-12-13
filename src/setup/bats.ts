@@ -13,8 +13,8 @@
  * 1. **Provision bats-core.** `ToolInstaller.provisionArchive` finds the runner's tool cache entry first and
  *    downloads only on a miss. The source tarball's wrapper directory is `bats-core-<version>` and its executable
  *    is `bin/bats`, a bash script that finds its own `libexec` next to it, so the whole wrapper is the entry and
- *    its `bin` is the directory that goes on `PATH`. No `sha256` is passed (tool downloads are not
- *    checksum-verified, as for the runtimes), so the probe is the only check on what came down.
+ *    its `bin` is the directory that goes on `PATH`. No `sha256` is passed (a BATS release is not
+ *    checksum-verified), so the probe is the only check on what came down.
  * 2. **Probe.** `<binDir>/bats --version` runs by absolute path in a neutral directory (`setup/probe.ts`) and must
  *    print the one line `Bats <version>`, naming the version asked for. The probe keeps `PATH`, since `bin/bats`
  *    starts with `#!/usr/bin/env bash`. A failing probe ends the install before any library is downloaded.

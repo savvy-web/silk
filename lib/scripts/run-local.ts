@@ -16,7 +16,7 @@
  * The plan's commands run for real, in an empty temp workspace, on this
  * machine. There is no bot: an inline plan fetches nothing and reports
  * nothing. A plan with `setup` is the exception: its runtimes are downloaded
- * (from nodejs.org, GitHub releases) into an empty tool cache the run owns and
+ * (from nodejs.org, GitHub releases; a runtime with no `sha256` also fetches the publisher's checksum file) into an empty tool cache the run owns and
  * removes, for THIS machine's platform and architecture (`RUNNER_OS` and
  * `RUNNER_ARCH` are taken from it, so the runtime that comes down is one this
  * machine can run), and the script says so before it starts. With no plan at all the action fails the way it does on a runner
@@ -131,7 +131,7 @@ const hostRunner: Record<string, string> = planHasSetup(supplied.plan)
 	: {};
 if (planHasSetup(supplied.plan)) {
 	console.log(
-		`The plan has a setup section: its runtimes are downloaded for ${hostRunner.RUNNER_OS} ${hostRunner.RUNNER_ARCH}, into a temporary tool cache that is removed afterwards.`,
+		`The plan has a setup section: its runtimes are downloaded for ${hostRunner.RUNNER_OS} ${hostRunner.RUNNER_ARCH}, into a temporary tool cache that is removed afterwards. A runtime with no sha256 also fetches the publisher's checksum file.`,
 	);
 }
 

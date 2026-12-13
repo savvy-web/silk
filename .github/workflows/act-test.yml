@@ -288,14 +288,12 @@ jobs:
           node="$(jq -c --arg key "$key" '.[$key].node' "$file")"
           echo "the fixture for $key:"
           jq . <<<"$node"
-          # The version is written once: the address and the archive's name follow from it, the digest is 64 lower-case hex
-          # characters, and a version the job already installed would make the first run a hit and not a download.
+          # The version is written once: the address and the archive's name follow from it, and the digest is 64 lower-case
+          # hex characters.
           jq -e '. as $n | ($n.url | contains($n.version)) and ($n.url | endswith("/" + $n.file)) and ($n.sha256 | test("^[0-9a-f]{64}$"))' <<<"$node" >/dev/null || { echo "::error::the fixture for $key names an address without its version or file, or a digest that is not 64 hex characters"; exit 1; }
           version="$(jq -r .version <<<"$node")"
-          if grep -F "\"$version\"" .github/workflows/act-test.yml | grep -F '"name": "node"' >/dev/null; then
-            echo "::error::an earlier plan of this job installs node $version"
-            exit 1
-          fi
+          # The guard: a version the runner already has in its tool cache would make the first run a hit and not a fresh
+          # download, and the wrong digest could then pass for the wrong reason or not fail at all.
           echo "the tool cache entries for node before the first run:"
           { ls -1 "$RUNNER_TOOL_CACHE/node" 2>/dev/null || echo none; }
           test ! -e "$RUNNER_TOOL_CACHE/node/$version" || { echo "::error::the runner already has node $version in its tool cache"; exit 1; }
@@ -309,9 +307,14 @@ jobs:
         run: |
           right="$(jq -r .sha256 <<<"$NODE")"
           wrong="$(jq -nr --arg right "$right" '(if $right[0:1] == "0" then "1" else "0" end) + $right[1:]')"
-          test "$wrong" != "$right" && test "${#wrong}" -eq 64
           echo "right: $right"
           echo "wrong: $wrong"
+          echo "expected: a wrong digest that differs from the right one"
+          echo "actual:   right $right, wrong $wrong"
+          test "$wrong" != "$right" || { echo "::error::the wrong digest is the right one"; exit 1; }
+          echo "expected length of the wrong digest: 64"
+          echo "actual length of the wrong digest:   ${#wrong}"
+          test "${#wrong}" -eq 64 || { echo "::error::the wrong digest is not 64 characters"; exit 1; }
           plan() {
             jq -n --argjson node "$NODE" --arg id "$1" --arg sha256 "$2" '
               {

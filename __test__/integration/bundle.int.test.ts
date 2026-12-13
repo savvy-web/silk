@@ -56,6 +56,13 @@ const committedDocument = JSON.parse(readFileSync(`${repoRoot}schemas/${ResultId
 
 const exec = promisify(execFile);
 
+// The runtime's archive is checked against a digest, the plan's own or else the publisher's, which a bundle cannot be
+// given a fake for (the request would leave the machine). So every plan here that names a runtime gives this `sha256`,
+// and a seeded entry holds the integrity record of it, as one the kit installed would: without the record the kit
+// downloads the real Node again, which is exactly what the seeded case proves does not happen. A plan that fails before
+// its runtimes are installed gives it too, so no later change to the order of setup's early checks can send a request.
+const NODE_DIGEST = "d".repeat(64);
+
 /**
  * Asserts that a payload conforms to the committed document its own `$schema`
  * names, by running `effected schema validate` over it.
@@ -229,11 +236,6 @@ describe("dist/ run as the runner runs it", () => {
 		const fakeNode = (version: string) =>
 			`#!/bin/sh\nif [ "$1" = "--version" ]; then printf 'v${version}\\n'; else printf 'FAKE-NODE-RAN\\n'; fi\n`;
 
-		// The runtime's archive is checked against a digest, the plan's own or else the publisher's, which a bundle
-		// cannot be given a fake for (the request would leave the machine). So every plan here that names a runtime gives
-		// this `sha256`, and the seeded entry holds the integrity record of it, as one the kit installed would: without
-		// the record the kit downloads the real Node again, which is exactly what the case below proves does not happen.
-		const NODE_DIGEST = "d".repeat(64);
 		const NODE = { name: "node", version: "22.11.0", sha256: NODE_DIGEST } as const;
 
 		const seeded = [
@@ -886,7 +888,10 @@ describe("dist/ run as the runner runs it", () => {
 				inputs: runnerInputs({
 					plan: JSON.stringify({
 						...planOf([{ id: "one", command: "echo one" }]),
-						setup: { runtimes: [{ name: "node", version: "22.11.0" }], tools: [{ kind: "biome", source: "config" }] },
+						setup: {
+							runtimes: [{ name: "node", version: "22.11.0", sha256: NODE_DIGEST }],
+							tools: [{ kind: "biome", source: "config" }],
+						},
 					}),
 				}),
 			});
@@ -1244,7 +1249,7 @@ describe("dist/ run as the runner runs it", () => {
 			const plan = withSetup(
 				{
 					// The node is not in the (empty) tool cache: a check that ran after the runtimes would try to download it.
-					runtimes: [{ name: "node", version: "22.11.0" }],
+					runtimes: [{ name: "node", version: "22.11.0", sha256: NODE_DIGEST }],
 					tools: [{ kind: "build", name: "kcov", version: "43", build: "true", check: "true" }],
 				},
 				[{ id: "one", command: "echo one" }],
@@ -1511,7 +1516,7 @@ describe("dist/ run as the runner runs it", () => {
 						// The node is not in the (empty) tool cache: a HOME check that ran after the runtimes would try to download it.
 						withSetup(
 							{
-								runtimes: [{ name: "node", version: "22.11.0" }],
+								runtimes: [{ name: "node", version: "22.11.0", sha256: NODE_DIGEST }],
 								tools: [{ kind: "bats", version: "1.14.0", libraries: { "bats-mock": "1.2.5" } }],
 							},
 							[{ id: "one", command: "echo one" }],

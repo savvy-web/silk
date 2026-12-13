@@ -1,0 +1,18 @@
+{
+	"Linux-X64": {
+		"node": {
+			"version": "22.12.0",
+			"url": "https://nodejs.org/dist/v22.12.0/node-v22.12.0-linux-x64.tar.gz",
+			"file": "node-v22.12.0-linux-x64.tar.gz",
+			"sha256": "e05a4d65232ae2b27b3d77da2e368522fb46b923335b8e0d5f77624c32484044"
+		}
+	},
+	"macOS-ARM64": {
+		"node": {
+			"version": "22.12.0",
+			"url": "https://nodejs.org/dist/v22.12.0/node-v22.12.0-darwin-arm64.tar.gz",
+			"file": "node-v22.12.0-darwin-arm64.tar.gz",
+			"sha256": "293dcc6c2408da21562d135b0412525e381bb6fe150d688edb58fe850d0f3e13"
+		}
+	}
+}

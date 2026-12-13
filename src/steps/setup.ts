@@ -17,8 +17,9 @@
  * tool is built under (`buildRoot`, asked only for a plan that has one).
  *
  * The runtimes component installs each runtime in plan order through
- * `installRuntime` (`setup/runtimes.ts`): the tool cache first, a download on a
- * miss, and a check that the binary reports the version asked for. The package
+ * `installRuntime` (`setup/runtimes.ts`): the digest its archive is checked against (the plan's, else the
+ * publisher's, which is fetched over the runtime's `HttpClient`), the tool cache first, a download on a
+ * miss, and a check that the binary reports the version asked for. Each runtime is reported with the kit's `verified`. The package
  * manager follows through `installPackageManager` (`setup/package-manager.ts`),
  * with the runtimes' directories on the `PATH` of its version check. The install
  * runs through `installDependencies` (`setup/install.ts`), in the workspace,
@@ -48,6 +49,7 @@ import { ActionEnvironment, ActionState } from "@effected/github-actions";
 import { PackageManagerCache } from "@effected/npm";
 import type { FileSystem, Path } from "effect";
 import { Data, Effect, Option, Result } from "effect";
+import type { HttpClient } from "effect/http";
 import type { ChildProcessSpawner } from "effect/process";
 import type { RunResult } from "../contract/result.js";
 import type { PlanCache, PlanSetup, SetupBats, SetupBuild, SetupDownload, SetupInstall } from "../contract/setup.js";
@@ -235,7 +237,7 @@ const reportOf = (
 	install?: InstallState,
 	tools: ReadonlyArray<InstalledTool> = [],
 ): SetupReport => ({
-	runtimes: installed.map(({ name, version }) => ({ name, version })),
+	runtimes: installed.map(({ name, version, verified }) => ({ name, version, verified })),
 	...(packageManager === undefined
 		? {}
 		: {
@@ -339,6 +341,7 @@ export const runSetup = (
 	| ChildProcessSpawner.ChildProcessSpawner
 	| FileSystem.FileSystem
 	| Path.Path
+	| HttpClient.HttpClient
 > =>
 	Effect.gen(function* () {
 		const installed: Array<InstalledRuntime> = [];

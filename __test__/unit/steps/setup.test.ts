@@ -10,7 +10,8 @@ import {
 	ToolInstaller,
 	ToolInstallerError,
 } from "@effected/github-actions";
-import { Cause, Effect, Exit, FileSystem, Layer, Option, Schema } from "effect";
+import { RuntimeDistribution } from "@effected/runtimes/distribution";
+import { Cause, Effect, Exit, FileSystem, Layer, Option, Result, Schema } from "effect";
 import type { RunResult } from "../../../src/contract/result.js";
 import type { SetupTool } from "../../../src/contract/setup.js";
 import {
@@ -34,6 +35,7 @@ import { SetupError } from "../../../src/setup/error.js";
 import type { Host } from "../../../src/setup/host.js";
 import { STATE_KEYS } from "../../../src/state.js";
 import { SetupStepError, detectHost, pathPrependsOf, runSetup } from "../../../src/steps/setup.js";
+import { status } from "../../utils/bot.js";
 import type { LogLine } from "../../utils/doubles.js";
 import { captureLogger } from "../../utils/doubles.js";
 import type { InstallCall } from "../../utils/package-manager.js";
@@ -47,6 +49,8 @@ import type { ProvisionCall, ProvisionFileCall } from "../../utils/runtimes.js";
 import {
 	batsVersionScript,
 	biomeVersionScript,
+	checksumClient,
+	checksumFileFor,
 	printing,
 	recordingInstaller,
 	seededToolCache,
@@ -61,8 +65,10 @@ const host: Host = { platform: "linux", arch: "x64" };
 
 const context = { host, environment: {} } as const;
 
-const node = new SetupRuntime({ name: "node", version: "22.11.0" });
-const bun = new SetupRuntime({ name: "bun", version: "1.4.5" });
+/** The digest the plan's runtimes give, so that no run here asks the publisher for one (a request would die). */
+const DIGEST = "d".repeat(64);
+const node = new SetupRuntime({ name: "node", version: "22.11.0", sha256: DIGEST });
+const bun = new SetupRuntime({ name: "bun", version: "1.4.5", sha256: DIGEST });
 
 /** The Biome entry of a plan's tools, if it names one. */
 const biomeOf = (setup: PlanSetup): SetupBiomeVersion | SetupBiomeConfig | undefined =>
@@ -124,6 +130,8 @@ const setUp = (
 		readonly withHome?: boolean;
 		/** Sets `RUNNER_TOOL_CACHE` in the environment to a temp directory the build tools are built under. */
 		readonly withToolCache?: boolean;
+		/** What the publisher's checksum file answers, one per request; left out, a request for it dies. */
+		readonly checksumAnswers?: Parameters<typeof checksumClient>[0];
 		/** What the kit says about the integrity check on the package manager it answers. */
 		readonly managerVerified?: boolean;
 		readonly environment?: Record<string, string>;
@@ -233,6 +241,7 @@ const setUp = (
 					() => options.managerFailing ?? { ...stagedManager, verified: options.managerVerified ?? false },
 				),
 			);
+			const checksum = checksumClient(options.checksumAnswers);
 			const requests: Array<{ readonly request: CacheRequest; readonly workspaceFiles: ReadonlyArray<string> }> = [];
 			const saved: Array<{ readonly key: string; readonly value: DependencyCacheState }> = [];
 			const lines: Array<LogLine> = [];
@@ -279,6 +288,7 @@ const setUp = (
 							cacheLayer,
 							options.buildCache ?? BuildCache.layerTest(),
 							stateLayer,
+							checksum.layer,
 							captureLogger(lines),
 						),
 					),
@@ -313,6 +323,7 @@ const setUp = (
 				written,
 				where,
 				requests,
+				checksumRequests: checksum.requests,
 				saved,
 				lines,
 				workspace,
@@ -334,11 +345,62 @@ describe("runSetup", () => {
 				if (!Exit.isSuccess(exit)) return;
 				assert.deepStrictEqual(exit.value.report, {
 					runtimes: [
-						{ name: "node", version: "22.11.0" },
-						{ name: "bun", version: "1.4.5" },
+						{ name: "node", version: "22.11.0", verified: true },
+						{ name: "bun", version: "1.4.5", verified: true },
 					],
 				});
 				assert.deepStrictEqual(exit.value.pathPrepends, [binDirOf(staged, "node"), binDirOf(staged, "bun")]);
+			}),
+	);
+
+	it.live("a runtime with no digest in the plan is checked against the publisher's, and the report says verified", () =>
+		Effect.gen(function* () {
+			const runtime = new SetupRuntime({ name: "node", version: "22.11.0" });
+			const distribution = Result.getOrThrow(
+				RuntimeDistribution.resolveResult("node", { version: "22.11.0", os: "linux", arch: "x64" }),
+			);
+			const { exit, calls, checksumRequests } = yield* setUp(new PlanSetup({ runtimes: [runtime] }), {
+				checksumAnswers: [status(200, checksumFileFor(distribution, "e".repeat(64)))],
+			});
+			assert.strictEqual(checksumRequests.length, 1);
+			assert.strictEqual(calls[0]?.sha256, "e".repeat(64));
+			assert.isTrue(Exit.isSuccess(exit), Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "");
+			if (!Exit.isSuccess(exit)) return;
+			assert.deepStrictEqual(exit.value.report.runtimes, [{ name: "node", version: "22.11.0", verified: true }]);
+		}),
+	);
+
+	it.live(
+		"a checksum file that cannot be fetched leaves the runtime set up and reported unverified, with one warning",
+		() =>
+			Effect.gen(function* () {
+				const runtime = new SetupRuntime({ name: "node", version: "22.11.0" });
+				const { exit, calls, lines } = yield* setUp(new PlanSetup({ runtimes: [runtime] }), {
+					checksumAnswers: [status(404)],
+					// The kit's answer for a call that gave no digest.
+					script: (r) => versionScript(r.name, r.version),
+				});
+				assert.isFalse("sha256" in (calls[0] ?? {}));
+				assert.isTrue(Exit.isSuccess(exit), Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "");
+				if (!Exit.isSuccess(exit)) return;
+				assert.deepStrictEqual(exit.value.report.runtimes, [{ name: "node", version: "22.11.0", verified: false }]);
+				assert.strictEqual(lines.filter((line) => line.level === "Warn").length, 1);
+			}),
+	);
+
+	it.live(
+		"a checksum file that is wrong fails the phase for runtimes, with nothing finished, and nothing provisioned",
+		() =>
+			Effect.gen(function* () {
+				const runtime = new SetupRuntime({ name: "node", version: "22.11.0" });
+				const { exit, calls } = yield* setUp(new PlanSetup({ runtimes: [runtime] }), {
+					checksumAnswers: [status(200, "not a checksum file\n")],
+				});
+				const error = stepErrorOf(exit);
+				assert.strictEqual(error.cause.component, "runtimes");
+				assert.include(error.message, "malformed");
+				assert.deepStrictEqual(error.report, { runtimes: [] });
+				assert.deepStrictEqual(calls, []);
 			}),
 	);
 
@@ -368,7 +430,7 @@ describe("runSetup", () => {
 			const error = stepErrorOf(exit);
 			assert.strictEqual(error.cause.component, "runtimes");
 			assert.include(error.message, "bun");
-			assert.deepStrictEqual(error.report, { runtimes: [{ name: "node", version: "22.11.0" }] });
+			assert.deepStrictEqual(error.report, { runtimes: [{ name: "node", version: "22.11.0", verified: true }] });
 			assert.deepStrictEqual(
 				calls.map((call) => call.tool),
 				["node", "bun"],
@@ -396,7 +458,7 @@ describe("runSetup", () => {
 			});
 			const error = stepErrorOf(exit);
 			assert.include(error.message, "1.4.4");
-			assert.deepStrictEqual(error.report, { runtimes: [{ name: "node", version: "22.11.0" }] });
+			assert.deepStrictEqual(error.report, { runtimes: [{ name: "node", version: "22.11.0", verified: true }] });
 		}),
 	);
 
@@ -430,7 +492,7 @@ describe("runSetup", () => {
 				["npm@11.0.0"],
 			);
 			assert.deepStrictEqual(exit.value.report, {
-				runtimes: [{ name: "node", version: "22.11.0" }],
+				runtimes: [{ name: "node", version: "22.11.0", verified: true }],
 				packageManager: { name: "npm", version: "11.0.0", verified: false },
 			});
 			assert.isFalse("integrity" in (exit.value.report.packageManager ?? {}));
@@ -510,7 +572,7 @@ describe("runSetup", () => {
 			const error = stepErrorOf(exit);
 			assert.strictEqual(error.cause.component, "packageManager");
 			assert.include(error.message, "pnpm 12.10.1");
-			assert.deepStrictEqual(error.report, { runtimes: [{ name: "node", version: "22.11.0" }] });
+			assert.deepStrictEqual(error.report, { runtimes: [{ name: "node", version: "22.11.0", verified: true }] });
 		}),
 	);
 
@@ -523,7 +585,7 @@ describe("runSetup", () => {
 			const { exit } = yield* setUp(setup, { managerScript: managerVersionScript("12.10.0") });
 			const error = stepErrorOf(exit);
 			assert.strictEqual(error.cause.component, "packageManager");
-			assert.deepStrictEqual(error.report, { runtimes: [{ name: "node", version: "22.11.0" }] });
+			assert.deepStrictEqual(error.report, { runtimes: [{ name: "node", version: "22.11.0", verified: true }] });
 		}),
 	);
 
@@ -559,7 +621,7 @@ describe("runSetup", () => {
 					["pnpm@12.10.1"],
 				);
 				assert.deepStrictEqual(exit.value.report, {
-					runtimes: [{ name: "node", version: "22.11.0" }],
+					runtimes: [{ name: "node", version: "22.11.0", verified: true }],
 					packageManager: { name: "pnpm", version: "12.10.1", verified: false },
 					install: { mode: "frozen", ignoreScripts: true, cache: "off" },
 				});
@@ -608,7 +670,7 @@ describe("runSetup", () => {
 				assert.include(error.message, "pnpm install --frozen-lockfile --ignore-scripts");
 				assert.include(error.message, "exit code 1");
 				assert.deepStrictEqual(error.report, {
-					runtimes: [{ name: "node", version: "22.11.0" }],
+					runtimes: [{ name: "node", version: "22.11.0", verified: true }],
 					packageManager: { name: "pnpm", version: "12.10.1", verified: false },
 				});
 				assert.isFalse("install" in error.report);
@@ -863,7 +925,7 @@ describe("runSetup", () => {
 				const error = stepErrorOf(exit);
 				assert.strictEqual(error.cause.component, "install");
 				assert.include(error.message, "package manager");
-				assert.deepStrictEqual(error.report, { runtimes: [{ name: "node", version: "22.11.0" }] });
+				assert.deepStrictEqual(error.report, { runtimes: [{ name: "node", version: "22.11.0", verified: true }] });
 				assert.deepStrictEqual(written, {});
 			}),
 		);
@@ -926,7 +988,7 @@ describe("runSetup", () => {
 					stagedTool.binDir,
 				]);
 				assert.deepStrictEqual(exit.value.report, {
-					runtimes: [{ name: "node", version: "22.11.0" }],
+					runtimes: [{ name: "node", version: "22.11.0", verified: true }],
 					packageManager: { name: "pnpm", version: "12.10.1", verified: false },
 					install: { mode: "frozen", ignoreScripts: true, cache: "off" },
 					tools: [{ kind: "biome", version: "2.3.14", source: "plan" }],
@@ -1488,7 +1550,7 @@ describe("runSetup", () => {
 							);
 							assert.deepStrictEqual(order, ["node", "biome", "silk-tool-actionlint"]);
 							assert.deepStrictEqual(error.report, {
-								runtimes: [{ name: "node", version: "22.11.0" }],
+								runtimes: [{ name: "node", version: "22.11.0", verified: true }],
 								packageManager: { name: "pnpm", version: "12.10.1", verified: false },
 								install: { mode: "frozen", ignoreScripts: true, cache: "off" },
 								tools: [{ kind: "biome", version: "2.3.14", source: "plan" }],
@@ -1564,7 +1626,7 @@ describe("runSetup", () => {
 						'Cannot install bats 1.14.0 on linux x64: the installer failed (downloadFailed: "https://example.test/tool").',
 					);
 					assert.deepStrictEqual(error.report, {
-						runtimes: [{ name: "node", version: "22.11.0" }],
+						runtimes: [{ name: "node", version: "22.11.0", verified: true }],
 						packageManager: { name: "pnpm", version: "12.10.1", verified: false },
 						install: { mode: "frozen", ignoreScripts: true, cache: "off" },
 						tools: [{ kind: "biome", version: "2.3.14", source: "plan" }],
@@ -1672,7 +1734,7 @@ describe("runSetup", () => {
 					'Cannot install biome 2.3.14 on linux x64: the installer failed (downloadFailed: "https://example.test/tool").',
 				);
 				assert.deepStrictEqual(error.report, {
-					runtimes: [{ name: "node", version: "22.11.0" }],
+					runtimes: [{ name: "node", version: "22.11.0", verified: true }],
 					packageManager: { name: "pnpm", version: "12.10.1", verified: false },
 					install: { mode: "frozen", ignoreScripts: true, cache: "off" },
 				});
@@ -1878,7 +1940,7 @@ describe("runSetup", () => {
 				const error = stepErrorOf(exit);
 				assert.strictEqual(error.cause.component, "tools");
 				assert.deepStrictEqual(error.report, {
-					runtimes: [{ name: "node", version: "22.11.0" }],
+					runtimes: [{ name: "node", version: "22.11.0", verified: true }],
 					packageManager: { name: "pnpm", version: "12.10.1", verified: false },
 					install: { mode: "frozen", ignoreScripts: true, cache: "off" },
 				});

@@ -274,7 +274,7 @@ describe("installDependencies", () => {
 				const runtime = yield* stageRuntime("bun", recording(bun.out));
 				yield* call(bun, {
 					manager: { name: "bun", version: "1.4.5", binDir: Option.none(), verified: false },
-					runtimes: [{ name: "bun", version: "1.4.5", binDir: runtime.binDir }],
+					runtimes: [{ name: "bun", version: "1.4.5", binDir: runtime.binDir, verified: false }],
 				});
 				const bunEnv = yield* bun.fs.readFileString(`${bun.out}/env`);
 				assert.include(bunEnv, "HUSKY=0");
@@ -321,7 +321,7 @@ describe("installDependencies", () => {
 				yield* call(bun, {
 					store: "/the/store",
 					manager: { name: "bun", version: "1.4.5", binDir: Option.none(), verified: false },
-					runtimes: [{ name: "bun", version: "1.4.5", binDir: runtime.binDir }],
+					runtimes: [{ name: "bun", version: "1.4.5", binDir: runtime.binDir, verified: false }],
 					environment: { BUN_INSTALL_CACHE_DIR: "/elsewhere" },
 				});
 				const bunEnv = envOf(yield* bun.fs.readFileString(`${bun.out}/env`));
@@ -370,7 +370,7 @@ describe("installDependencies", () => {
 			Effect.gen(function* () {
 				const a = yield* arrange();
 				const bun = yield* stageRuntime("bun", recording(a.out));
-				const runtime: InstalledRuntime = { name: "bun", version: "1.4.5", binDir: bun.binDir };
+				const runtime: InstalledRuntime = { name: "bun", version: "1.4.5", binDir: bun.binDir, verified: false };
 				yield* call(a, {
 					manager: { name: "bun", version: "1.4.5", binDir: Option.none(), verified: false },
 					runtimes: [runtime],

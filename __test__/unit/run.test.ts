@@ -141,7 +141,7 @@ describe("timedPhase passes a defect and an interruption through", () => {
 });
 
 describe("the setup report", () => {
-	const report = { runtimes: [{ name: "node" as const, version: "22.11.0" }] };
+	const report = { runtimes: [{ name: "node" as const, version: "22.11.0", verified: false }] };
 
 	it("is in the result when the state has one", () => {
 		const result = toResult({ ...succeeded, setup: report }, { final: true });

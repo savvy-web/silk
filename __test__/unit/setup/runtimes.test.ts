@@ -3,15 +3,22 @@ import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import { ToolInstaller, ToolInstallerError } from "@effected/github-actions";
 import { RuntimeDistribution } from "@effected/runtimes/distribution";
-import { Cause, Duration, Effect, Exit, Fiber, FileSystem, Option, Result } from "effect";
+import { Cause, Duration, Effect, Exit, Fiber, FileSystem, Layer, Option, Result } from "effect";
+import type { HttpClient } from "effect/http";
 import { TestClock } from "effect/testing";
 import { SetupRuntime } from "../../../src/contract/setup.js";
 import { SetupError } from "../../../src/setup/error.js";
 import type { Host } from "../../../src/setup/host.js";
 import type { ProbeLimits } from "../../../src/setup/probe.js";
-import { installRuntime } from "../../../src/setup/runtimes.js";
+import { installerFailed } from "../../../src/setup/reason.js";
+import { installRuntime, runtimeDigest } from "../../../src/setup/runtimes.js";
+import { ISSUED, status } from "../../utils/bot.js";
+import type { LogLine } from "../../utils/doubles.js";
+import { captureLogger } from "../../utils/doubles.js";
 import type { ProvisionCall } from "../../utils/runtimes.js";
 import {
+	checksumClient,
+	checksumFileFor,
 	printing,
 	printingRaw,
 	recordingInstaller,
@@ -29,8 +36,31 @@ const MAC: Host = { platform: "darwin", arch: "arm64" };
 
 const VERSIONS = { node: "26.14.0", bun: "1.4.5", deno: "2.9.9" } as const;
 
-const runtimeOf = (name: keyof typeof VERSIONS, version: string = VERSIONS[name]) =>
-	new SetupRuntime({ name, version });
+/** The digest a plan gives in most cases here, so that no case asks the publisher for one unless it means to. */
+const GIVEN = "d".repeat(64);
+/** The digest a publisher's checksum file holds. */
+const PUBLISHED = "e".repeat(64);
+
+/** A runtime of the plan; it gives `sha256` unless told it gives none (`null`), so the default case sends no request. */
+const runtimeOf = (name: keyof typeof VERSIONS, version: string = VERSIONS[name], sha256: string | null = GIVEN) =>
+	new SetupRuntime(sha256 === null ? { name, version } : { name, version, sha256 });
+
+/** A runtime of the plan that gives no digest, so the publisher's is asked for. */
+const undigested = (name: keyof typeof VERSIONS, version: string = VERSIONS[name]) => runtimeOf(name, version, null);
+
+/** The distribution of a runtime on a host, as the kit resolves it. */
+const distributionOf = (runtime: SetupRuntime, host: Host) =>
+	Result.getOrThrow(
+		RuntimeDistribution.resolveResult(runtime.name, { version: runtime.version, os: host.platform, arch: host.arch }),
+	);
+
+/** A layer that gives a tool installer the client of a case with no request in it: any request would die. */
+const offline = <E, R>(
+	installer: Layer.Layer<ToolInstaller, E, R>,
+): Layer.Layer<ToolInstaller | HttpClient.HttpClient, E, R> => Layer.merge(installer, checksumClient().layer);
+
+/** {@link recordingInstaller} beside a client that has no answer: a case that sends a request dies. */
+const offlineInstaller = (...args: Parameters<typeof recordingInstaller>) => offline(recordingInstaller(...args));
 
 /** The error an `installRuntime` run failed with; fails the test when it did not fail with a `SetupError`. */
 const setupErrorOf = (exit: Exit.Exit<unknown, unknown>): SetupError => {
@@ -43,7 +73,10 @@ const setupErrorOf = (exit: Exit.Exit<unknown, unknown>): SetupError => {
 	return error;
 };
 
-/** Runs `installRuntime` over a recording installer that answers the runtime the call is for. */
+/**
+ * Runs `installRuntime` over a recording installer that answers the runtime the call is for, and a client that answers
+ * the publisher's checksum file from `answers`, recording each request and each line logged.
+ */
 const install = (
 	runtime: SetupRuntime,
 	host: Host,
@@ -51,18 +84,36 @@ const install = (
 		readonly script?: string;
 		readonly environment?: Readonly<Record<string, string>>;
 		readonly limits?: ProbeLimits;
+		/** What the installer answers for `verified`; left out, it is what a fresh install answers. */
+		readonly verified?: boolean;
+		/** The client's answers, one per request. */
+		readonly answers?: Parameters<typeof checksumClient>[0];
+		/** What the installer fails with, instead of answering a staged runtime. */
+		readonly fail?: ToolInstallerError;
 	} = {},
 ) =>
 	Effect.scoped(
 		Effect.gen(function* () {
 			const staged = yield* stageRuntime(runtime.name, options.script ?? versionScript(runtime.name, runtime.version));
 			const calls: Array<ProvisionCall> = [];
+			const logged: Array<LogLine> = [];
+			const client = checksumClient(options.answers);
 			const exit = yield* Effect.exit(
 				installRuntime(runtime, host, options.environment ?? {}, CWD, options.limits).pipe(
-					Effect.provide(recordingInstaller(calls, () => staged)),
+					Effect.provide(
+						Layer.merge(
+							recordingInstaller(
+								calls,
+								() =>
+									options.fail ?? (options.verified === undefined ? staged : { ...staged, verified: options.verified }),
+							),
+							client.layer,
+						),
+					),
+					Effect.provide(captureLogger(logged)),
 				),
 			);
-			return { exit, calls, staged };
+			return { exit, calls, staged, requests: client.requests, logged };
 		}),
 	).pipe(Effect.provide(NodeServices.layer));
 
@@ -86,11 +137,15 @@ describe("installRuntime: what is provisioned", () => {
 								format: distribution.format,
 								binary: distribution.binary,
 								...(distribution.subdirectory === undefined ? {} : { subdirectory: distribution.subdirectory }),
+								sha256: GIVEN,
 							},
 						]);
 						// Deno's archive is flat: the key is absent, not `undefined`.
 						assert.strictEqual("subdirectory" in (calls[0] ?? {}), name !== "deno");
-						assert.deepStrictEqual(exit, Exit.succeed({ name, version: runtime.version, binDir: staged.binDir }));
+						assert.deepStrictEqual(
+							exit,
+							Exit.succeed({ name, version: runtime.version, binDir: staged.binDir, verified: true }),
+						);
 					}),
 			);
 		}
@@ -103,6 +158,331 @@ describe("installRuntime: what is provisioned", () => {
 			assert.notStrictEqual(linux.calls[0]?.url, mac.calls[0]?.url);
 		}),
 	);
+});
+
+/** The warnings a call logged. */
+const warningsOf = (logged: ReadonlyArray<LogLine>) =>
+	logged.filter((line) => line.level === "Warn").map((line) => line.message);
+
+describe("installRuntime: the digest", () => {
+	for (const name of ["node", "bun", "deno"] as const) {
+		it.live(`${name}: a digest the plan gives is used as it is, and no request is sent`, () =>
+			Effect.gen(function* () {
+				const { exit, calls, requests, logged, staged } = yield* install(runtimeOf(name), LINUX);
+				// The publisher ships a checksum for it, and the plan's digest still wins.
+				assert.isDefined(distributionOf(runtimeOf(name), LINUX).checksum);
+				assert.deepStrictEqual(requests, []);
+				assert.strictEqual(calls.length, 1);
+				assert.strictEqual(calls[0]?.sha256, GIVEN);
+				assert.deepStrictEqual(warningsOf(logged), []);
+				assert.deepStrictEqual(
+					exit,
+					Exit.succeed({ name, version: VERSIONS[name], binDir: staged.binDir, verified: true }),
+				);
+			}),
+		);
+
+		it.live(`${name}: with none given, the publisher's checksum is fetched once and checked against`, () =>
+			Effect.gen(function* () {
+				const runtime = undigested(name);
+				const distribution = distributionOf(runtime, LINUX);
+				const { exit, calls, requests, logged, staged } = yield* install(runtime, LINUX, {
+					answers: [status(200, checksumFileFor(distribution, PUBLISHED))],
+				});
+				assert.strictEqual(requests.length, 1);
+				assert.strictEqual(requests[0]?.url, distribution.checksum?.url);
+				assert.strictEqual(requests[0]?.method, "GET");
+				assert.strictEqual(calls.length, 1);
+				assert.strictEqual(calls[0]?.sha256, PUBLISHED);
+				assert.deepStrictEqual(warningsOf(logged), []);
+				assert.deepStrictEqual(
+					exit,
+					Exit.succeed({ name, version: VERSIONS[name], binDir: staged.binDir, verified: true }),
+				);
+			}),
+		);
+	}
+
+	it.live("the installer's answer is what `verified` says, not the plan's having given a digest", () =>
+		Effect.gen(function* () {
+			const { exit, staged } = yield* install(runtimeOf("node"), LINUX, { verified: false });
+			assert.deepStrictEqual(
+				exit,
+				Exit.succeed({ name: "node", version: VERSIONS.node, binDir: staged.binDir, verified: false }),
+			);
+		}),
+	);
+
+	it.live("a publisher that ships no checksum: nothing is asked, nothing is passed, and nothing is said", () =>
+		Effect.gen(function* () {
+			// Deno 1.x publishes none.
+			const runtime = undigested("deno", "1.46.3");
+			assert.isUndefined(distributionOf(runtime, LINUX).checksum);
+			const { exit, calls, requests, logged, staged } = yield* install(runtime, LINUX);
+			assert.deepStrictEqual(requests, []);
+			assert.strictEqual(calls.length, 1);
+			assert.isFalse("sha256" in (calls[0] ?? {}), "the key is left out, not undefined");
+			assert.deepStrictEqual(warningsOf(logged), []);
+			assert.deepStrictEqual(
+				exit,
+				Exit.succeed({ name: "deno", version: "1.46.3", binDir: staged.binDir, verified: false }),
+			);
+		}),
+	);
+
+	it.live("a distribution that cannot be resolved asks for no checksum", () =>
+		Effect.gen(function* () {
+			const { exit, calls, requests } = yield* install(undigested("node", "15.0.0"), LINUX);
+			setupErrorOf(exit);
+			assert.deepStrictEqual(requests, []);
+			assert.deepStrictEqual(calls, []);
+		}),
+	);
+
+	for (const [label, answer, says] of [
+		["the server answered 404", status(404, "SECRET-SERVER-BODY"), ["status", "404"]],
+		["the file is past 64 KiB", status(200, `SECRET-SERVER-BODY${"x".repeat(70_000)}`), ["too-large"]],
+	] as const) {
+		it.live(
+			`a checksum file that cannot be fetched (${label}) is one warning, and the runtime is installed unverified`,
+			() =>
+				Effect.gen(function* () {
+					const runtime = undigested("node");
+					const { exit, calls, requests, logged, staged } = yield* install(runtime, MAC, {
+						answers: [answer],
+						verified: false,
+					});
+					// Neither is a transient failure: one attempt.
+					assert.strictEqual(requests.length, 1);
+					const warnings = warningsOf(logged);
+					assert.strictEqual(warnings.length, 1);
+					const [warning = ""] = warnings;
+					for (const part of [runtime.name, runtime.version, "darwin arm64", ...says]) {
+						assert.include(warning, part);
+					}
+					assert.notInclude(warning, "SECRET");
+					assert.notInclude(warning, "http");
+					assert.strictEqual(calls.length, 1);
+					assert.isFalse("sha256" in (calls[0] ?? {}));
+					assert.deepStrictEqual(
+						exit,
+						Exit.succeed({ name: "node", version: VERSIONS.node, binDir: staged.binDir, verified: false }),
+					);
+				}),
+		);
+	}
+
+	describe("a checksum file that is retried before it is given up on", () => {
+		/** `runtimeDigest` over a client answering `answers`, with the clock moved far enough for every retry and timeout. */
+		const fetched = (answers: Parameters<typeof checksumClient>[0]) =>
+			Effect.gen(function* () {
+				const runtime = undigested("node");
+				const client = checksumClient(answers);
+				const logged: Array<LogLine> = [];
+				const fiber = yield* Effect.forkChild(
+					Effect.exit(
+						runtimeDigest(runtime, LINUX, distributionOf(runtime, LINUX)).pipe(
+							Effect.provide(client.layer),
+							Effect.provide(captureLogger(logged)),
+						),
+					),
+				);
+				yield* Effect.yieldNow;
+				// Three attempts of 10 seconds and the waits between them end by 32 seconds.
+				for (let second = 0; second < 40 && fiber.pollUnsafe() === undefined; second++) {
+					yield* TestClock.adjust("1 second");
+				}
+				const exit = yield* Fiber.join(fiber);
+				return { exit, requests: client.requests, logged };
+			});
+
+		for (const [label, answer, says] of [
+			["the request does not complete", { kind: "transport" } as const, ["network"]],
+			["an attempt never answers", { kind: "never" } as const, ["timeout"]],
+			["the server answers 503", status(503, "SECRET-SERVER-BODY"), ["status", "503"]],
+		] as const) {
+			it.effect(`${label}: three attempts, then one warning and no digest`, () =>
+				Effect.gen(function* () {
+					const { exit, requests, logged } = yield* fetched([answer, answer, answer]);
+					assert.deepStrictEqual(exit, Exit.succeed(Option.none()));
+					assert.strictEqual(requests.length, 3);
+					const warnings = warningsOf(logged);
+					assert.strictEqual(warnings.length, 1);
+					const [warning = ""] = warnings;
+					for (const part of ["node", VERSIONS.node, "linux x64", ...says]) {
+						assert.include(warning, part);
+					}
+					for (const secret of ["SECRET", ISSUED, "ECONNREFUSED", "http"]) {
+						assert.notInclude(warning, secret);
+					}
+				}),
+			);
+		}
+
+		it.effect("control: a failure that passes on the second attempt warns of nothing and gives the digest", () =>
+			Effect.gen(function* () {
+				const runtime = undigested("node");
+				const file = status(200, checksumFileFor(distributionOf(runtime, LINUX), PUBLISHED));
+				const { exit, requests, logged } = yield* fetched([status(503), file]);
+				assert.deepStrictEqual(exit, Exit.succeed(Option.some(PUBLISHED)));
+				assert.strictEqual(requests.length, 2);
+				assert.deepStrictEqual(warningsOf(logged), []);
+			}),
+		);
+	});
+
+	describe("a checksum file that arrives and is wrong", () => {
+		const MARKER = "MARKER-FROM-THE-FILE";
+		const files = (distribution: RuntimeDistribution) => {
+			const name = distribution.checksum?.name ?? "";
+			return [
+				["malformed", `${MARKER} is not a digest\n`],
+				["missing", `${"c".repeat(64)}  ${MARKER}-other-archive\n`],
+				["ambiguous", `${PUBLISHED}  ${name}\n${"c".repeat(64)}  ${name}\n${"c".repeat(64)}  ${MARKER}\n`],
+			] as const;
+		};
+		for (const reason of ["malformed", "missing", "ambiguous"] as const) {
+			it.live(
+				`${reason}: setup fails for runtimes before anything is provisioned, with none of the file in the message`,
+				() =>
+					Effect.gen(function* () {
+						const runtime = undigested("node");
+						const distribution = distributionOf(runtime, LINUX);
+						const body = files(distribution).find(([key]) => key === reason)?.[1] ?? "";
+						const { exit, calls, requests, logged } = yield* install(runtime, LINUX, { answers: [status(200, body)] });
+						const error = setupErrorOf(exit);
+						assert.strictEqual(requests.length, 1);
+						assert.deepStrictEqual(calls, []);
+						for (const part of ["node", VERSIONS.node, "linux x64", reason]) {
+							assert.include(error.message, part);
+						}
+						for (const secret of [MARKER, PUBLISHED, "c".repeat(16), "http", "SHASUMS"]) {
+							assert.notInclude(error.message, secret);
+						}
+						assert.isUndefined(error.cause);
+						assert.deepStrictEqual(warningsOf(logged), []);
+					}),
+			);
+		}
+	});
+
+	describe("a digest that does not match", () => {
+		const mismatch = new ToolInstallerError({
+			reason: "integrityMismatch",
+			expected: GIVEN,
+			actual: "9".repeat(64),
+			subject: "https://example.test/node.tar.gz",
+		});
+
+		it.live("the plan's: setup fails with the installer's sentence", () =>
+			Effect.gen(function* () {
+				const { exit, calls } = yield* install(runtimeOf("node"), LINUX, { fail: mismatch });
+				assert.strictEqual(calls[0]?.sha256, GIVEN);
+				const error = setupErrorOf(exit);
+				assert.strictEqual(error.message, installerFailed("node", VERSIONS.node, LINUX, mismatch));
+				assert.include(error.message, ToolInstaller.show(mismatch));
+				assert.include(error.message, "integrityMismatch");
+			}),
+		);
+
+		it.live("the publisher's: the same sentence, after one request", () =>
+			Effect.gen(function* () {
+				const runtime = undigested("node");
+				const failure = new ToolInstallerError({
+					reason: "integrityMismatch",
+					expected: PUBLISHED,
+					actual: "9".repeat(64),
+					subject: "https://example.test/node.tar.gz",
+				});
+				const { exit, calls, requests } = yield* install(runtime, LINUX, {
+					answers: [status(200, checksumFileFor(distributionOf(runtime, LINUX), PUBLISHED))],
+					fail: failure,
+				});
+				assert.strictEqual(requests.length, 1);
+				assert.strictEqual(calls[0]?.sha256, PUBLISHED);
+				assert.strictEqual(setupErrorOf(exit).message, installerFailed("node", VERSIONS.node, LINUX, failure));
+			}),
+		);
+	});
+
+	describe("an entry already in the tool cache", () => {
+		const seededWith = (
+			record: string | undefined,
+			runtime: SetupRuntime,
+			answers: Parameters<typeof checksumClient>[0],
+		) =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					const downloads: Array<string> = [];
+					const cache = yield* seededToolCache(
+						[
+							{
+								tool: "node",
+								version: VERSIONS.node,
+								files: { "bin/node": versionScript("node", VERSIONS.node) },
+								...(record === undefined ? {} : { sha256: record }),
+							},
+						],
+						{
+							download: (url) =>
+								Effect.sync(() => {
+									downloads.push(url);
+									return "/downloaded";
+								}),
+						},
+						[{ tool: "node", version: VERSIONS.node, files: { "bin/node": versionScript("node", VERSIONS.node) } }],
+					);
+					const client = checksumClient(answers);
+					const exit = yield* Effect.exit(
+						installRuntime(runtime, LINUX, {}, CWD).pipe(Effect.provide(Layer.merge(cache.layer, client.layer))),
+					);
+					return { exit, downloads, requests: client.requests, entry: cache.directory("node", VERSIONS.node) };
+				}),
+			).pipe(Effect.provide(NodeServices.layer));
+
+		it.live("with no record, as a runner image's own node has: the publisher's digest downloads it again, once", () =>
+			Effect.gen(function* () {
+				const runtime = undigested("node");
+				const distribution = distributionOf(runtime, LINUX);
+				const { exit, downloads, requests, entry } = yield* seededWith(undefined, runtime, [
+					status(200, checksumFileFor(distribution, PUBLISHED)),
+				]);
+				assert.strictEqual(requests.length, 1);
+				assert.deepStrictEqual(downloads, [distribution.url]);
+				assert.deepStrictEqual(
+					exit,
+					Exit.succeed({ name: "node", version: VERSIONS.node, binDir: `${entry}/bin`, verified: true }),
+				);
+			}),
+		);
+
+		it.live("with a record of the publisher's digest: a hit, nothing downloaded, verified", () =>
+			Effect.gen(function* () {
+				const runtime = undigested("node");
+				const { exit, downloads, requests, entry } = yield* seededWith(PUBLISHED, runtime, [
+					status(200, checksumFileFor(distributionOf(runtime, LINUX), PUBLISHED)),
+				]);
+				// The file is still asked for: a record is only comparable with the digest the publisher gives today.
+				assert.strictEqual(requests.length, 1);
+				assert.deepStrictEqual(downloads, []);
+				assert.deepStrictEqual(
+					exit,
+					Exit.succeed({ name: "node", version: VERSIONS.node, binDir: `${entry}/bin`, verified: true }),
+				);
+			}),
+		);
+
+		it.live("with no digest to give (the file could not be fetched): any entry is a hit, and not verified", () =>
+			Effect.gen(function* () {
+				const { exit, downloads, entry } = yield* seededWith(undefined, undigested("node"), [status(404)]);
+				assert.deepStrictEqual(downloads, []);
+				assert.deepStrictEqual(
+					exit,
+					Exit.succeed({ name: "node", version: VERSIONS.node, binDir: `${entry}/bin`, verified: false }),
+				);
+			}),
+		);
+	});
 });
 
 describe("installRuntime: a distribution that cannot be resolved", () => {
@@ -173,7 +553,7 @@ describe("installRuntime: the installer fails", () => {
 						});
 						const exit = yield* Effect.exit(
 							installRuntime(runtimeOf("bun"), LINUX, {}, CWD).pipe(
-								Effect.provide(recordingInstaller([], () => failure)),
+								Effect.provide(offlineInstaller([], () => failure)),
 							),
 						);
 						const error = setupErrorOf(exit);
@@ -199,13 +579,28 @@ describe("installRuntime: the cache", () => {
 	 * (a listed path is an empty file, a record maps it to its contents), recording what is downloaded. What an
 	 * install leaves is declared in `installs`: the script that answers `--version`, at the path the call checks.
 	 */
-	const seeded = (files: ReadonlyArray<string> | Readonly<Record<string, string>>) =>
+	const seeded = (
+		files: ReadonlyArray<string> | Readonly<Record<string, string>>,
+		options: {
+			/** The digest the seeded entry's integrity record holds; left out, the entry has no record. */
+			readonly record?: string;
+			readonly runtime?: SetupRuntime;
+			readonly answers?: Parameters<typeof checksumClient>[0];
+		} = {},
+	) =>
 		Effect.scoped(
 			Effect.gen(function* () {
 				const downloads: Array<string> = [];
 				const script = versionScript("node", VERSIONS.node);
 				const cache = yield* seededToolCache(
-					[{ tool: "node", version: VERSIONS.node, files }],
+					[
+						{
+							tool: "node",
+							version: VERSIONS.node,
+							files,
+							...(options.record === undefined ? {} : { sha256: options.record }),
+						},
+					],
 					{
 						download: (url) =>
 							Effect.sync(() => {
@@ -215,32 +610,67 @@ describe("installRuntime: the cache", () => {
 					},
 					[{ tool: "node", version: VERSIONS.node, files: { "bin/node": script } }],
 				);
+				const client = checksumClient(options.answers);
 				const exit = yield* Effect.exit(
-					installRuntime(runtimeOf("node"), LINUX, {}, CWD).pipe(Effect.provide(cache.layer)),
+					installRuntime(options.runtime ?? runtimeOf("node"), LINUX, {}, CWD).pipe(
+						Effect.provide(Layer.merge(cache.layer, client.layer)),
+					),
 				);
-				return { exit, downloads, entry: cache.directory("node", VERSIONS.node) };
+				return { exit, downloads, entry: cache.directory("node", VERSIONS.node), requests: client.requests };
 			}),
 		).pipe(Effect.provide(NodeServices.layer));
 
 	it.live("a tool-cache entry without the binary is installed again, then probed", () =>
 		Effect.gen(function* () {
 			const { exit, downloads, entry } = yield* seeded([]);
-			const distribution = Result.getOrThrow(
-				RuntimeDistribution.resolveResult("node", { version: VERSIONS.node, os: "linux", arch: "x64" }),
-			);
+			const distribution = distributionOf(runtimeOf("node"), LINUX);
 			assert.deepStrictEqual(downloads, [distribution.url]);
 			// The binary that was probed is the one the install left, at the path the call checks.
-			assert.deepStrictEqual(exit, Exit.succeed({ name: "node", version: VERSIONS.node, binDir: `${entry}/bin` }));
+			assert.deepStrictEqual(
+				exit,
+				Exit.succeed({ name: "node", version: VERSIONS.node, binDir: `${entry}/bin`, verified: true }),
+			);
 		}),
 	);
 
-	it.live("control: an entry that holds the binary is a hit and downloads nothing", () =>
-		Effect.gen(function* () {
-			const { exit, downloads, entry } = yield* seeded({ "bin/node": versionScript("node", VERSIONS.node) });
-			assert.deepStrictEqual(downloads, []);
-			assert.deepStrictEqual(exit, Exit.succeed({ name: "node", version: VERSIONS.node, binDir: `${entry}/bin` }));
-		}),
+	it.live(
+		"control: an entry that holds the binary and a record of the plan's digest is a hit and downloads nothing",
+		() =>
+			Effect.gen(function* () {
+				const { exit, downloads, entry, requests } = yield* seeded(
+					{ "bin/node": versionScript("node", VERSIONS.node) },
+					{ record: GIVEN },
+				);
+				assert.deepStrictEqual(downloads, []);
+				assert.deepStrictEqual(requests, []);
+				// A hit under a digest says `verified`: the record holds it.
+				assert.deepStrictEqual(
+					exit,
+					Exit.succeed({ name: "node", version: VERSIONS.node, binDir: `${entry}/bin`, verified: true }),
+				);
+			}),
 	);
+
+	for (const [label, record] of [
+		["no record of any digest", undefined],
+		["a record of another digest", "f".repeat(64)],
+	] as const) {
+		it.live(
+			`an entry that holds the binary and ${label} does not satisfy a plan's digest: it is downloaded again`,
+			() =>
+				Effect.gen(function* () {
+					const { exit, downloads, entry } = yield* seeded(
+						{ "bin/node": versionScript("node", VERSIONS.node) },
+						record === undefined ? {} : { record },
+					);
+					assert.deepStrictEqual(downloads, [distributionOf(runtimeOf("node"), LINUX).url]);
+					assert.deepStrictEqual(
+						exit,
+						Exit.succeed({ name: "node", version: VERSIONS.node, binDir: `${entry}/bin`, verified: true }),
+					);
+				}),
+		);
+	}
 
 	it.live("an install that leaves no declared binary leaves an empty file, which is no runtime, and setup fails", () =>
 		Effect.scoped(
@@ -250,7 +680,7 @@ describe("installRuntime: the cache", () => {
 					download: () => Effect.succeed("/downloaded"),
 				});
 				const exit = yield* Effect.exit(
-					installRuntime(runtimeOf("node"), LINUX, {}, CWD).pipe(Effect.provide(cache.layer)),
+					installRuntime(runtimeOf("node"), LINUX, {}, CWD).pipe(Effect.provide(offline(cache.layer))),
 				);
 				// An empty file with the executable bit is not a program, and what happens to it depends on the host.
 				// macOS refuses the spawn. On Linux the C library hands the file to `sh`, which exits 0 having printed
@@ -345,7 +775,7 @@ describe("installRuntime: the version probe", () => {
 				const script = `#!/bin/sh\nprintf '%s' "$$" > '${marker}/pid'\nwhile :; do printf 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'; done\n`;
 				const staged = yield* stageRuntime("node", script);
 				const exit = yield* Effect.exit(
-					installRuntime(runtimeOf("node"), LINUX, {}, CWD).pipe(Effect.provide(recordingInstaller([], () => staged))),
+					installRuntime(runtimeOf("node"), LINUX, {}, CWD).pipe(Effect.provide(offlineInstaller([], () => staged))),
 				);
 				assert.include(setupErrorOf(exit).message, "could not be read");
 				const pid = Number(yield* fs.readFileString(`${marker}/pid`));
@@ -382,7 +812,7 @@ describe("installRuntime: the version probe", () => {
 				const empty = yield* fs.makeTempDirectoryScoped({ prefix: "silk-runtime-empty-" });
 				const exit = yield* Effect.exit(
 					installRuntime(runtimeOf("node"), LINUX, {}, CWD).pipe(
-						Effect.provide(recordingInstaller([], () => ({ directory: empty, binDir: empty }))),
+						Effect.provide(offlineInstaller([], () => ({ directory: empty, binDir: empty }))),
 					),
 				);
 				const error = setupErrorOf(exit);
@@ -442,9 +872,7 @@ describe("installRuntime: the version probe", () => {
 				const staged = yield* stageRuntime("node", script);
 				const fiber = yield* Effect.forkChild(
 					Effect.exit(
-						installRuntime(runtimeOf("node"), LINUX, {}, CWD).pipe(
-							Effect.provide(recordingInstaller([], () => staged)),
-						),
+						installRuntime(runtimeOf("node"), LINUX, {}, CWD).pipe(Effect.provide(offlineInstaller([], () => staged))),
 					),
 				);
 				// The process is real and the clock is not: wait for the script to have started.
@@ -484,9 +912,7 @@ describe("installRuntime: where the probe runs", () => {
 				const staged = yield* stageRuntime("node", onlyIn(directory));
 				const run = (cwd: string) =>
 					Effect.exit(
-						installRuntime(runtimeOf("node"), LINUX, {}, cwd).pipe(
-							Effect.provide(recordingInstaller([], () => staged)),
-						),
+						installRuntime(runtimeOf("node"), LINUX, {}, cwd).pipe(Effect.provide(offlineInstaller([], () => staged))),
 					);
 				assert.isTrue(Exit.isSuccess(yield* run(directory)));
 				// Control: anywhere else the same script answers another version.
@@ -512,7 +938,7 @@ describe("installRuntime: a probe that ignores SIGTERM", () => {
 				const started = Date.now();
 				const exit = yield* Effect.exit(
 					installRuntime(runtimeOf("node"), LINUX, {}, CWD, limits).pipe(
-						Effect.provide(recordingInstaller([], () => staged)),
+						Effect.provide(offlineInstaller([], () => staged)),
 					),
 				);
 				const elapsed = Date.now() - started;

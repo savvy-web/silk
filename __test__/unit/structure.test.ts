@@ -152,16 +152,19 @@ describe("engine confinement", () => {
 
 /**
  * Whether a specifier reaches `@effected/runtimes` other than through its
- * `/distribution` subpath.
+ * `/distribution` and `/checksum` subpaths.
  *
  * @remarks
  * The package root holds the version resolvers, their HTTP client and release
- * snapshots. The subpath is the pure table of where each runtime comes from, and
- * it is all this action may bundle.
+ * snapshots. The `/distribution` subpath is the pure table of where each runtime comes from, and
+ * `/checksum` fetches the publisher's checksum for one archive over the caller's `HttpClient`
+ * and imports neither the resolvers nor the snapshots. They are all this action may bundle.
  */
 const reachesRuntimesRoot = (specifier: string): boolean =>
 	specifier === "@effected/runtimes" ||
-	(specifier.startsWith("@effected/runtimes/") && specifier !== "@effected/runtimes/distribution");
+	(specifier.startsWith("@effected/runtimes/") &&
+		specifier !== "@effected/runtimes/distribution" &&
+		specifier !== "@effected/runtimes/checksum");
 
 describe("runtimes confinement", () => {
 	it("recognises the root and every other subpath, and not the distribution subpath (the control)", () => {
@@ -171,18 +174,23 @@ describe("runtimes confinement", () => {
 			'const lazy = await import("@effected/runtimes");',
 			'import "@effected/runtimes/package.json";',
 			'import { x } from "@effected/runtimes/internal/telemetry";',
+			'import { x } from "@effected/runtimes/checksum/internal";',
+			'import { x } from "@effected/runtimes/checksums";',
+			'import { NodeResolver } from "@effected/runtimes/NodeResolver";',
 		]) {
 			assert.isTrue(specifiersOf(form).some(reachesRuntimesRoot), `missed: ${form}`);
 		}
 		for (const form of [
 			'import { RuntimeDistribution } from "@effected/runtimes/distribution";',
+			'import { RuntimeChecksum } from "@effected/runtimes/checksum";',
+			'import type { ChecksumFetchError } from "@effected/runtimes/checksum";',
 			'import { y } from "@effected/runtimes-other";',
 		]) {
 			assert.isFalse(specifiersOf(form).some(reachesRuntimesRoot), `false positive: ${form}`);
 		}
 	});
 
-	it("src/ imports @effected/runtimes only through its distribution subpath", () => {
+	it("src/ imports @effected/runtimes only through its distribution and checksum subpaths", () => {
 		const sources = walk(join(repoRoot, "src"), (name) => name.endsWith(".ts"));
 		const all = sources.flatMap((file) =>
 			specifiersOf(readFileSync(file, "utf8")).map((specifier) => ({ file, specifier })),
@@ -191,6 +199,10 @@ describe("runtimes confinement", () => {
 		assert.isTrue(
 			all.some(({ specifier }) => specifier === "@effected/runtimes/distribution"),
 			"the scan found no distribution import in src/",
+		);
+		assert.isTrue(
+			all.some(({ specifier }) => specifier === "@effected/runtimes/checksum"),
+			"the scan found no checksum import in src/",
 		);
 		const offenders = all
 			.filter(({ specifier }) => reachesRuntimesRoot(specifier))

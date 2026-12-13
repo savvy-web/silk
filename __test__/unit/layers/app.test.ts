@@ -270,6 +270,18 @@ const _checkoutLayerNeedsNoHttpClient: [Extract<CheckoutLayerRequirements, HttpC
 	? true
 	: never = true;
 
+/**
+ * The runtimes' checksum files are fetched over the runtime's own `HttpClient`, which `Action.run` supplies (it is a
+ * member of `ActionServices`, so the proofs above accept it): the program demands it, and the app layer provides none,
+ * because a client of its own would take the place of the one that refuses redirects per request (`bot/request.ts`).
+ */
+const _programNeedsTheRuntimeHttpClient: [HttpClient.HttpClient] extends [ProgramRequirements] ? true : never = true;
+const _layerProvidesNoHttpClient: [
+	Extract<ProvidesOfLayer<ReturnType<typeof makeAppLayer>>, HttpClient.HttpClient>,
+] extends [never]
+	? true
+	: never = true;
+
 describe("checkoutLayer", () => {
 	it("requires Checkout.layer's requirements without Git", () => {
 		assert.isTrue(_checkoutLayerRequiresCheckoutLayerMinusGit);
@@ -277,6 +289,13 @@ describe("checkoutLayer", () => {
 
 	it("needs no HttpClient", () => {
 		assert.isTrue(_checkoutLayerNeedsNoHttpClient);
+	});
+});
+
+describe("HttpClient", () => {
+	it("is demanded by the program, for the runtimes' checksums, and provided by the runtime and not by the app layer", () => {
+		assert.isTrue(_programNeedsTheRuntimeHttpClient);
+		assert.isTrue(_layerProvidesNoHttpClient);
 	});
 });
 

@@ -201,6 +201,36 @@ describe("SetupRuntime", () => {
 			assert.deepStrictEqual({ ...(runtime as SetupRuntime) }, { name: "node", version: "24.11.0" });
 		}),
 	);
+	it.effect("decodes a sha256, and keeps it", () =>
+		Effect.gen(function* () {
+			const digest = "a".repeat(64);
+			const runtime = yield* decodeStrict(SetupRuntime, { name: "node", version: "24.11.0", sha256: digest });
+			assert.deepStrictEqual({ ...(runtime as SetupRuntime) }, { name: "node", version: "24.11.0", sha256: digest });
+		}),
+	);
+	it.effect("leaves the sha256 key out when the plan gave none", () =>
+		Effect.gen(function* () {
+			const runtime = yield* decodeStrict(SetupRuntime, { name: "node", version: "24.11.0" });
+			assert.isFalse("sha256" in (runtime as SetupRuntime));
+		}),
+	);
+	for (const [label, sha256] of [
+		["an upper-case sha256", "A".repeat(64)],
+		["a 63-character sha256", "a".repeat(63)],
+		["a 65-character sha256", "a".repeat(65)],
+		["a sha256 with the algorithm in front", `sha256:${"a".repeat(64)}`],
+		["an empty sha256", ""],
+		["a sha256 that is not hex", "g".repeat(64)],
+		["a sha256 with a trailing newline", `${"a".repeat(64)}\n`],
+	] as const) {
+		it.effect(`refuses ${label}, at the path sha256`, () =>
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(decodeStrict(SetupRuntime, { name: "node", version: "24.11.0", sha256 }));
+				assert.include(String(error), "sha256");
+				yield* refuses(SetupRuntime, { name: "node", version: "24.11.0", sha256 });
+			}),
+		);
+	}
 	for (const [label, input] of [
 		["a version range", { name: "node", version: "^24.11.0" }],
 		["a major-only version", { name: "node", version: "24" }],

@@ -422,7 +422,11 @@ jobs:
       # corepack's `sha512.<hex>` form (the text after the `+` in a `packageManager` field). The
       # install checks the downloaded package against it. The command fails unless `pnpm` is the one
       # installed into the tool cache and prints exactly the planned version, so a pnpm already on the
-      # runner's PATH cannot pass.
+      # runner's PATH cannot pass. It asks from the runner's temp directory and not from the workspace:
+      # the workspace is this repository, whose `devEngines.packageManager` names its own pnpm with
+      # `onFail: "download"`, so a pnpm run there switches to that version and reports it (seen on
+      # 2026-12-12, when the repository's pin moved to 12.29.0 and the plan's stayed 12.10.1). The
+      # action keeps the planned pnpm for the install only; a plan's commands are the repository's.
       - name: Run a plan that sets up node and pnpm
         id: pnpm
         uses: ./.github/actions/local
@@ -444,7 +448,7 @@ jobs:
                   "kind": "run",
                   "id": "pnpm",
                   "name": "pnpm is the planned version, from the tool cache",
-                  "command": "test \"$(pnpm --version)\" = \"12.10.1\" && case \"$(command -v pnpm)\" in \"$RUNNER_TOOL_CACHE\"/*) ;; *) echo \"pnpm is not from the tool cache: $(command -v pnpm)\"; exit 1 ;; esac"
+                  "command": "cd \"$RUNNER_TEMP\" && test \"$(pnpm --version)\" = \"12.10.1\" && case \"$(command -v pnpm)\" in \"$RUNNER_TOOL_CACHE\"/*) ;; *) echo \"pnpm is not from the tool cache: $(command -v pnpm)\"; exit 1 ;; esac"
                 }
               ]
             }
@@ -516,7 +520,7 @@ jobs:
                   "kind": "run",
                   "id": "pnpm",
                   "name": "pnpm is the planned version, from the tool cache",
-                  "command": "test \"$(pnpm --version)\" = \"12.10.1\" && case \"$(command -v pnpm)\" in \"$RUNNER_TOOL_CACHE\"/*) ;; *) echo \"pnpm is not from the tool cache: $(command -v pnpm)\"; exit 1 ;; esac"
+                  "command": "cd \"$RUNNER_TEMP\" && test \"$(pnpm --version)\" = \"12.10.1\" && case \"$(command -v pnpm)\" in \"$RUNNER_TOOL_CACHE\"/*) ;; *) echo \"pnpm is not from the tool cache: $(command -v pnpm)\"; exit 1 ;; esac"
                 }
               ]
             }

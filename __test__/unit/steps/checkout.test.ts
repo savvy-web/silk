@@ -222,7 +222,9 @@ describe("the failure a kit checkout error becomes", () => {
 				reason: "listingFailed",
 				detail: "remote: no\n::add-mask::x\n##[error]y",
 			});
-			assert.include(failure.message, "\n", "control: the kit's own message holds the line breaks");
+			// Since `@effected/github-actions` 0.44.0 the kit's `message` holds none of git's text; the error still does.
+			assert.include(failure.messageWithOutput(), "\n::add-mask::x", "control: the error holds the remote's lines");
+			assert.notInclude(failure.message, "add-mask", "the kit's own message holds nothing git printed");
 			const error = yield* fails(failure);
 			assert.notMatch(error.message, /[\r\n]/);
 			assert.notInclude(error.message, "##[");
@@ -241,7 +243,12 @@ describe("the failure a kit checkout error becomes", () => {
 				exitCode: 128,
 				stderr: `fatal: unable to access 'https://github.com/o/r/': ${secret}`,
 			});
-			assert.include(failure.message, secret, "control: the kit's message does carry git's stderr");
+			// Since `@effected/git` 0.47.0 the kit's `message` holds no stderr; it still names the directory and the arguments.
+			assert.include(failure.messageWithOutput(), secret, "control: the error does carry git's stderr");
+			assert.notInclude(failure.message, secret, "the kit's own message holds nothing git printed");
+			for (const named of ["/home/runner/work/r/r", "https://github.com/o/r", "--symref"]) {
+				assert.include(failure.message, named, `control: the kit's message names ${named}`);
+			}
 			const error = yield* fails(failure);
 			assert.strictEqual(error.reason, "git");
 			assert.strictEqual(error.message, "git ls-remote failed (exit 128)");

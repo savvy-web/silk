@@ -957,6 +957,17 @@ describe("issuePaths", () => {
 		}),
 	);
 
+	it.effect("refuses __proto__ as an operation's env name, from JSON text where it is an own key", () =>
+		Effect.gen(function* () {
+			// Decoded, the entry was dropped before the command with nothing said (probed through the bundle).
+			const env = JSON.parse('{"__proto__":"x","A":"y"}');
+			assert.deepStrictEqual(Object.keys(env), ["__proto__", "A"], "control: the name is an own key");
+			const error = yield* Effect.flip(decodePlan(withOp(valid, { env })));
+			assert.deepStrictEqual(issuePaths(error), [[key("operations"), index(0), key("env"), other("__proto__")]]);
+			assert.include(String(error), "env may not name __proto__");
+		}),
+	);
+
 	it.effect("carries a hostile key verbatim: it is data, and each sink makes it inert", () =>
 		Effect.gen(function* () {
 			for (const name of [

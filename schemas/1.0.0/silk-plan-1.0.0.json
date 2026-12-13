@@ -578,7 +578,7 @@
 					},
 					"allOf": [
 						{
-							"description": "Variables added to the command's environment."
+							"description": "Variables added to the command's environment. No name is __proto__."
 						}
 					]
 				},

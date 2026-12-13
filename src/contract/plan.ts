@@ -69,8 +69,18 @@ export class RunOperation extends Schema.Class<RunOperation>("RunOperation")(
 			description:
 				"Working directory relative to the workspace. An absolute path, a .. segment or a line break is refused.",
 		}),
-		env: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)).annotateKey({
-			description: "Variables added to the command's environment.",
+		env: Schema.optionalKey(
+			// `__proto__` is an own key in JSON text and is lost when the entries are laid over the environment, so it
+			// is refused here, as a `build` tool's `env` refuses it: an error says more than a variable that never arrives.
+			Schema.Record(Schema.String, Schema.String).check(
+				Schema.makeFilter(
+					(env: Readonly<Record<string, unknown>>) =>
+						Object.hasOwn(env, "__proto__") ? { path: ["__proto__"], issue: "env may not name __proto__" } : undefined,
+					{ description: "No name is __proto__." },
+				),
+			),
+		).annotateKey({
+			description: "Variables added to the command's environment. No name is __proto__.",
 		}),
 		timeoutSeconds: Schema.optionalKey(
 			Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)),

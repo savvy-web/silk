@@ -1,13 +1,14 @@
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
-import { ActionCache, ActionEnvironment, TestActionCacheService } from "@effected/github-actions";
+import { ActionCache, ActionEnvironment, TestActionCacheService, ToolInstaller } from "@effected/github-actions";
 import type { Context, Scope } from "effect";
 import { Cause, Duration, Effect, Exit, Fiber, FileSystem, Layer, Option, Result } from "effect";
+import { FetchHttpClient } from "effect/http";
 import type { ChildProcess } from "effect/process";
 import { PlanCache, SetupBuild } from "../../../src/contract/setup.js";
 import { BuildCache } from "../../../src/setup/build-cache.js";
 import type { BuiltTool } from "../../../src/setup/build-tool.js";
-import { buildEnvironment, buildPrefix, buildRoot, installBuild } from "../../../src/setup/build-tool.js";
+import { buildEnvironment, buildRoot, buildToolName, installBuild } from "../../../src/setup/build-tool.js";
 import { SetupError } from "../../../src/setup/error.js";
 import type { Host } from "../../../src/setup/host.js";
 import type { LogLine } from "../../utils/doubles.js";
@@ -54,12 +55,10 @@ const arrange = (environment: Record<string, string> = {}) =>
 		const workspace = `${base}/workspace`;
 		const side = `${base}/side`;
 		for (const directory of [toolCache, temp, workspace, side]) yield* fs.makeDirectory(directory);
-		const root = `${toolCache}/silk-build`;
 		return {
 			fs,
 			base,
 			toolCache,
-			root,
 			temp,
 			workspace,
 			side,
@@ -83,6 +82,25 @@ const toolOf = (a: Arranged, fields: Partial<ConstructorParameters<typeof SetupB
 		env: { LOG: { value: a.log }, MINI_HOME: { path: "home" } },
 		...fields,
 	});
+
+/** The kit's real installer over the case's own tool cache, which is where it builds (no request is ever sent). */
+const installerOver = (a: Arranged) =>
+	ToolInstaller.layer.pipe(
+		Layer.provide(
+			Layer.mergeAll(
+				ActionEnvironment.layerTest({
+					RUNNER_TOOL_CACHE: a.toolCache,
+					RUNNER_ARCH: HOST.arch === "arm64" ? "ARM64" : "X64",
+				}),
+				FetchHttpClient.layer,
+				NodeServices.layer,
+			),
+		),
+	);
+
+/** The kit's entry for a tool: `<tool cache>/silk-build-<name>/<version>/<arch>`. */
+const prefixOf = (a: Arranged, tool: Pick<SetupBuild, "name" | "version">) =>
+	`${a.toolCache}/${buildToolName(tool)}/${tool.version}/${HOST.arch}`;
 
 /** What one call made, answered and logged. */
 interface Called {
@@ -111,10 +129,9 @@ const call = (
 					host: HOST,
 					environment: a.environment,
 					tempDirectory: a.temp,
-					root: a.root,
 					killGrace: Duration.millis(300),
 					...extra,
-				}).pipe(Effect.provide(captureLogger(logged)), Effect.provide(cache)),
+				}).pipe(Effect.provide(captureLogger(logged)), Effect.provide(cache), Effect.provide(installerOver(a))),
 				commands,
 			),
 		);
@@ -145,24 +162,24 @@ const words = (a: Arranged) =>
 		Effect.orElseSucceed((): Array<string> => []),
 	);
 
-const prefixOf = (a: Arranged, tool: SetupBuild) => buildPrefix(a.root, tool, HOST);
-const markOf = (prefix: string) => `${prefix}.complete`;
+/** The kit's integrity record inside the entry: what marks a tree complete. */
+const markOf = (prefix: string) => `${prefix}/${ToolInstaller.integrityRecordName}`;
 
 /** The warnings and the infos a call logged. */
 const at = (logged: ReadonlyArray<LogLine>, level: string) =>
 	logged.filter((line) => line.level === level).map((line) => line.message);
 
 describe("buildRoot", () => {
-	it("is silk-build under RUNNER_TOOL_CACHE, and a trailing slash does not double", () => {
+	it("is RUNNER_TOOL_CACHE, without a trailing slash", () => {
 		assert.deepStrictEqual(
 			buildRoot({ RUNNER_TOOL_CACHE: "/opt/hostedtoolcache" }),
-			Result.succeed("/opt/hostedtoolcache/silk-build"),
+			Result.succeed("/opt/hostedtoolcache"),
 		);
 		assert.deepStrictEqual(
 			buildRoot({ RUNNER_TOOL_CACHE: "/opt/hostedtoolcache/" }),
-			Result.succeed("/opt/hostedtoolcache/silk-build"),
+			Result.succeed("/opt/hostedtoolcache"),
 		);
-		assert.deepStrictEqual(buildRoot({ RUNNER_TOOL_CACHE: "/opt/cache//" }), Result.succeed("/opt/cache/silk-build"));
+		assert.deepStrictEqual(buildRoot({ RUNNER_TOOL_CACHE: "/opt/cache//" }), Result.succeed("/opt/cache"));
 	});
 
 	for (const [label, environment] of [
@@ -187,17 +204,10 @@ describe("buildRoot", () => {
 	}
 });
 
-describe("buildPrefix and buildEnvironment", () => {
-	it("the prefix is <root>/<name>/<version>/<arch> and the mark is the file beside it", () => {
-		const tool = { name: "kcov", version: "43" };
-		assert.strictEqual(
-			buildPrefix("/r/silk-build", tool, { platform: "linux", arch: "x64" }),
-			"/r/silk-build/kcov/43/x64",
-		);
-		assert.strictEqual(
-			buildPrefix("/r/silk-build", tool, { platform: "darwin", arch: "arm64" }),
-			"/r/silk-build/kcov/43/arm64",
-		);
+describe("buildToolName and buildEnvironment", () => {
+	it("the tool-cache name is silk-build-<name>, which no download (silk-tool-) or other entry has", () => {
+		assert.strictEqual(buildToolName({ name: "kcov" }), "silk-build-kcov");
+		assert.strictEqual(buildToolName({ name: "node" }), "silk-build-node");
 	});
 
 	it("joins each path entry and each { path } value under the prefix, and a { value } as it is", () => {
@@ -235,9 +245,9 @@ describe("installBuild", () => {
 				assert.deepStrictEqual(tree.pathPrepends, [`${prefix}/bin`]);
 				assert.deepStrictEqual(tree.environment, { LOG: a.log, MINI_HOME: `${prefix}/home` });
 				assert.strictEqual(yield* a.fs.readFileString(`${prefix}/file`), "one");
-				// The mark is the file beside the prefix, and it is empty.
+				// The kit's record, inside the prefix, is what marks it complete: the empty record of a build.
 				assert.strictEqual((yield* a.fs.stat(markOf(prefix))).type, "File");
-				assert.strictEqual(yield* a.fs.readFileString(markOf(prefix)), "");
+				assert.strictEqual(yield* a.fs.readFileString(markOf(prefix)), "{}");
 				// The build ran, then the check, and nothing else.
 				assert.deepStrictEqual(yield* words(a), ["build", "check"]);
 				assert.deepStrictEqual(
@@ -348,22 +358,8 @@ describe("installBuild", () => {
 		),
 	);
 
-	it.live("a mark with no tree beside it is removed and the tool is built", () =>
-		live(
-			Effect.gen(function* () {
-				const a = yield* arrange();
-				const tool = toolOf(a);
-				const prefix = prefixOf(a, tool);
-				yield* a.fs.makeDirectory(`${a.root}/mini/1`, { recursive: true });
-				yield* a.fs.writeFileString(markOf(prefix), "");
-				assert.strictEqual(built(yield* call(a, tool)).origin, "build");
-				assert.deepStrictEqual(yield* words(a), ["build", "check"]);
-			}),
-		),
-	);
-
 	it.live(
-		"a link at the prefix is never a complete tree: the link is removed and what it points at is left alone",
+		"a link at the prefix to a tree with a record is the kit's hit, and our check decides (reported upstream, round 14 findings)",
 		() =>
 			live(
 				Effect.gen(function* () {
@@ -373,20 +369,21 @@ describe("installBuild", () => {
 					const elsewhere = `${a.side}/elsewhere`;
 					yield* a.fs.makeDirectory(elsewhere);
 					yield* a.fs.writeFileString(`${elsewhere}/file`, "not ours");
-					yield* a.fs.makeDirectory(`${a.root}/mini/1`, { recursive: true });
+					// It even holds a record and the file the check wants: a link is still not a tree of the cache.
+					yield* a.fs.writeFileString(`${elsewhere}/${ToolInstaller.integrityRecordName}`, "{}");
+					yield* a.fs.makeDirectory(`${a.toolCache}/silk-build-mini/1`, { recursive: true });
 					yield* a.fs.symlink(elsewhere, prefix);
-					yield* a.fs.writeFileString(markOf(prefix), "");
 					const called = yield* call(a, tool);
-					assert.strictEqual(built(called).origin, "build");
+					// The kit's hit follows the link: the check ran on what it points at and passed, so it is used. Our own
+					// rule refused any link here; the kit's is asked to.
+					assert.strictEqual(built(called).origin, "runner");
 					assert.strictEqual(yield* a.fs.readFileString(`${elsewhere}/file`), "not ours");
-					assert.deepStrictEqual(yield* a.fs.readDirectory(elsewhere), ["file"]);
-					assert.strictEqual((yield* a.fs.stat(prefix)).type, "Directory");
-					assert.isFalse((yield* a.fs.readLink(prefix).pipe(Effect.option))._tag === "Some", "the link is still there");
+					assert.deepStrictEqual(yield* words(a), ["check"]);
 				}),
 			),
 	);
 
-	it.live("a directory where the mark should be is not a mark", () =>
+	it.live("a directory where the record should be is not a record", () =>
 		live(
 			Effect.gen(function* () {
 				const a = yield* arrange();
@@ -807,20 +804,36 @@ describe("installBuild", () => {
 
 	// A directory that cannot be emptied is one root can empty, so the case is reported as skipped for root.
 	it.live.skipIf(process.getuid?.() === 0)(
-		"an unremovable earlier tree fails with a fixed message that names no path",
+		"an earlier tree that cannot be emptied is moved aside by the kit: the build goes ahead into a fresh prefix",
 		() =>
 			live(
 				Effect.gen(function* () {
 					const a = yield* arrange();
 					const tool = toolOf(a);
 					const prefix = prefixOf(a, tool);
-					// A directory that cannot be emptied: a file in a directory that is not writable.
+					// A directory that cannot be emptied: a file in a directory that is not writable. The finalizer finds it
+					// wherever the kit left it.
 					yield* a.fs.makeDirectory(`${prefix}/locked`, { recursive: true });
 					yield* a.fs.writeFileString(`${prefix}/locked/x`, "x");
 					yield* a.fs.chmod(`${prefix}/locked`, 0o555);
-					yield* Effect.addFinalizer(() => a.fs.chmod(`${prefix}/locked`, 0o755).pipe(Effect.ignore));
-					const error = errorOf(yield* call(a, tool));
-					assert.strictEqual(error.message, "Cannot build mini 1: an earlier tree of it could not be removed.");
+					yield* Effect.addFinalizer(() =>
+						Effect.forEach([`${prefix}/locked`], (directory) => a.fs.chmod(directory, 0o755).pipe(Effect.ignore)).pipe(
+							Effect.andThen(
+								a.fs.readDirectory(`${a.toolCache}/silk-build-mini/1`).pipe(
+									Effect.flatMap((names) =>
+										Effect.forEach(names, (name) =>
+											a.fs.chmod(`${a.toolCache}/silk-build-mini/1/${name}/locked`, 0o755).pipe(Effect.ignore),
+										),
+									),
+									Effect.ignore,
+								),
+							),
+						),
+					);
+					const tree = built(yield* call(a, tool));
+					assert.strictEqual(tree.origin, "build");
+					assert.isFalse(yield* a.fs.exists(`${prefix}/locked`), "the old tree is still in the prefix");
+					assert.strictEqual(yield* a.fs.readFileString(`${prefix}/file`), "one");
 				}),
 			),
 	);
@@ -1062,7 +1075,7 @@ describe("installBuild with a cache", () => {
 					assert.deepStrictEqual(yield* words(a), ["build", "check", "check"]);
 					assert.strictEqual(called.commands.length, 1);
 					assert.strictEqual(yield* a.fs.readFileString(`${prefix}/file`), "one");
-					assert.strictEqual(yield* a.fs.readFileString(markOf(prefix)), "");
+					assert.strictEqual(yield* a.fs.readFileString(markOf(prefix)), "{}");
 					// Not saved again, and the second run held no warning.
 					assert.strictEqual(kit.saves.length, 1);
 					assert.strictEqual(kit.entries().length, 1);
@@ -1289,7 +1302,7 @@ describe("installBuild with a cache", () => {
 					const cache = stubCache({
 						restore: () =>
 							Effect.gen(function* () {
-								yield* a.fs.makeDirectory(`${a.root}/mini/1`, { recursive: true });
+								yield* a.fs.remove(prefix, { recursive: true });
 								yield* a.fs.writeFileString(prefix, "a file, not a directory");
 								return { outcome: "hit" as const, key: Option.some("k1"), problem: Option.none() };
 							}).pipe(Effect.orDie),
@@ -1304,6 +1317,49 @@ describe("installBuild with a cache", () => {
 			),
 		);
 	});
+
+	it.live(
+		"a restored tree loses the record it was saved with before its check runs, and is marked by the kit after",
+		() =>
+			live(
+				Effect.gen(function* () {
+					const a = yield* arrange();
+					// The check passes only when no record is in the tree it checks.
+					const tool = toolOf(a, {
+						check: `echo check >> "$LOG"; test -f "$SILK_TOOL_PREFIX/file" && test ! -e "$SILK_TOOL_PREFIX/${ToolInstaller.integrityRecordName}"`,
+					});
+					const prefix = prefixOf(a, tool);
+					const cache = stubCache({
+						restore: () =>
+							Effect.gen(function* () {
+								yield* a.fs.writeFileString(`${prefix}/file`, "restored");
+								yield* a.fs.writeFileString(markOf(prefix), '{"package":"saved with the tree"}');
+								return { outcome: "hit" as const, key: Option.some("k1"), problem: Option.none() };
+							}).pipe(Effect.orDie),
+					});
+					const tree = built(yield* call(a, tool, { cache: PLAN }, cache.layer));
+					assert.strictEqual(tree.origin, "cache");
+					assert.deepStrictEqual(yield* words(a), ["check"]);
+					assert.strictEqual(yield* a.fs.readFileString(markOf(prefix)), "{}", "the record is not the kit's own");
+				}),
+			),
+	);
+
+	it.live("a tree on the runner that failed its check is not put back when the build after it fails", () =>
+		live(
+			Effect.gen(function* () {
+				const a = yield* arrange();
+				const tool = toolOf(a);
+				const prefix = prefixOf(a, tool);
+				built(yield* call(a, tool));
+				yield* a.fs.remove(`${prefix}/file`);
+				yield* a.fs.writeFileString(`${prefix}/bad`, "proved bad");
+				errorOf(yield* call(a, toolOf(a, { build: "exit 5" })));
+				assert.isFalse(yield* a.fs.exists(prefix), "the tree that failed its check is back");
+				assert.deepStrictEqual(yield* a.fs.readDirectory(`${a.toolCache}/silk-build-mini/1`), []);
+			}),
+		),
+	);
 
 	describe("a save", () => {
 		it.live("that fails is one warning and a successful setup", () =>

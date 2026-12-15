@@ -10,13 +10,13 @@ set -uo pipefail
 cache="${RUNNER_TOOL_CACHE:-}"
 echo "ImageOS: ${ImageOS:-unset}, namespace: ${NAMESPACE:-unset}"
 echo "the built trees:"
-{ find "$cache/silk-build" -maxdepth 3 2>/dev/null || true; } | sort
+{ find "$cache" -maxdepth 4 -path "$cache/silk-build-*" 2>/dev/null || true; } | sort
 echo "the markers:"
-for marker in $( { find "$cache/silk-build" -type f -name built-by 2>/dev/null || true; } | sort ); do
+for marker in $( { find "$cache" -type f -path "$cache/silk-build-*" -name built-by 2>/dev/null || true; } | sort ); do
 	echo "$marker: $(cat "$marker")"
 done
 
-kcov="$( { find "$cache/silk-build/kcov" -type f -path '*/bin/kcov' 2>/dev/null || true; } | head -n 1)"
+kcov="$( { find "$cache/silk-build-kcov" -type f -path '*/bin/kcov' 2>/dev/null || true; } | head -n 1)"
 echo "kcov: ${kcov:-none}"
 if [ -n "$kcov" ]; then
 	"$kcov" --version || true
@@ -64,7 +64,7 @@ else
 	done
 fi
 
-rustc="$( { find "$cache/silk-build/rust" -type f -path '*/cargo/bin/rustc' 2>/dev/null || true; } | head -n 1)"
+rustc="$( { find "$cache/silk-build-rust" -type f -path '*/cargo/bin/rustc' 2>/dev/null || true; } | head -n 1)"
 echo "rustc: ${rustc:-none}"
 if [ -n "$rustc" ]; then
 	prefix="${rustc%/cargo/bin/rustc}"

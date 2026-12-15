@@ -11,5 +11,8 @@ minimumReleaseAgeExclude:
   - "@vitest-agent/pnpm-plugin-vitest-agent"
   - "@tsdoctor/pnpm-plugin-tsdoctor"
   - "@okfit/pnpm-plugin-okfit"
+overrides:
+  "@effected/crypto": file:../../spencerbeggs/effected/packages/crypto/dist/prod/npm/pkg
+  "@effected/github-actions": file:../../spencerbeggs/effected/packages/github-actions/dist/prod/npm/pkg
 packages:
   - .

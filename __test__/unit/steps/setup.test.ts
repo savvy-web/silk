@@ -52,6 +52,7 @@ import {
 	biomeVersionScript,
 	checksumClient,
 	checksumFileFor,
+	liveBuild,
 	printing,
 	recordingInstaller,
 	seededToolCache,
@@ -236,6 +237,7 @@ const setUp = (
 						},
 					},
 					kit.place,
+					options.withToolCache === true ? yield* liveBuild(toolCache) : undefined,
 				),
 				recordingManagerInstaller(
 					managerCalls,
@@ -1797,7 +1799,7 @@ describe("runSetup", () => {
 			url: "https://example.test/actionlint.tar.gz",
 			binary: "actionlint",
 		});
-		const prefixIn = (toolCache: string, name: string) => `${toolCache}/silk-build/${name}/1/x64`;
+		const prefixIn = (toolCache: string, name: string) => `${toolCache}/silk-build-${name}/1/x64`;
 		/** An environment the commands have a `PATH` in: a build's `bash` is found on it. */
 		const base = { PATH: SIDE };
 

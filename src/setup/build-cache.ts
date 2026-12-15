@@ -5,10 +5,10 @@
  * Read the header of `dependency-cache.ts` first: this follows its reasoning, its problems and its deadlines, and reuses
  * its {@link CacheProblem} and its two deadlines rather than writing a second set.
  *
- * - **What an entry is.** The tool's prefix directory (`<RUNNER_TOOL_CACHE>/silk-build/<name>/<version>/<arch>`) and
- *   nothing else: never the completeness mark beside it. The mark means "a build finished and checked in this run, or a
- *   restored tree whose check passed", and `build-tool.ts` writes it after `check` passed, whether the tree was built or
- *   restored. The directory is handed to the kit through `ActionCache.literalPath`, because the kit reads every path as a
+ * - **What an entry is.** The tool's prefix directory (`<RUNNER_TOOL_CACHE>/silk-build-<name>/<version>/<arch>`, the
+ *   kit's tool-cache entry), the kit's integrity record inside it included: `build-tool.ts` removes a restored record
+ *   before the tree's check, and the kit writes its own after the check passed, so a restored record never marks a tree
+ *   complete. The directory is handed to the kit through `ActionCache.literalPath`, because the kit reads every path as a
  *   glob; both calls escape it, because the entry's version is a digest of the path list and the two must agree. That
  *   version holds the whole prefix, so a runner whose tool cache is somewhere else never finds the entry: a tree is
  *   built against the path it lives at.

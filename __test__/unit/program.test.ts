@@ -66,6 +66,7 @@ import {
 	biomeVersionScript,
 	checksumClient,
 	checksumFileFor,
+	liveBuild,
 	recordingInstaller,
 	stageBats,
 	stageBinary,
@@ -1339,6 +1340,7 @@ describe("program", () => {
 						);
 						const command = `printf '%s' "$PATH" > '${out}/path'; printf '%s' "\${KCOV_PATH-unset}" > '${out}/var'; printf '%s' "\${kcov_path-unset}" > '${out}/lower'; kcov > '${out}/ran'`;
 						const run = yield* runProgram({
+							installer: ToolInstaller.layerTest({ provisionBuild: yield* liveBuild(toolCache) }),
 							plan: planOf(
 								[
 									new RunOperation({
@@ -1375,7 +1377,7 @@ describe("program", () => {
 				Effect.gen(function* () {
 					const { exit, toolCache, path, variable, ran, outputs } = yield* runWithBuild(SETUP_KCOV);
 					assert.isTrue(Exit.isSuccess(exit), Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "");
-					const prefix = `${toolCache}/silk-build/kcov/43/x64`;
+					const prefix = `${toolCache}/silk-build-kcov/43/x64`;
 					assert.strictEqual(path?.split(":")[0], `${prefix}/bin`);
 					assert.strictEqual(variable, `${prefix}/bin/kcov`);
 					assert.strictEqual(ran, "kcov-43\n");
@@ -1456,7 +1458,7 @@ describe("program", () => {
 						if (error instanceof SetupStepError) assert.include(error.message, "RUNNER_TOOL_CACHE");
 						assert.deepStrictEqual(phaseSummary(outputs), ["plan:success", "setup:failure"]);
 						assert.deepStrictEqual(resultPayload(outputs).setup, { runtimes: [] });
-						assert.isFalse(existsSync(`${unused}/silk-build`));
+						assert.isFalse(existsSync(`${unused}/silk-build-kcov`));
 					}),
 				);
 			}

@@ -495,7 +495,6 @@ export const runSetup = (
 						kind: "build",
 						...(yield* installBuild(step.tool, {
 							...toolContext,
-							root: toolCache,
 							...(context.cache === undefined ? {} : { cache: context.cache }),
 						}).pipe(Effect.mapError(failedWith))),
 					});

@@ -98,9 +98,6 @@ const BUILD_DIRECTORY = "silk-build";
 /** The runner files of a `build` or `check` go in this directory under `<temp>/silk/`, a name no operation id (`^[a-z0-9]`) can have. */
 const RUNNER_FILES_DIRECTORY = "_build";
 
-/** The scratch directories a `build` or `check` runs in are made under `<temp>/silk/` with this prefix, which no operation id can have. */
-const SCRATCH_PREFIX = "_build-";
-
 /** Where a tool's tree came from: already on the runner, restored from the cache, or built in this run. */
 export type BuildOrigin = "runner" | "cache" | "build";
 
@@ -302,17 +299,14 @@ export const installBuild = (
 			Effect.scoped(
 				Effect.gen(function* () {
 					yield* fs.makeDirectory(silk, { recursive: true });
-					// Gone when this scope closes, after the child's own release and the runner files', which are acquired later.
-					const scratch = yield* Effect.acquireRelease(
-						fs.makeTempDirectory({ directory: silk, prefix: SCRATCH_PREFIX }),
-						(directory) => fs.remove(directory, { recursive: true, force: true }).pipe(Effect.ignore),
-					);
+					// The kit's scratch directory: empty, beside the throwaway runner files, and gone with them when this
+					// scope closes, after the child's own release.
 					const { options } = yield* isolatedChild(path.join(silk, RUNNER_FILES_DIRECTORY), {
 						base: context.environment,
 						platform: context.host.platform,
 						extra: { ...own.environment, [TOOL_PREFIX_VARIABLE]: prefix },
 						pathPrepends: own.pathPrepends,
-						cwd: scratch,
+						scratchCwd: true,
 						...(context.killGrace === undefined ? {} : { killGrace: context.killGrace }),
 					});
 					yield* Effect.logInfo(`Build tool ${label}: running its ${which} command`);

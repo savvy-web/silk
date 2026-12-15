@@ -117,8 +117,10 @@ const sharedFor = (extra: Readonly<Record<string, string>>, platform: string): R
  *
  * The `options` are a whole `ChildProcess` options value: `extendEnv: false` (the parent's own block stays out), stdin
  * ignored, stdout and stderr inherited, `forceKillAfter` at `killGrace` (five seconds when none is given), the
- * process group of its own the spawner makes on POSIX, and `cwd` when one is given. `files` maps each replaced
- * runner file's variable to its throwaway file's path.
+ * process group of its own the spawner makes on POSIX, and `cwd` when one is given. With `scratchCwd: true` (never
+ * with a `cwd`) the kit makes an empty directory beside the throwaway files, passes it as `cwd` and removes it with
+ * them, for a child that must not run in the workspace. `files` maps each replaced runner file's variable to its
+ * throwaway file's path.
  */
 export const isolatedChild = (
 	directory: string,
@@ -127,9 +129,11 @@ export const isolatedChild = (
 		readonly platform: string;
 		readonly extra: Readonly<Record<string, string>>;
 		readonly pathPrepends: ReadonlyArray<string>;
-		readonly cwd?: string;
 		readonly killGrace?: Duration.Input;
-	},
+	} & (
+		| { readonly cwd?: string; readonly scratchCwd?: false }
+		| { readonly scratchCwd: true; readonly cwd?: undefined }
+	),
 ) =>
 	ChildSpawn.isolated(directory, {
 		base: params.base,
@@ -137,6 +141,10 @@ export const isolatedChild = (
 		prependBasePath: params.pathPrepends,
 		share: sharedFor(params.extra, params.platform),
 		set: params.extra,
-		...(params.cwd === undefined ? {} : { cwd: params.cwd }),
+		...(params.scratchCwd === true
+			? { scratchCwd: true as const }
+			: params.cwd === undefined
+				? {}
+				: { cwd: params.cwd }),
 		...(params.killGrace === undefined ? {} : { killGrace: params.killGrace }),
 	});

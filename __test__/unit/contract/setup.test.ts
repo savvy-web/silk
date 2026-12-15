@@ -20,7 +20,6 @@ import {
 	PlanCache,
 	PlanSetup,
 	RuntimeName,
-	SHA256,
 	SetupBats,
 	SetupBatsLibraries,
 	SetupBiome,
@@ -208,6 +207,14 @@ describe("SetupRuntime", () => {
 			assert.deepStrictEqual({ ...(runtime as SetupRuntime) }, { name: "node", version: "24.11.0", sha256: digest });
 		}),
 	);
+	it.effect("decodes a sha256 in upper or mixed case as lower case (the kit's Sha256Hex)", () =>
+		Effect.gen(function* () {
+			for (const given of ["AB".repeat(32), "aB".repeat(32)]) {
+				const runtime = yield* decodeStrict(SetupRuntime, { name: "node", version: "24.11.0", sha256: given });
+				assert.strictEqual((runtime as SetupRuntime).sha256, "ab".repeat(32));
+			}
+		}),
+	);
 	it.effect("leaves the sha256 key out when the plan gave none", () =>
 		Effect.gen(function* () {
 			const runtime = yield* decodeStrict(SetupRuntime, { name: "node", version: "24.11.0" });
@@ -215,7 +222,6 @@ describe("SetupRuntime", () => {
 		}),
 	);
 	for (const [label, sha256] of [
-		["an upper-case sha256", "A".repeat(64)],
 		["a 63-character sha256", "a".repeat(63)],
 		["a 65-character sha256", "a".repeat(65)],
 		["a sha256 with the algorithm in front", `sha256:${"a".repeat(64)}`],
@@ -717,7 +723,7 @@ describe("PlanSetup tools", () => {
 	);
 });
 
-describe("TOOL_NAME, TOOL_VERSION and SHA256", () => {
+describe("TOOL_NAME and TOOL_VERSION", () => {
 	for (const name of ["actionlint", "a", "0", "a.b", "a_b", "a-b", "a1.2_3-4", "a".repeat(63)]) {
 		it(`TOOL_NAME accepts ${JSON.stringify(name)}`, () => {
 			assert.isTrue(TOOL_NAME.test(name));
@@ -763,24 +769,8 @@ describe("TOOL_NAME, TOOL_VERSION and SHA256", () => {
 			assert.isFalse(TOOL_VERSION.test(version));
 		});
 	}
-	it("SHA256 is 64 lower-case hex characters, no more and no less, with no algorithm in front", () => {
-		assert.isTrue(SHA256.test("a".repeat(64)));
-		assert.isTrue(SHA256.test("0123456789abcdef".repeat(4)));
-		for (const value of [
-			"",
-			"a".repeat(63),
-			"a".repeat(65),
-			"A".repeat(64),
-			"g".repeat(64),
-			`sha256:${"a".repeat(64)}`,
-			`${"a".repeat(64)}\n`,
-			` ${"a".repeat(64)}`,
-		]) {
-			assert.isFalse(SHA256.test(value), JSON.stringify(value));
-		}
-	});
 	it("carry the u flag, so the JSON Schema generator emits them", () => {
-		for (const pattern of [TOOL_NAME, TOOL_VERSION, SHA256]) assert.strictEqual(pattern.flags, "u");
+		for (const pattern of [TOOL_NAME, TOOL_VERSION]) assert.strictEqual(pattern.flags, "u");
 	});
 });
 
@@ -870,7 +860,7 @@ describe("SetupDownload", () => {
 		["a binary with a C0 control character", { ...actionlint, binary: "action\u001flint" }],
 		["a binary with DEL", { ...actionlint, binary: "action\u007flint" }],
 		["a binary one character over the limit", { ...actionlint, binary: "a".repeat(MAX_BINARY_LENGTH + 1) }],
-		["a sha256 in upper case", { ...actionlint, sha256: "A".repeat(64) }],
+		["a sha256 that is not hex", { ...actionlint, sha256: "g".repeat(64) }],
 		["a sha256 of 63 characters", { ...actionlint, sha256: "a".repeat(63) }],
 		["a sha256 with its algorithm", { ...actionlint, sha256: `sha256:${"a".repeat(64)}` }],
 		["a sha256 that is a sha512", { ...actionlint, sha256: "a".repeat(128) }],
@@ -1535,9 +1525,11 @@ describe("the generated document", () => {
 	});
 
 	it("states a download's patterns and bounds, and its rules in words", () => {
-		for (const pattern of [TOOL_NAME, TOOL_VERSION, SHA256]) {
+		for (const pattern of [TOOL_NAME, TOOL_VERSION]) {
 			assert.include(document, JSON.stringify(pattern.source).slice(1, -1));
 		}
+		// The digest's pattern is the kit's Sha256Hex, which takes either case on the encoded side.
+		assert.include(document, '"pattern":"^[0-9A-Fa-f]{64}$"');
 		assert.include(document, `"maxLength":${MAX_URL_LENGTH}`);
 		// What the document cannot state is said in the description of the part it belongs to.
 		assert.include(document, "subdirectory needs format tar or zip");

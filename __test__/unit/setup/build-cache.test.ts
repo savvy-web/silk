@@ -194,9 +194,17 @@ const recordingCache = (
 	const restores: Array<RestoreCall> = [];
 	const saves: Array<SaveCall> = [];
 	const layer = ActionCache.layerTest({
-		restore: (paths, key, restoreKeys, options) =>
+		// The kit takes the restore keys inside the options (`ActionCacheRestoreOptions`); the recording keeps them apart,
+		// so an assertion on `options` sees only the time bounds.
+		restore: (paths, key, options) =>
 			Effect.suspend(() => {
-				const call = { paths, key: typeof key === "string" ? key : key.key, restoreKeys, options };
+				const { restoreKeys, ...bounds } = options ?? {};
+				const call = {
+					paths,
+					key: typeof key === "string" ? key : key.key,
+					restoreKeys,
+					options: options === undefined ? undefined : bounds,
+				};
 				restores.push(call);
 				return answers.restore === undefined ? Effect.succeed(Option.none()) : answers.restore(call);
 			}),

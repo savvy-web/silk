@@ -64,7 +64,7 @@
 import type { ActionCacheError } from "@effected/github-actions";
 import { ActionCache, CacheKey } from "@effected/github-actions";
 import { PackageManagerCache, PackageManagerLockfile } from "@effected/npm";
-import { Array as Arr, Context, Duration, Effect, FileSystem, Layer, Option, Path, Result, Schema } from "effect";
+import { Context, Duration, Effect, FileSystem, Layer, Option, Path, Result, Schema } from "effect";
 import type { PackageManagerName, PlanCache } from "../contract/setup.js";
 import type { Host } from "./host.js";
 import type { InstalledPackageManager } from "./package-manager.js";
@@ -108,13 +108,9 @@ export const storeKey = (identity: StoreIdentity, generation: string): string =>
  * The identity and the separator after it, from the kit's own `CacheKey`: a prefix match on the
  * backend, so it cannot be a prefix of another identity's keys (see the module doc).
  */
-export const storeRung = (identity: StoreIdentity): string => {
-	// One depth gives exactly one rung. An absent one throws, and so dies: an empty key would match every entry.
-	return Option.getOrThrowWith(
-		Arr.head(keyOf(identity, NO_LOCKFILE).withRestoreDepths([IDENTITY_SEGMENTS]).restoreKeys),
-		() => new Error("A restore depth of the identity gave no restore key"),
-	);
-};
+export const storeRung = (identity: StoreIdentity): string =>
+	// The kit's one rung at that depth. A depth out of range throws, and so dies: it is a wiring mistake.
+	keyOf(identity, NO_LOCKFILE).rung(IDENTITY_SEGMENTS);
 
 /**
  * The directory the manager keeps its store or cache in, for a host and home directory.
@@ -343,12 +339,10 @@ export class DependencyCache extends Context.Service<DependencyCache, Dependency
 									? Option.none()
 									: Option.some(new DependencyCacheState({ paths, key: primary, exact, installed: false }));
 							const answer = yield* Effect.result(
-								cache.restore(
-									paths.map(ActionCache.literalPath),
-									primary,
-									namespaces.map((namespace) => storeRung(identityOf(namespace))),
-									{ timeout: RESTORE_DEADLINE },
-								),
+								cache.restore(paths.map(ActionCache.literalPath), primary, {
+									restoreKeys: namespaces.map((namespace) => storeRung(identityOf(namespace))),
+									timeout: RESTORE_DEADLINE,
+								}),
 							);
 							if (Result.isFailure(answer)) {
 								// No state, whatever the reason: a restore that did not complete may have left a store half

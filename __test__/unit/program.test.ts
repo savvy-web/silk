@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
+import { Sha256Hex } from "@effected/crypto";
 import {
 	Action,
 	ActionEnvironment,
@@ -74,7 +75,7 @@ import {
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 /** The digest a plan's runtime gives, so that no run here asks the publisher for one. */
-const DIGEST = "d".repeat(64);
+const DIGEST = Sha256Hex.make("d".repeat(64));
 const REF = "refs/pull/128/head";
 
 const op = (id: string, command: string, extra: { readonly timeoutSeconds?: number } = {}): RunOperation =>

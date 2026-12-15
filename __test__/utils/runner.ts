@@ -367,6 +367,8 @@ const seedToolCache = async (
 	entries: ReadonlyArray<ToolCacheEntry>,
 ): Promise<void> => {
 	const { ToolInstaller } = await import("@effected/github-actions");
+	const { Sha256Hex } = await import("@effected/crypto");
+	const { Schema } = await import("effect");
 	const arch = NODE_ARCH[runnerArch];
 	if (arch === undefined) throw new Error(`Cannot seed a tool cache for RUNNER_ARCH ${runnerArch}`);
 	for (const entry of entries) {
@@ -379,9 +381,9 @@ const seedToolCache = async (
 			chmodSync(file, 0o755);
 		}
 		if (entry.sha256 !== undefined) {
-			// What an install that verified the digest leaves, in the kit's own shape (`package`, `sha256.<hex>`) and name.
+			// What an install that verified the digest leaves: the kit's own text and name, at the installer's mode.
 			const record = join(directory, ToolInstaller.integrityRecordName);
-			writeFileSync(record, JSON.stringify({ package: `sha256.${entry.sha256}` }));
+			writeFileSync(record, ToolInstaller.integrityRecord(Schema.decodeUnknownSync(Sha256Hex)(entry.sha256)));
 			chmodSync(record, 0o644);
 		}
 	}

@@ -261,7 +261,8 @@ const leavesContract = (specifier: string): boolean => {
 		specifier === "effect" ||
 		specifier.startsWith("effect/") ||
 		specifier === "@effected/schemastore" ||
-		specifier.startsWith("@effected/schemastore/")
+		specifier.startsWith("@effected/schemastore/") ||
+		specifier === "@effected/crypto"
 	);
 };
 
@@ -283,6 +284,7 @@ describe("contract purity", () => {
 			'import { Schema } from "effect";',
 			'import { Result } from "effect/Result";',
 			'import { HostedSchema } from "@effected/schemastore";',
+			'import { Sha256Hex } from "@effected/crypto";',
 			'import { NAMESPACE } from "./setup.js";',
 			'import type { Json } from "./nested/shape.js";',
 		]) {
@@ -290,7 +292,7 @@ describe("contract purity", () => {
 		}
 	});
 
-	it("src/contract imports only effect, @effected/schemastore and files inside src/contract", () => {
+	it("src/contract imports only effect, @effected/schemastore, @effected/crypto and files inside src/contract", () => {
 		const sources = walk(join(repoRoot, "src", "contract"), (name) => name.endsWith(".ts"));
 		assert.isAbove(sources.length, 0, "found no contract sources to check");
 		const found = sources.flatMap((file) =>

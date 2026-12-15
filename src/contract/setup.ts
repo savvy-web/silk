@@ -31,6 +31,7 @@
  * @module contract/setup
  */
 
+import { Sha256Hex } from "@effected/crypto";
 import { Schema } from "effect";
 
 /** A numeric version part: `0`, or digits with no leading zero. */
@@ -86,9 +87,6 @@ export const TOOL_NAME = /^[a-z0-9][a-z0-9._-]{0,62}$/u;
  * action never reads it as a version: it only names the entry.
  */
 export const TOOL_VERSION = /^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$/u;
-
-/** A SHA-256 digest: 64 lower-case hex characters, with no algorithm in front of it. */
-export const SHA256 = /^[0-9a-f]{64}$/u;
 
 /**
  * An address a `download` may name: `https:` and a host with no user or password, no whitespace, no control character
@@ -204,10 +202,16 @@ export class SetupRuntime extends Schema.Class<SetupRuntime>("SetupRuntime")(
 	Schema.Struct({
 		name: RuntimeName,
 		version: ExactVersion,
-		sha256: Schema.optionalKey(Schema.String.check(Schema.isPattern(SHA256))).annotateKey({
-			description:
-				"The SHA-256 of the runtime's archive for the runner the job runs on, as 64 lowercase hex digits. It is checked when the archive is downloaded. A runtime already in the runner's tool cache counts only when the entry holds a record of that digest, and is downloaded again otherwise. Left out, the action fetches the publisher's own checksum for that archive and checks against it, and installs the runtime unverified when the publisher ships none or the file cannot be fetched.",
-		}),
+		// The description goes on the encoded side: a key whose schema has an encoding loses an `annotateKey` description in
+		// the generated document (effected#1673, Effect core), and `annotateEncoded` keeps it beside the pattern.
+		sha256: Schema.optionalKey(
+			Sha256Hex.pipe(
+				Schema.annotateEncoded({
+					description:
+						"The SHA-256 of the runtime's archive for the runner the job runs on, as 64 hex digits in either case, read as lower case. It is checked when the archive is downloaded. A runtime already in the runner's tool cache counts only when the entry holds a record of that digest, and is downloaded again otherwise. Left out, the action fetches the publisher's own checksum for that archive and checks against it, and installs the runtime unverified when the publisher ships none or the file cannot be fetched.",
+				}),
+			),
+		),
 	}).annotate({
 		title: "Setup runtime",
 		description:
@@ -403,14 +407,15 @@ export class SetupDownload extends Schema.Class<SetupDownload>("SetupDownload")(
 			description:
 				"Only for a tar or a zip: where the binary directory is inside the archive. Its first segment is the archive's wrapper directory and its contents are what is cached, so pkg-1.7.9/bin caches the contents of pkg-1.7.9 and puts the cached bin on the PATH, and pkg-1.7.9 alone puts the cached directory itself on it. Left out means the archive has no wrapper: the binary is at its top.",
 		}),
+		// On the encoded side, as for a runtime's `sha256` (effected#1673).
 		sha256: Schema.optionalKey(
-			Schema.String.check(Schema.isPattern(SHA256)).annotate({
-				description: "64 lower-case hex characters, with no algorithm in front.",
-			}),
-		).annotateKey({
-			description:
-				"The digest the downloaded file must hash to, compared when the file is downloaded and before anything is cached. A record of it is written beside the entry, and a hit in the runner's tool cache counts only when that record holds the digest: an entry left with no digest, with another digest or by a release before the record existed is downloaded again, checked and installed over the entry, once. A download that fails the check fails setup and leaves the old entry in place. A hit is not hashed again: the record is a note of what was checked when the entry was installed, not a re-hash, and anything that can write the runner's tool cache can forge it. Left out means no digest is compared, an entry under the name and version is used as it is, and the result says verified is false.",
-		}),
+			Sha256Hex.pipe(
+				Schema.annotateEncoded({
+					description:
+						"64 hex characters in either case, read as lower case, with no algorithm in front: the digest the downloaded file must hash to, compared when the file is downloaded and before anything is cached. A record of it is written beside the entry, and a hit in the runner's tool cache counts only when that record holds the digest: an entry left with no digest, with another digest or by a release before the record existed is downloaded again, checked and installed over the entry, once. A download that fails the check fails setup and leaves the old entry in place. A hit is not hashed again: the record is a note of what was checked when the entry was installed, not a re-hash, and anything that can write the runner's tool cache can forge it. Left out means no digest is compared, an entry under the name and version is used as it is, and the result says verified is false.",
+				}),
+			),
+		),
 	})
 		.annotate({
 			title: "Setup download",

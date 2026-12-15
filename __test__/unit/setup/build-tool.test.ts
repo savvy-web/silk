@@ -618,12 +618,11 @@ describe("installBuild", () => {
 					assert.notStrictEqual(cwdBuild, cwdCheck);
 					assert.strictEqual(yield* read("count-build"), "0");
 					assert.strictEqual(yield* read("count-check"), "0", "the build's file was in the check's directory");
-					// Nothing is left under silk/ but what the action's own holders are (the runner files' directory, emptied).
-					const left = yield* a.fs.readDirectory(`${a.temp}/silk`);
-					assert.deepStrictEqual(
-						left.filter((entry) => entry.startsWith("_build-")),
-						[],
-					);
+					// The scratch directory is the kit's (`scratchCwd`), beside the throwaway runner files under `silk/_build/`, and
+					// both went with the scope: nothing is left there, and nothing else was made under `silk/`.
+					assert.isTrue(cwdBuild.startsWith(`${a.temp}/silk/_build/`), `${cwdBuild} is not under silk/_build`);
+					assert.deepStrictEqual(yield* a.fs.readDirectory(`${a.temp}/silk/_build`), []);
+					assert.deepStrictEqual(yield* a.fs.readDirectory(`${a.temp}/silk`), ["_build"]);
 					assert.strictEqual(called.commands.length, 2);
 				}),
 			),

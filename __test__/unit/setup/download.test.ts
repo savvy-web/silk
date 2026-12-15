@@ -1,5 +1,6 @@
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
+import { Sha256Hex } from "@effected/crypto";
 import { ToolInstaller, ToolInstallerError } from "@effected/github-actions";
 import { Cause, Effect, Exit, Option } from "effect";
 import { SetupDownload } from "../../../src/contract/setup.js";
@@ -112,7 +113,7 @@ describe("installDownload: what the kit is asked for", () => {
 
 	it.effect("passes the sha256 to whichever form the entry uses, only when the plan gave one", () =>
 		Effect.gen(function* () {
-			const sha256 = "ab".repeat(32);
+			const sha256 = Sha256Hex.make("ab".repeat(32));
 			const file = yield* install(downloadOf({ format: "file", sha256 }));
 			assert.strictEqual(file.fileCalls[0]?.sha256, sha256);
 			const archive = yield* install(downloadOf({ sha256 }));
@@ -129,7 +130,7 @@ describe("installDownload: what the kit is asked for", () => {
 	it.effect("with a sha256 the tool is still cached under the prefix and the plan's name alone, in either form", () =>
 		Effect.gen(function* () {
 			// The kit's record beside the entry does what a digest in the name used to: the name never holds it.
-			const sha256 = "ab".repeat(32);
+			const sha256 = Sha256Hex.make("ab".repeat(32));
 			const file = yield* install(downloadOf({ format: "file", sha256 }));
 			assert.strictEqual(file.fileCalls[0]?.tool, "silk-tool-actionlint");
 			const tar = yield* install(downloadOf({ sha256 }));
@@ -148,7 +149,7 @@ describe("installDownload: what the kit is asked for", () => {
 
 	it.effect("answers the kit's verified and nothing else: true for a checked answer, false for an unchecked one", () =>
 		Effect.gen(function* () {
-			const sha256 = "ab".repeat(32);
+			const sha256 = Sha256Hex.make("ab".repeat(32));
 			const run = (tool: SetupDownload, verified: boolean) =>
 				Effect.gen(function* () {
 					const layer =
@@ -371,8 +372,8 @@ describe("installDownload: the tool cache", () => {
 		}),
 	);
 
-	const DIGEST = "ab".repeat(32);
-	const OTHER_DIGEST = "cd".repeat(32);
+	const DIGEST = Sha256Hex.make("ab".repeat(32));
+	const OTHER_DIGEST = Sha256Hex.make("cd".repeat(32));
 
 	const ENTRY = "silk-tool-actionlint";
 	const FILE_URL = "https://example.test/actionlint";

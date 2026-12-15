@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
+import { Sha256Hex } from "@effected/crypto";
 import {
 	ActionEnvironment,
 	ActionState,
@@ -66,7 +67,7 @@ const host: Host = { platform: "linux", arch: "x64" };
 const context = { host, environment: {} } as const;
 
 /** The digest the plan's runtimes give, so that no run here asks the publisher for one (a request would die). */
-const DIGEST = "d".repeat(64);
+const DIGEST = Sha256Hex.make("d".repeat(64));
 const node = new SetupRuntime({ name: "node", version: "22.11.0", sha256: DIGEST });
 const bun = new SetupRuntime({ name: "bun", version: "1.4.5", sha256: DIGEST });
 
@@ -1485,13 +1486,13 @@ describe("runSetup", () => {
 
 					it.live("reports verified as the kit answered it, and only for a download", () =>
 						Effect.gen(function* () {
-							const checked = new SetupDownload({ ...actionlint, sha256: "ab".repeat(32) });
+							const checked = new SetupDownload({ ...actionlint, sha256: Sha256Hex.make("ab".repeat(32)) });
 							const checkedFile = new SetupDownload({
 								...shfmt,
 								name: "shellcheck",
 								binary: "shellcheck",
 								version: "0.11.0",
-								sha256: "cd".repeat(32),
+								sha256: Sha256Hex.make("cd".repeat(32)),
 							});
 							// A fresh install under a digest is checked against it; one under none is not.
 							const fresh = yield* setUp(listed([checked, shfmt, checkedFile, biomeAt]));

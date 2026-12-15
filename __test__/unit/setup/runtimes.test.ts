@@ -1,6 +1,7 @@
 import { tmpdir } from "node:os";
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
+import { Sha256Hex } from "@effected/crypto";
 import { ToolInstaller, ToolInstallerError } from "@effected/github-actions";
 import { RuntimeDistribution } from "@effected/runtimes/distribution";
 import { Cause, Duration, Effect, Exit, Fiber, FileSystem, Layer, Option, Result } from "effect";
@@ -37,12 +38,12 @@ const MAC: Host = { platform: "darwin", arch: "arm64" };
 const VERSIONS = { node: "26.14.0", bun: "1.4.5", deno: "2.9.9" } as const;
 
 /** The digest a plan gives in most cases here, so that no case asks the publisher for one unless it means to. */
-const GIVEN = "d".repeat(64);
+const GIVEN = Sha256Hex.make("d".repeat(64));
 /** The digest a publisher's checksum file holds. */
 const PUBLISHED = "e".repeat(64);
 
 /** A runtime of the plan; it gives `sha256` unless told it gives none (`null`), so the default case sends no request. */
-const runtimeOf = (name: keyof typeof VERSIONS, version: string = VERSIONS[name], sha256: string | null = GIVEN) =>
+const runtimeOf = (name: keyof typeof VERSIONS, version: string = VERSIONS[name], sha256: Sha256Hex | null = GIVEN) =>
 	new SetupRuntime(sha256 === null ? { name, version } : { name, version, sha256 });
 
 /** A runtime of the plan that gives no digest, so the publisher's is asked for. */

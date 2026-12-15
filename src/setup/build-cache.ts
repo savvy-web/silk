@@ -58,7 +58,7 @@
 
 import type { ActionCacheError } from "@effected/github-actions";
 import { ActionCache, CacheKey } from "@effected/github-actions";
-import { Array as Arr, Clock, Context, Effect, Layer, Option, Result } from "effect";
+import { Clock, Context, Effect, Layer, Option, Result } from "effect";
 import type { PlanCache, SetupBuild } from "../contract/setup.js";
 import type { CacheProblem } from "./dependency-cache.js";
 import { RESTORE_DEADLINE, SAVE_DEADLINE } from "./dependency-cache.js";
@@ -83,13 +83,6 @@ export const NO_IMAGE = "none";
 /** The segments that are the identity: the number a restore key keeps. */
 const IDENTITY_SEGMENTS = 7;
 
-/**
- * The longest key GitHub accepts. The kit does not export it: this mirrors `MAX_KEY_LENGTH` in the installed
- * `@effected/github-actions`' `CacheKey.js` (line 56), where `CacheKey.of` throws past it. Checked here first so that a
- * key that cannot be made is a cache problem and never a defect.
- */
-const MAX_KEY_LENGTH = 512;
-
 /** How many characters of the digest the key keeps. */
 const DIGEST_LENGTH = 16;
 
@@ -99,27 +92,26 @@ export const imageOf = (environment: Readonly<Record<string, string>>): string =
 	return image === undefined || image === "" ? NO_IMAGE : image;
 };
 
-/** Code-unit order, which does not depend on a locale. */
-const byName = ([a]: readonly [string, unknown], [b]: readonly [string, unknown]): number =>
-	a < b ? -1 : a > b ? 1 : 0;
-
 /**
  * The digest of what builds a tool: `CacheKey.digest` of one JSON of its `build`, `check`, `path` and `env`, with the
  * `env` keys in code-unit order. A path list keeps the plan's order (it is the order on `PATH`); an absent `path` or
  * `env` is the empty one, so leaving it out and writing it empty are one tool.
  */
 export const buildDigest = (tool: Pick<SetupBuild, "build" | "check" | "path" | "env">): string =>
+	// The kit digests an object as its stable JSON text (`StableJson.encode`: keys sorted at every depth, array order
+	// kept), so the `env` names need no sorting here and the text is the one this module used to write by hand.
 	CacheKey.digest(
-		JSON.stringify({
+		{
 			build: tool.build,
 			check: tool.check,
 			env: Object.fromEntries(
-				Object.entries(tool.env ?? {})
-					.sort(byName)
-					.map(([name, value]) => [name, "path" in value ? { path: value.path } : { value: value.value }]),
+				Object.entries(tool.env ?? {}).map(([name, value]) => [
+					name,
+					"path" in value ? { path: value.path } : { value: value.value },
+				]),
 			),
 			path: tool.path ?? [],
-		}),
+		},
 		DIGEST_LENGTH,
 	);
 
@@ -143,10 +135,11 @@ const keyOf = (identity: BuildIdentity, generation: string): CacheKey =>
 
 /**
  * Whether the key of this identity at this generation is one the cache accepts: the length the kit joins its segments
- * to, at most {@link MAX_KEY_LENGTH}. Pure, so a caller asks before {@link buildKey}, which throws for a key past it.
+ * to, at most the kit's `CacheKey.maxLength`. Pure, so a caller asks before {@link buildKey}, which throws for a key
+ * past it, so that a key that cannot be made is a cache problem and never a defect.
  */
 export const keyFits = (identity: BuildIdentity, generation: string): boolean =>
-	segmentsOf(identity, generation).join("-").length <= MAX_KEY_LENGTH;
+	segmentsOf(identity, generation).join("-").length <= CacheKey.maxLength;
 
 /** The key a tree of this identity is saved under, at this generation. */
 export const buildKey = (identity: BuildIdentity, generation: string): string => keyOf(identity, generation).key;
@@ -156,11 +149,8 @@ export const buildKey = (identity: BuildIdentity, generation: string): string =>
  * it, a prefix match on the backend that cannot be a prefix of another identity's keys (see the module doc).
  */
 export const buildRung = (identity: BuildIdentity): string =>
-	// One depth gives exactly one rung. An absent one throws, and so dies: an empty key would match every entry.
-	Option.getOrThrowWith(
-		Arr.head(keyOf(identity, "0").withRestoreDepths([IDENTITY_SEGMENTS]).restoreKeys),
-		() => new Error("A restore depth of the identity gave no restore key"),
-	);
+	// The kit's one rung at that depth. A depth out of range throws, and so dies: it is a wiring mistake.
+	keyOf(identity, "0").rung(IDENTITY_SEGMENTS);
 
 /** What the cache is asked to restore a tool's tree into. */
 export interface BuildRequest {
@@ -259,12 +249,10 @@ export class BuildCache extends Context.Service<BuildCache, BuildCacheShape>()("
 						const primary = buildKey(identityOf(primaryNamespace), generation);
 						const key = write === undefined ? Option.none<string>() : Option.some(primary);
 						const answer = yield* Effect.result(
-							cache.restore(
-								[ActionCache.literalPath(request.prefix)],
-								primary,
-								namespaces.map((namespace) => buildRung(identityOf(namespace))),
-								{ timeout: RESTORE_DEADLINE },
-							),
+							cache.restore([ActionCache.literalPath(request.prefix)], primary, {
+								restoreKeys: namespaces.map((namespace) => buildRung(identityOf(namespace))),
+								timeout: RESTORE_DEADLINE,
+							}),
 						);
 						if (Result.isFailure(answer)) {
 							// No service is reachable from this job (`misconfigured`): a save cannot succeed either, so no key is

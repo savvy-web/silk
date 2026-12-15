@@ -41,6 +41,7 @@
 	"dependencies": {
 		"@effect/platform-node": "catalog:effected",
 		"@effected/commands": "catalog:effected",
+		"@effected/crypto": "catalog:effected",
 		"@effected/git": "catalog:effected",
 		"@effected/github-actions": "catalog:effected",
 		"@effected/jsonc": "catalog:effected",

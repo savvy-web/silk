@@ -59,7 +59,7 @@ def mixed_operations($fixtures; $actionlint; $builder):
     $fixtures[]
     | . as $tool
     | (
-        under_cache("\($tool.name)-path"; (if $tool.name == "rust" then "cargo" else $tool.name end); "silk-build/\($tool.name)/\($tool.version)"),
+        under_cache("\($tool.name)-path"; (if $tool.name == "rust" then "cargo" else $tool.name end); "silk-build-\($tool.name)/\($tool.version)"),
         (
           if $tool.name == "kcov" then
             {
@@ -93,7 +93,7 @@ def mixed_operations($fixtures; $actionlint; $builder):
         id: "path-order",
         name: "The tools' directories are on PATH in the list's order",
         command: (
-          [mixed_tools($fixtures; $actionlint)[] | (if .kind == "build" then "silk-build/\(.name)/" else "silk-tool-\(.name)/" end) as $marker | "\(.name):/\($marker)"]
+          [mixed_tools($fixtures; $actionlint)[] | (if .kind == "build" then "silk-build-\(.name)/" else "silk-tool-\(.name)/" end) as $marker | "\(.name):/\($marker)"]
           | join(",")
           | "expected=\"" + ([mixed_tools($fixtures; $actionlint)[].name] | join(" ")) + "\"; actual=\"$(printf '%s' \"$PATH\" | tr ':' '\\n' | awk -v spec=\"" + . + "\" 'BEGIN { n = split(spec, s, \",\") } { for (i = 1; i <= n; i++) { split(s[i], p, \":\"); if (!(p[1] in seen) && index($0, p[2])) { seen[p[1]] = 1; printf \"%s%s\", sep, p[1]; sep = \" \" } } }')\"; echo \"expected: $expected\"; echo \"actual:   $actual\"; test \"$actual\" = \"$expected\""
         )

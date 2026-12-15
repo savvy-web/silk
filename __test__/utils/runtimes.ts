@@ -11,6 +11,7 @@
  * `[`), so they run with an empty environment, `PATH` included.
  */
 
+import { NodeServices } from "@effect/platform-node";
 import type {
 	ProvisionArchiveOptions,
 	ProvisionFileOptions,
@@ -20,10 +21,11 @@ import type {
 	ToolInstallerTestProvisionArchive,
 	ToolInstallerTestProvisionFile,
 } from "@effected/github-actions";
-import { ToolInstaller, ToolInstallerError } from "@effected/github-actions";
+import { ActionEnvironment, ToolInstaller, ToolInstallerError } from "@effected/github-actions";
 import type { RuntimeDistribution } from "@effected/runtimes/distribution";
 import { Effect, FileSystem, Layer } from "effect";
 import type { HttpClient } from "effect/http";
+import { FetchHttpClient } from "effect/http";
 import type { RuntimeName } from "../../src/contract/setup.js";
 import type { Answer, SentRequest } from "./bot.js";
 import { fakeBot } from "./bot.js";
@@ -165,12 +167,34 @@ export const recordingInstaller = (
 	answer: (options: ProvisionCall) => ProvisionAnswer,
 	files?: FileProvisioning,
 	place?: ToolInstallerShape["place"],
+	provisionBuild?: ToolInstallerShape["provisionBuild"],
 ): Layer.Layer<ToolInstaller> =>
 	ToolInstaller.layerTest({
 		provisionArchive: recordingArchive(calls, answer),
 		...(files === undefined ? {} : { provisionFile: recordingFile(files.calls, files.answer) }),
 		...(place === undefined ? {} : { place }),
+		...(provisionBuild === undefined ? {} : { provisionBuild }),
 	});
+
+/**
+ * The live installer's `provisionBuild` over `toolCache`, for a double's `provisionBuild` override: the kit's own
+ * build in place on a real disk (the entry moved aside, the build, the record written last, the rollback), with no
+ * request ever sent. The member keeps the services its layer was built with.
+ */
+export const liveBuild = (toolCache: string, runnerArch: "X64" | "ARM64" = "X64") =>
+	Effect.map(ToolInstaller, (installer) => installer.provisionBuild).pipe(
+		Effect.provide(
+			ToolInstaller.layer.pipe(
+				Layer.provide(
+					Layer.mergeAll(
+						ActionEnvironment.layerTest({ RUNNER_TOOL_CACHE: toolCache, RUNNER_ARCH: runnerArch }),
+						FetchHttpClient.layer,
+						NodeServices.layer,
+					),
+				),
+			),
+		),
+	);
 
 /**
  * {@link recordingInstaller} over the kit's `ToolInstaller.recording`, for a suite that asserts which `place` calls were

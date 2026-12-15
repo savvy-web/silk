@@ -1215,7 +1215,7 @@ describe("dist/ run as the runner runs it", () => {
 			const variable = lines.find((line) => line.startsWith("VAR="));
 			assert.match(
 				variable ?? "",
-				/^VAR=.*[\\/]toolcache[\\/]silk-build[\\/]kcov[\\/]43[\\/]x64[\\/]bin[\\/]kcov$/u,
+				/^VAR=.*[\\/]toolcache[\\/]silk-build-kcov[\\/]43[\\/]x64[\\/]bin[\\/]kcov$/u,
 				run.main.stdout,
 			);
 			// The binary a command finds is the one in that variable, and it ran.

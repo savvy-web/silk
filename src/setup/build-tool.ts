@@ -1,45 +1,42 @@
 /**
- * Setting up a tool the plan builds with its own commands: find the tree on the runner, else build it, check it, and
- * answer the `PATH` directories and variables its operations get.
+ * Setting up a tool the plan builds with its own commands: find the tree on the runner, else restore or build it,
+ * check it, and answer the `PATH` directories and variables its operations get.
  *
  * @remarks
  * The plan carries the instructions (`build`, `check`, `path`, `env`) and the action knows no tool by name. One tool is
- * one tree, its **prefix**: `<RUNNER_TOOL_CACHE>/silk-build/<name>/<version>/<arch>`, with the completeness mark
- * `<arch>.complete` beside it. The layout and the mark are this module's own, modelled on the convention
- * `@actions/tool-cache` uses; the installed kit writes no such mark and no kit call reads them. The path is
- * the same on every run of a runner image, so a tree that is compiled against it still works where it is
- * found. The whole sequence for one tool, in this order:
+ * one tree, its **prefix**: the kit's tool-cache entry `<RUNNER_TOOL_CACHE>/silk-build-<name>/<version>/<arch>`, made
+ * and kept by the kit's `ToolInstaller.provisionBuild` in the form that names no file: the kit's integrity record
+ * (`.effected-integrity.json`, written last, inside the tree) is what marks a tree complete, and the plan's `check` is
+ * the proof that it works. The path is the same on every run of a runner image, so a tree that is compiled against it
+ * still works where it is found. The whole sequence for one tool, in this order:
  *
- * 1. **A tree already on the runner comes first.** A prefix that is a real directory with its mark beside it is
- *    complete: its `check` runs and, when it passes, the tree is used and nothing is built (`origin: "runner"`). A tree
- *    whose `check` fails is deleted whole, the mark first and then the prefix, with one warning, and falls through to
- *    the build: this is the one place a tree is repaired, because a tree that links the runner image's own libraries can
- *    stop loading when the image moves. A prefix with no mark (a build that failed, was cancelled or was killed on a
- *    runner whose tool cache persists) is never checked and never used: it is removed before anything is built, so no
- *    file of it survives into the new tree.
- *    A `check` that could not even be started on a found tree (no scratch directory, no `bash`) is not a failed check:
- *    setup fails with `Checking <name> <version> failed: its check command could not be run.` and the tree and its mark
- *    stay.
- * 2. **Then the cache, when the plan has a `cache`** (`setup/build-cache.ts`, whose header holds the key and the
- *    reasoning). It is asked only once nothing complete is on the runner, so a tree on the runner never touches it
- *    (`cache: "off"`). A restored tree is checked: a pass writes the completeness mark and uses it (`origin: "cache"`,
- *    `cache: "hit"`), and it is not saved again, the entry being what it was restored from. A restored tree whose
- *    `check` fails, or one that is not a directory, is one warning and is deleted whole, mark and prefix, and the tool
- *    is built (`origin: "build"`, `cache: "hit"`). A `check` that could not even be started on a restored tree is the
- *    same fixed failure as on a tree found on the runner, and what it leaves has no mark, so the next run removes it.
- *    **After a restore that is not a usable hit** (a miss, a problem or timeout, a tree that failed its check) the
- *    prefix is removed whole before the build, because a restore cut off part-way may have left files in it. A
- *    restore that fails or times out is one warning and reads as a miss (`cache: "miss"`); it never fails setup.
- * 3. **Otherwise the tree is built** (`origin: "build"`): the prefix is made, empty, `build` runs, then `check` runs, and
- *    only then is the mark written. A `build` that exits non-zero, is ended by a signal, runs past `timeoutSeconds` or
- *    cannot be started fails setup; so does a `check` that fails after a fresh build. None of them leaves a mark, and a
- *    failure or an interruption also removes the prefix (best effort: what it leaves is unmarked, so the next run
- *    removes it before it builds anyway).
- * 4. **A tree built in this run is saved**, as soon as its `check` passed and the mark was written, before `installBuild`
- *    answers, under the key the restore made (so one that replaced a restored tree is newer than it). A plan with no
- *    `write` namespace has no key and saves nothing; a save that fails or times out is one warning and setup succeeds.
- *    Only a tree built in this run is saved, whatever the restore said: a failed build, a failed check and an
- *    interruption save nothing. The save is in `main` and adds nothing to the state `post` reads.
+ * 1. **A tree already on the runner comes first.** An entry that holds a record is the kit's hit, and the call's
+ *    `verify` runs the plan's `check` on it: a pass uses it as it is and builds nothing (`origin: "runner"`). A failed
+ *    check is one warning and our own typed error, so the kit removes the entry and builds once (step 2 onward), and a
+ *    build that then fails leaves nothing there: the kit never puts back an entry `verify` refused. An entry with no
+ *    record (a build that failed, was cancelled or was killed on a runner whose tool cache persists) is never checked
+ *    and never used: the kit moves it aside, builds at the path and deletes it, so no file of it survives into the new
+ *    tree. A `check` that could not even be started on a found tree (no scratch directory, no `bash`) is not a failed
+ *    check: `verify` fails with the kit's `VerifyInconclusive`, the kit keeps the entry, and setup fails with
+ *    `Checking <name> <version> failed: its check command could not be run.`
+ * 2. **Then the cache, when the plan has a `cache`**, inside the kit's `build`, which hands the empty prefix
+ *    (`setup/build-cache.ts` holds the key and the reasoning). A tree on the runner never touches it (`cache: "off"`).
+ *    A restored tree loses the record it was saved with at once, so a process killed before the kit writes its own
+ *    leaves an entry that is not a hit. It is checked: a pass uses it (`origin: "cache"`, `cache: "hit"`) and it is not
+ *    saved again. A restored tree whose `check` fails, or one that is not a directory, is one warning, and the prefix is
+ *    emptied and the tool built (`origin: "build"`, `cache: "hit"`). A `check` that could not even be started on a
+ *    restored tree is the same fixed failure as on a tree found on the runner, and the kit removes what it leaves. After
+ *    a restore that is not a usable hit (a miss, a problem or timeout, a tree that failed its check) the prefix is
+ *    emptied before the build, because a restore cut off part-way may have left files in it. A restore that fails or
+ *    times out is one warning and reads as a miss (`cache: "miss"`); it never fails setup.
+ * 3. **Otherwise the tree is built** (`origin: "build"`): `build` runs in the empty prefix, then `check`. A `build` that
+ *    exits non-zero, is ended by a signal, runs past `timeoutSeconds` or cannot be started fails setup; so does a
+ *    `check` that fails after a fresh build. Then and on an interruption the kit removes the prefix and writes no record.
+ * 4. **A tree built in this run is saved**, once the kit has recorded it and before `installBuild` answers, under the
+ *    key the restore made (so one that replaced a restored tree is newer than it). A plan with no `write` namespace has
+ *    no key and saves nothing; a save that fails or times out is one warning and setup succeeds. Only a tree built in
+ *    this run is saved: a failed build, a failed check and an interruption save nothing. The save is in `main` and adds
+ *    nothing to the state `post` reads.
  *
  * **What the children get.** `build` and `check` are the plan's commands, run exactly as an operation's command is
  * (`bash --noprofile --norc -eo pipefail -c <command>`), through `isolatedChild` over the action's own environment (its
@@ -52,26 +49,19 @@
  * and nothing is filtered or sandboxed. A `check` names its binary by `SILK_TOOL_PREFIX`, because the runner image's own
  * `PATH` may hold another copy of it. Their output is inherited and the action reads none of it.
  *
- * **Where the root is, and why it cannot meet another entry.** The tool cache is shared, and `download.ts` caches under
- * `silk-tool-<name>`, a first path segment that always starts with `silk-tool-`, while this module's root is the
- * segment `silk-build`: no download, runtime, package manager, Biome or BATS entry can have it as its tool name, and an
- * entry of the kit's own layout (`<tool>/<version>/<arch>`) is one level shallower than the prefix, so the kit's `find`
- * can never answer a prefix as its own hit. The kit's installer is not used for the tree, deliberately: `cacheDir`
- * takes a finished directory and renames it into the tool cache, but a build must run against its final path (a
- * tool's install prefix and home directory are often written into what it builds), so the tree has to be built in place, and
- * `cacheDir` writes no `<arch>.complete` mark either. The layout is written here by hand. The hosted cache's entry is
- * the prefix directory and never the mark.
+ * **Why the name cannot meet another entry.** The tool cache is shared. `download.ts` caches under `silk-tool-<name>`
+ * and this module under `silk-build-<name>`, and no runtime, package manager, Biome or BATS entry has either prefix.
  *
  * **Two limits, stated as facts.** (a) Two jobs that share one persisted tool cache and build the same name, version and
- * architecture at once are not supported: the second removes the first's unfinished prefix, and both then build into
- * one path. A hosted runner's tool cache is the job's own. (b) A tree found on the runner is found by name, version and
- * architecture alone, so a plan that changes `build` under the same `version` uses the old tree on a runner whose tool
- * cache persists: a changed `build` gets a new `version`. The cache is not subject to (b): its key holds a digest of
- * the tool's commands, `path` and `env`, so a changed `build` never restores the old entry.
+ * architecture at once are not supported (the kit's own limit). A hosted runner's tool cache is the job's own. (b) A
+ * tree found on the runner is found by name, version and architecture alone, so a plan that changes `build` under the
+ * same `version` uses the old tree on a runner whose tool cache persists: a changed `build` gets a new `version`. The
+ * cache is not subject to (b): its key holds a digest of the tool's commands, `path` and `env`.
  *
  * **What a failure says.** Fixed text, the tool's name and version, and the exit code, the signal or the word
- * `timeoutSeconds`: never the commands' output and never a path the plan chose. The prefix is the runner's own path and
- * is printed in one `Info` line only.
+ * `timeoutSeconds`: never the commands' output and never a path the plan chose. A failure of the kit's own (the
+ * prefix could not be made, moved or recorded) is `installerFailed`'s sentence with the kit's `show` line. The prefix is
+ * the runner's own path and is printed in one `Info` line only.
  *
  * Imports from `src/setup/`, `src/contract/` and `operations/child-env.ts` only (a structure test enforces the
  * allowlist).
@@ -79,7 +69,9 @@
  * @module setup/build-tool
  */
 
-import { Duration, Effect, FileSystem, Option, Path, Result } from "effect";
+import type { ToolInstallerError } from "@effected/github-actions";
+import { ToolInstaller, VerifyInconclusive } from "@effected/github-actions";
+import { Duration, Effect, FileSystem, Option, Path, Ref, Result } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type { PlanCache, SetupBuild } from "../contract/setup.js";
 import { TOOL_PREFIX_VARIABLE } from "../contract/setup.js";
@@ -91,9 +83,10 @@ import { RESTORE_DEADLINE, SAVE_DEADLINE } from "./dependency-cache.js";
 import type { SetupError } from "./error.js";
 import { toolsFailed as failed } from "./error.js";
 import type { Host } from "./host.js";
+import { installerFailed } from "./reason.js";
 
-/** The directory of the runner's tool cache the action builds into: a tool name no download, runtime or installer entry has. */
-const BUILD_DIRECTORY = "silk-build";
+/** The tool name a built tool's entry has in the runner's tool cache: `silk-build-<name>`, a prefix no download, runtime or installer entry has. */
+export const BUILD_TOOL_PREFIX = "silk-build-";
 
 /** The runner files of a `build` or `check` go in this directory under `<temp>/silk/`, a name no operation id (`^[a-z0-9]`) can have. */
 const RUNNER_FILES_DIRECTORY = "_build";
@@ -123,8 +116,6 @@ export interface BuildContext {
 	readonly environment: Readonly<Record<string, string>>;
 	/** The runner's temp directory: each child's scratch directory and throwaway runner files are made under `silk/` in it. */
 	readonly tempDirectory: string;
-	/** The root the trees are built under, from {@link buildRoot}. */
-	readonly root: string;
 	/** The time a stopped child has to exit on `SIGTERM` before it is killed (a test passes a short one). */
 	readonly killGrace?: Duration.Input;
 	/** The plan's `cache`, when it has one: the namespaces the tree is restored from before it is built and saved under after. Left out, the cache is never asked. */
@@ -132,12 +123,13 @@ export interface BuildContext {
 }
 
 /**
- * The directory the action builds tools under: `<RUNNER_TOOL_CACHE>/silk-build`.
+ * The runner's tool cache, which a plan with a `build` tool needs: `RUNNER_TOOL_CACHE`, without a trailing slash.
  *
  * @remarks
  * `RUNNER_TOOL_CACHE` unset, empty or not an absolute path is a failure with a fixed message that does not repeat the
  * value, so a plan with a `build` tool fails before anything is downloaded on a runner whose tool cache cannot be
- * placed. Only the hosts the action supports (Linux and macOS) exist, so an absolute path starts with `/`.
+ * placed. Only the hosts the action supports (Linux and macOS) exist, so an absolute path starts with `/`. The kit's
+ * installer reads the same variable for the entry's path.
  */
 export const buildRoot = (environment: Readonly<Record<string, string>>): Result.Result<string, SetupError> => {
 	const cache = environment.RUNNER_TOOL_CACHE;
@@ -147,21 +139,11 @@ export const buildRoot = (environment: Readonly<Record<string, string>>): Result
 					"Cannot build the plan's tools: RUNNER_TOOL_CACHE is not set to an absolute path, so there is nowhere to build them.",
 				),
 			)
-		: Result.succeed(`${cache.replace(/\/+$/u, "")}/${BUILD_DIRECTORY}`);
+		: Result.succeed(cache.replace(/\/+$/u, ""));
 };
 
-/**
- * The directory a tool is built into: `<root>/<name>/<version>/<arch>`.
- *
- * @remarks
- * A name and a version are single path segments by the contract (they start with a letter or a digit and hold no slash),
- * so no tool can leave the root.
- */
-export const buildPrefix = (root: string, tool: Pick<SetupBuild, "name" | "version">, host: Host): string =>
-	`${root}/${tool.name}/${tool.version}/${host.arch}`;
-
-/** The completeness mark of a prefix: the file `<arch>.complete` beside it, the tool cache's own convention. */
-const markOf = (prefix: string): string => `${prefix}.complete`;
+/** The tool-cache name of a built tool: `silk-build-<name>`. */
+export const buildToolName = (tool: Pick<SetupBuild, "name">): string => `${BUILD_TOOL_PREFIX}${tool.name}`;
 
 /**
  * The directories and variables a tool's operations get: each `path` entry and each `{ path }` value joined under the
@@ -265,15 +247,24 @@ const saveProblem = (label: string, problem: CacheProblem): string => {
 	}
 };
 
+/** Where a tree came from and what the cache said, as `build` learns it inside the kit's call. */
+interface Way {
+	readonly origin: BuildOrigin;
+	readonly cache: BuildCacheOutcome;
+	readonly key: Option.Option<string>;
+}
+
 /**
- * Sets up a tool the plan builds: finds it on the runner and checks it, or builds it and checks it, and answers where
- * its directories and variables are.
+ * Sets up a tool the plan builds: the kit's `ToolInstaller.provisionBuild` finds it on the runner (our `check` as its
+ * `verify`), or our `build` restores it from the cache or builds it and checks it; then a tree built in this run is
+ * saved, and the answer says where its directories and variables are.
  *
  * @remarks
  * Fails with a `SetupError` for the `tools` component; see the module doc for what its message may carry, and for what
  * a failure leaves on disk. Interruption is not a failure: it ends the running child (its process group, `SIGTERM` and
- * then `SIGKILL` after the grace), removes the prefix and leaves no mark. The cache is neither a failure nor a
- * requirement of the plan: `BuildCache` never fails, and is asked only when the context carries the plan's `cache`.
+ * then `SIGKILL` after the grace), and the kit removes the prefix and records nothing. The cache is neither a failure
+ * nor a requirement of the plan: `BuildCache` never fails, and is asked only when the context carries the plan's
+ * `cache`.
  */
 export const installBuild = (
 	tool: SetupBuild,
@@ -281,22 +272,22 @@ export const installBuild = (
 ): Effect.Effect<
 	BuiltTool,
 	SetupError,
-	BuildCache | ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
+	BuildCache | ToolInstaller | ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
 > =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 		const service = yield* BuildCache;
-		const prefix = buildPrefix(context.root, tool, context.host);
-		const mark = markOf(prefix);
-		const own = buildEnvironment(tool, prefix);
+		const installer = yield* ToolInstaller;
 		const label = `${tool.name} ${tool.version}`;
 		const silk = path.join(context.tempDirectory, "silk");
+		const way = yield* Ref.make<Way>({ origin: "build", cache: "off", key: Option.none() });
 
 		/** Runs one of the tool's commands in an empty scratch directory of its own, and answers how it ended. */
-		const run = (which: Command): Effect.Effect<Ended, never, FileSystem.FileSystem | Path.Path> =>
-			Effect.scoped(
+		const run = (which: Command, prefix: string): Effect.Effect<Ended> => {
+			const own = buildEnvironment(tool, prefix);
+			return Effect.scoped(
 				Effect.gen(function* () {
 					yield* fs.makeDirectory(silk, { recursive: true });
 					// The kit's scratch directory: empty, beside the throwaway runner files, and gone with them when this
@@ -332,128 +323,144 @@ export const installBuild = (
 						_tag: "CouldNotRun",
 					} as const),
 				),
+				Effect.provideService(FileSystem.FileSystem, fs),
+				Effect.provideService(Path.Path, path),
 			);
+		};
 
-		/** Removes the prefix and its mark, the mark first so a removal that stops part-way never leaves a mark over a partial tree. */
-		const discard = Effect.gen(function* () {
-			yield* fs.remove(mark, { recursive: true, force: true });
-			yield* fs.remove(prefix, { recursive: true, force: true });
-		}).pipe(Effect.mapError(() => failed(`Cannot build ${label}: an earlier tree of it could not be removed.`)));
+		/** The failure of a check that could not even be started, which says nothing about the tree it was to check. */
+		const couldNotCheck = (ended: Ended) =>
+			failed(`Checking ${label} failed: its check command ${describeEnding(ended, tool.timeoutSeconds)}.`);
 
-		/** Whether the prefix is complete: a real directory (never a link) with a regular file as its mark. */
-		const complete = Effect.gen(function* () {
-			const tree = yield* fs.lstat(prefix);
-			const marked = yield* fs.lstat(mark);
-			return tree.type === "Directory" && marked.type === "File";
-		}).pipe(Effect.orElseSucceed(() => false));
+		/** Empties the prefix the kit handed over: whatever a restore or an earlier tree left is never built over. */
+		const emptied = (prefix: string) =>
+			Effect.gen(function* () {
+				yield* fs.remove(prefix, { recursive: true, force: true });
+				yield* fs.makeDirectory(prefix, { recursive: true });
+			}).pipe(Effect.mapError(() => failed(`Cannot build ${label}: an earlier tree of it could not be removed.`)));
 
-		/** Writes the completeness mark: the one thing that says a tree finished and passed its check in this run. */
-		const markComplete = fs
-			.writeFileString(mark, "")
-			.pipe(Effect.mapError(() => failed(`Cannot build ${label}: its completeness mark could not be written.`)));
-
-		// 1. A tree already on the runner comes first, when it is complete and its check passes. The cache is not asked.
-		if (yield* complete) {
-			const checked = yield* run("check");
-			if (passed(checked)) {
-				yield* logWay(tool, "found on the runner and its check passed, so it is used as it is", prefix);
-				return { name: tool.name, version: tool.version, origin: "runner", cache: "off", ...own };
-			}
-			// A check that could not even be started (no scratch directory, no bash) says nothing about the tree: setup
-			// fails with that, and the tree and its mark stay as they were.
-			if (checked._tag === "CouldNotRun") {
+		/**
+		 * The kit's `verify`: the plan's `check` on a tree the kit found on the runner. A tree built or restored in this
+		 * call was checked inside `build` already, so a fresh answer passes here.
+		 */
+		const verify = (entry: { readonly directory: string; readonly hit: boolean }) =>
+			Effect.gen(function* () {
+				if (!entry.hit) return;
+				const checked = yield* run("check", entry.directory);
+				if (passed(checked)) return;
+				// A check that could not even be started (no scratch directory, no bash) says nothing about the tree: the
+				// kit keeps it, and setup fails with that.
+				if (checked._tag === "CouldNotRun") {
+					return yield* Effect.fail(new VerifyInconclusive({ cause: couldNotCheck(checked) }));
+				}
+				yield* Effect.logWarning(
+					`Build tool ${label}: the tree on the runner failed its check (its check command ${describeEnding(checked, tool.timeoutSeconds)}), so it is deleted and built again.`,
+				);
 				return yield* Effect.fail(
 					failed(`Checking ${label} failed: its check command ${describeEnding(checked, tool.timeoutSeconds)}.`),
 				);
-			}
-			yield* Effect.logWarning(
-				`Build tool ${label}: the tree on the runner failed its check (its check command ${describeEnding(checked, tool.timeoutSeconds)}), so it is deleted and built again.`,
-			);
-		}
-		// What is left (a tree that failed its check, or one with no mark, whatever it holds) is never used.
-		yield* discard;
+			});
 
-		// 2. The cache, when the plan has one: a restored tree is checked, and one that passes is marked and used, and is
-		// not saved again. The key a tree built below is saved under is made by the restore, so it is newer than the entry.
-		let way: BuildCacheOutcome = "off";
-		let key = Option.none<string>();
-		if (context.cache !== undefined) {
-			const restored = yield* service.restore({
-				cache: context.cache,
-				tool,
-				host: context.host,
-				environment: context.environment,
-				prefix,
-			});
-			way = restored.outcome;
-			key = restored.key;
-			yield* Option.match(restored.problem, {
-				onNone: () =>
-					Effect.logInfo(
-						restored.outcome === "hit"
-							? `Build tool ${label}: restored its tree from the cache`
-							: `Build tool ${label}: nothing in the cache to restore`,
-					),
-				onSome: (problem) => Effect.logWarning(restoreProblem(label, problem)),
-			});
-			if (restored.outcome === "hit") {
-				// Only a real directory is a tree: a link or a file at the prefix is what a broken entry would leave.
-				const isTree = yield* fs.lstat(prefix).pipe(
-					Effect.map((info) => info.type === "Directory"),
-					Effect.orElseSucceed(() => false),
-				);
-				if (!isTree) {
-					yield* Effect.logWarning(
-						`Build tool ${label}: the cache entry did not hold the tool's directory, so it is deleted and built again.`,
-					);
-				} else {
-					const checked = yield* run("check");
-					if (passed(checked)) {
-						yield* markComplete;
-						yield* logWay(tool, "restored from the cache and its check passed, so it is used as it is", prefix);
-						return { name: tool.name, version: tool.version, origin: "cache", cache: "hit", ...own };
-					}
-					// As for a tree on the runner: a check that could not be run says nothing about the tree. It is left with no
-					// mark, so the next run removes it.
-					if (checked._tag === "CouldNotRun") {
-						return yield* Effect.fail(
-							failed(`Checking ${label} failed: its check command ${describeEnding(checked, tool.timeoutSeconds)}.`),
-						);
-					}
-					yield* Effect.logWarning(
-						`Build tool ${label}: the tree restored from the cache failed its check (its check command ${describeEnding(checked, tool.timeoutSeconds)}), so it is deleted and built again.`,
+		/** Builds the tree in the prefix and checks it. Any failure leaves the kit to remove the prefix. */
+		const buildHere = (prefix: string) =>
+			Effect.gen(function* () {
+				const built = yield* run("build", prefix);
+				if (!passed(built)) {
+					return yield* Effect.fail(
+						failed(`Building ${label} failed: its build command ${describeEnding(built, tool.timeoutSeconds)}.`),
 					);
 				}
-			}
-			// Whatever a restore left (an extraction cut off part-way, or a tree that failed its check) is never built over.
-			yield* discard;
-		}
+				const checked = yield* run("check", prefix);
+				if (!passed(checked)) {
+					return yield* Effect.fail(
+						failed(
+							`Checking ${label} failed: its check command ${describeEnding(checked, tool.timeoutSeconds)} after it was built.`,
+						),
+					);
+				}
+			});
 
-		// 3. Build it, check it, and only then mark it. A failure or an interruption leaves no mark and removes the prefix.
-		yield* Effect.gen(function* () {
-			yield* fs
-				.makeDirectory(prefix, { recursive: true })
-				.pipe(Effect.mapError(() => failed(`Cannot build ${label}: its directory could not be made.`)));
-			const built = yield* run("build");
-			if (!passed(built)) {
-				return yield* Effect.fail(
-					failed(`Building ${label} failed: its build command ${describeEnding(built, tool.timeoutSeconds)}.`),
-				);
-			}
-			const checked = yield* run("check");
-			if (!passed(checked)) {
-				return yield* Effect.fail(
-					failed(
-						`Checking ${label} failed: its check command ${describeEnding(checked, tool.timeoutSeconds)} after it was built.`,
-					),
-				);
-			}
-			yield* markComplete;
-		}).pipe(Effect.onExit((exit) => (exit._tag === "Success" ? Effect.void : discard.pipe(Effect.ignore))));
+		/**
+		 * The kit's `build`, handed the empty prefix: the cache first when the plan has one, then a build. A restored tree
+		 * that passes its check is the answer, and is not saved again.
+		 */
+		const build = (prefix: string) =>
+			Effect.gen(function* () {
+				yield* Ref.set(way, { origin: "build", cache: "off", key: Option.none<string>() } satisfies Way);
+				if (context.cache !== undefined) {
+					const restored = yield* service.restore({
+						cache: context.cache,
+						tool,
+						host: context.host,
+						environment: context.environment,
+						prefix,
+					});
+					yield* Ref.set(way, { origin: "build", cache: restored.outcome, key: restored.key } satisfies Way);
+					yield* Option.match(restored.problem, {
+						onNone: () =>
+							Effect.logInfo(
+								restored.outcome === "hit"
+									? `Build tool ${label}: restored its tree from the cache`
+									: `Build tool ${label}: nothing in the cache to restore`,
+							),
+						onSome: (problem) => Effect.logWarning(restoreProblem(label, problem)),
+					});
+					if (restored.outcome === "hit") {
+						// The record the tree was saved with is the kit's word that it is complete, which only the kit may
+						// write for this run: without it, a process killed before the kit writes its own leaves no hit.
+						yield* fs.remove(path.join(prefix, ToolInstaller.integrityRecordName), { force: true }).pipe(Effect.ignore);
+						// Only a real directory is a tree: a link or a file at the prefix is what a broken entry would leave.
+						const isTree = yield* fs.lstat(prefix).pipe(
+							Effect.map((info) => info.type === "Directory"),
+							Effect.orElseSucceed(() => false),
+						);
+						if (!isTree) {
+							yield* Effect.logWarning(
+								`Build tool ${label}: the cache entry did not hold the tool's directory, so it is deleted and built again.`,
+							);
+						} else {
+							const checked = yield* run("check", prefix);
+							if (passed(checked)) {
+								yield* Ref.update(way, (current): Way => ({ ...current, origin: "cache" }));
+								return;
+							}
+							// As for a tree on the runner: a check that could not be run says nothing about the tree. The kit
+							// removes what it leaves.
+							if (checked._tag === "CouldNotRun") return yield* Effect.fail(couldNotCheck(checked));
+							yield* Effect.logWarning(
+								`Build tool ${label}: the tree restored from the cache failed its check (its check command ${describeEnding(checked, tool.timeoutSeconds)}), so it is deleted and built again.`,
+							);
+						}
+					}
+					// Whatever a restore left (an extraction cut off part-way, or a tree that failed its check) is never built over.
+					yield* emptied(prefix);
+				}
+				yield* buildHere(prefix);
+			});
+
+		const answer = yield* installer
+			.provisionBuild({ tool: buildToolName(tool), version: tool.version, build, verify })
+			.pipe(
+				Effect.catchTag("VerifyInconclusive", (inconclusive) => Effect.fail(inconclusive.cause)),
+				Effect.catchTag("ToolInstallerError", (error: ToolInstallerError) =>
+					Effect.fail(failed(installerFailed(tool.name, tool.version, context.host, error))),
+				),
+			);
+		const prefix = answer.directory;
+		const own = buildEnvironment(tool, prefix);
+		if (answer.hit) {
+			yield* logWay(tool, "found on the runner and its check passed, so it is used as it is", prefix);
+			return { name: tool.name, version: tool.version, origin: "runner", cache: "off", ...own };
+		}
+		const { origin, cache, key } = yield* Ref.get(way);
+		if (origin === "cache") {
+			yield* logWay(tool, "restored from the cache and its check passed, so it is used as it is", prefix);
+			return { name: tool.name, version: tool.version, origin, cache, ...own };
+		}
 		yield* logWay(tool, "built in this run and its check passed", prefix);
 
-		// 4. A tree built in this run is saved as soon as it is checked and marked, under the key the restore made. A save that
-		// fails is one warning: the tree is there and the run goes on. A plan with no `write` has no key and saves nothing.
+		// 4. A tree built in this run is saved as soon as the kit has recorded it, under the key the restore made. A save
+		// that fails is one warning: the tree is there and the run goes on. A plan with no `write` has no key.
 		if (Option.isSome(key)) {
 			const saved = yield* service.save(prefix, key.value);
 			yield* typeof saved === "string"
@@ -464,5 +471,5 @@ export const installBuild = (
 					)
 				: Effect.logWarning(saveProblem(label, saved));
 		}
-		return { name: tool.name, version: tool.version, origin: "build", cache: way, ...own };
+		return { name: tool.name, version: tool.version, origin, cache, ...own };
 	});

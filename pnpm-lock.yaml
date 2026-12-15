@@ -232,18 +232,12 @@ catalogs:
     '@effected/commands':
       specifier: ^0.27.0
       version: 0.27.0
-    '@effected/crypto':
-      specifier: ^0.10.0
-      version: 0.10.0
     '@effected/git':
       specifier: ^0.47.0
       version: 0.47.0
     '@effected/github':
       specifier: ^0.39.0
       version: 0.39.0
-    '@effected/github-actions':
-      specifier: ^0.45.0
-      version: 0.45.0
     '@effected/jsonc':
       specifier: ^0.27.0
       version: 0.27.0
@@ -315,6 +309,8 @@ overrides:
   '@effected/*>@effect/sql-sqlite-wasm': 4.2.1
   '@effected/*>@effect/vitest': 4.2.1
   '@effected/*>effect': 4.2.1
+  '@effected/crypto': file:../../spencerbeggs/effected/packages/crypto/dist/prod/npm/pkg
+  '@effected/github-actions': file:../../spencerbeggs/effected/packages/github-actions/dist/prod/npm/pkg
 
 pnpmfileChecksum: sha256-7dCLPvGEzwq0Cg4OSJO0w/Kfjho90HnjclOLsNA6nkY=
 
@@ -329,14 +325,14 @@ importers:
         specifier: catalog:effected
         version: 0.27.0(effect@4.2.1)
       '@effected/crypto':
-        specifier: catalog:effected
-        version: 0.10.0(effect@4.2.1)
+        specifier: file:../../spencerbeggs/effected/packages/crypto/dist/prod/npm/pkg
+        version: file:../../spencerbeggs/effected/packages/crypto/dist/prod/npm/pkg(effect@4.2.1)
       '@effected/git':
         specifier: catalog:effected
         version: 0.47.0(effect@4.2.1)
       '@effected/github-actions':
-        specifier: catalog:effected
-        version: 0.45.0(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@effected/jsonc@0.27.0(effect@4.2.1))(@effected/toml@0.24.0(effect@4.2.1))(effect@4.2.1)(supports-color@8.1.1)
+        specifier: file:../../spencerbeggs/effected/packages/github-actions/dist/prod/npm/pkg
+        version: file:../../spencerbeggs/effected/packages/github-actions/dist/prod/npm/pkg(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@effected/jsonc@0.27.0(effect@4.2.1))(@effected/toml@0.24.0(effect@4.2.1))(effect@4.2.1)(supports-color@8.1.1)
       '@effected/jsonc':
         specifier: catalog:effected
         version: 0.27.0(effect@4.2.1)
@@ -714,14 +710,8 @@ packages:
       '@effected/yaml':
         optional: true
 
-  '@effected/crypto@0.10.0':
-    resolution: {integrity: sha512-qdTRqcFHWd4zlAgNIhZJJlePmQKg1NX0M+dp6weSNZev0F5R9rZsGMWmCE3a10hTdt37SqH+x3I5hYEovoC72w==}
-    engines: {node: '>=24.11.0'}
-    peerDependencies:
-      effect: 4.2.1
-
-  '@effected/crypto@0.9.0':
-    resolution: {integrity: sha512-ckd9nRtjhDKLMdJO7d4cO+Vy2b2RAOaAd8UgZX0EyWlIXHv/GbVELSsY++oO47BGwN8wC+bu4HQTv8bFlGoV0w==}
+  '@effected/crypto@file:../../spencerbeggs/effected/packages/crypto/dist/prod/npm/pkg':
+    resolution: {directory: ../../spencerbeggs/effected/packages/crypto/dist/prod/npm/pkg, type: directory}
     engines: {node: '>=24.11.0'}
     peerDependencies:
       effect: 4.2.1
@@ -750,8 +740,8 @@ packages:
     peerDependencies:
       effect: 4.2.1
 
-  '@effected/github-actions@0.45.0':
-    resolution: {integrity: sha512-SoNXLPdCg8hKrtAjMhc4moqlf5JDcviAxqqhObUvlGuokaL5mGMFBgqgbkbD5cv5V4XvK1WndQmHI8tmZ3X41A==}
+  '@effected/github-actions@file:../../spencerbeggs/effected/packages/github-actions/dist/prod/npm/pkg':
+    resolution: {directory: ../../spencerbeggs/effected/packages/github-actions/dist/prod/npm/pkg, type: directory}
     engines: {node: '>=24.11.0'}
     peerDependencies:
       '@effect/platform-node': 4.2.1
@@ -3894,11 +3884,7 @@ snapshots:
       '@effected/toml': 0.24.0(effect@4.2.1)
       '@effected/yaml': 0.34.1(effect@4.2.1)
 
-  '@effected/crypto@0.10.0(effect@4.2.1)':
-    dependencies:
-      effect: 4.2.1
-
-  '@effected/crypto@0.9.0(effect@4.2.1)':
+  '@effected/crypto@file:../../spencerbeggs/effected/packages/crypto/dist/prod/npm/pkg(effect@4.2.1)':
     dependencies:
       effect: 4.2.1
 
@@ -3920,10 +3906,10 @@ snapshots:
       '@effected/files': 0.13.0(effect@4.2.1)
       effect: 4.2.1
 
-  '@effected/github-actions@0.45.0(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@effected/jsonc@0.27.0(effect@4.2.1))(@effected/toml@0.24.0(effect@4.2.1))(effect@4.2.1)(supports-color@8.1.1)':
+  '@effected/github-actions@file:../../spencerbeggs/effected/packages/github-actions/dist/prod/npm/pkg(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@effected/jsonc@0.27.0(effect@4.2.1))(@effected/toml@0.24.0(effect@4.2.1))(effect@4.2.1)(supports-color@8.1.1)':
     dependencies:
       '@effect/platform-node': 4.2.1(effect@4.2.1)(redis@6.4.0)
-      '@effected/crypto': 0.10.0(effect@4.2.1)
+      '@effected/crypto': file:../../spencerbeggs/effected/packages/crypto/dist/prod/npm/pkg(effect@4.2.1)
       '@effected/git': 0.47.0(effect@4.2.1)
       '@effected/github': 0.39.0(effect@4.2.1)
       '@effected/github-commands': 0.11.0
@@ -3953,7 +3939,7 @@ snapshots:
 
   '@effected/github@0.38.0(effect@4.2.1)':
     dependencies:
-      '@effected/crypto': 0.9.0(effect@4.2.1)
+      '@effected/crypto': file:../../spencerbeggs/effected/packages/crypto/dist/prod/npm/pkg(effect@4.2.1)
       '@effected/github-references': 0.16.0(effect@4.2.1)
       '@effected/jwt': 0.13.1(effect@4.2.1)
       '@effected/oidc': 0.7.1(effect@4.2.1)
@@ -3965,7 +3951,7 @@ snapshots:
 
   '@effected/github@0.39.0(effect@4.2.1)':
     dependencies:
-      '@effected/crypto': 0.10.0(effect@4.2.1)
+      '@effected/crypto': file:../../spencerbeggs/effected/packages/crypto/dist/prod/npm/pkg(effect@4.2.1)
       '@effected/github-references': 0.16.0(effect@4.2.1)
       '@effected/http': 0.1.0(effect@4.2.1)
       '@effected/jwt': 0.13.1(effect@4.2.1)
@@ -3993,7 +3979,7 @@ snapshots:
 
   '@effected/jwt@0.13.1(effect@4.2.1)':
     dependencies:
-      '@effected/crypto': 0.10.0(effect@4.2.1)
+      '@effected/crypto': file:../../spencerbeggs/effected/packages/crypto/dist/prod/npm/pkg(effect@4.2.1)
       '@effected/http': 0.1.0(effect@4.2.1)
       effect: 4.2.1
 
@@ -4066,7 +4052,7 @@ snapshots:
   '@effected/npm@0.39.0(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@effected/semver@0.26.0(effect@4.2.1))(effect@4.2.1)':
     dependencies:
       '@effected/commands': 0.27.0(effect@4.2.1)
-      '@effected/crypto': 0.9.0(effect@4.2.1)
+      '@effected/crypto': file:../../spencerbeggs/effected/packages/crypto/dist/prod/npm/pkg(effect@4.2.1)
       '@effected/glob': 0.26.1(effect@4.2.1)
       '@effected/semver': 0.26.0(effect@4.2.1)
       effect: 4.2.1
@@ -4076,7 +4062,7 @@ snapshots:
   '@effected/npm@0.40.1(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@effected/semver@0.26.0(effect@4.2.1))(effect@4.2.1)':
     dependencies:
       '@effected/commands': 0.27.0(effect@4.2.1)
-      '@effected/crypto': 0.10.0(effect@4.2.1)
+      '@effected/crypto': file:../../spencerbeggs/effected/packages/crypto/dist/prod/npm/pkg(effect@4.2.1)
       '@effected/glob': 0.26.1(effect@4.2.1)
       '@effected/http': 0.1.0(effect@4.2.1)
       '@effected/semver': 0.26.0(effect@4.2.1)
@@ -4156,14 +4142,14 @@ snapshots:
 
   '@effected/runtimes@0.24.0(effect@4.2.1)':
     dependencies:
-      '@effected/crypto': 0.10.0(effect@4.2.1)
+      '@effected/crypto': file:../../spencerbeggs/effected/packages/crypto/dist/prod/npm/pkg(effect@4.2.1)
       '@effected/http': 0.1.0(effect@4.2.1)
       '@effected/semver': 0.26.0(effect@4.2.1)
       effect: 4.2.1
 
   '@effected/sbom@0.24.0(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)(supports-color@8.1.1)':
     dependencies:
-      '@effected/crypto': 0.10.0(effect@4.2.1)
+      '@effected/crypto': file:../../spencerbeggs/effected/packages/crypto/dist/prod/npm/pkg(effect@4.2.1)
       '@effected/oidc': 0.7.1(effect@4.2.1)
       '@effected/package-json': 0.35.7(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
       '@effected/spdx': 0.22.0(effect@4.2.1)

@@ -54,8 +54,6 @@
 				},
 				"sha256": {
 					"type": "string",
-					"minLength": 32,
-					"maxLength": 64,
 					"pattern": "^[0-9A-Fa-f]{64}$",
 					"description": "The SHA-256 of the runtime's archive for the runner the job runs on, as 64 hex digits in either case, read as lower case. It is checked when the archive is downloaded. A runtime already in the runner's tool cache counts only when the entry holds a record of that digest, and is downloaded again otherwise. Left out, the action fetches the publisher's own checksum for that archive and checks against it, and installs the runtime unverified when the publisher ships none or the file cannot be fetched."
 				}
@@ -308,8 +306,6 @@
 				},
 				"sha256": {
 					"type": "string",
-					"minLength": 32,
-					"maxLength": 64,
 					"pattern": "^[0-9A-Fa-f]{64}$",
 					"description": "64 hex characters in either case, read as lower case, with no algorithm in front: the digest the downloaded file must hash to, compared when the file is downloaded and before anything is cached. A record of it is written beside the entry, and a hit in the runner's tool cache counts only when that record holds the digest: an entry left with no digest, with another digest or by a release before the record existed is downloaded again, checked and installed over the entry, once. A download that fails the check fails setup and leaves the old entry in place. A hit is not hashed again: the record is a note of what was checked when the entry was installed, not a re-hash, and anything that can write the runner's tool cache can forge it. Left out means no digest is compared, an entry under the name and version is used as it is, and the result says verified is false."
 				}

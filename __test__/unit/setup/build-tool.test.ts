@@ -359,7 +359,7 @@ describe("installBuild", () => {
 	);
 
 	it.live(
-		"a link at the prefix to a tree with a record is the kit's hit, and our check decides (reported upstream, round 14 findings)",
+		"a link at the prefix is never a complete tree: the link is removed, what it points at is left alone and the tool is built",
 		() =>
 			live(
 				Effect.gen(function* () {
@@ -374,11 +374,15 @@ describe("installBuild", () => {
 					yield* a.fs.makeDirectory(`${a.toolCache}/silk-build-mini/1`, { recursive: true });
 					yield* a.fs.symlink(elsewhere, prefix);
 					const called = yield* call(a, tool);
-					// The kit's hit follows the link: the check ran on what it points at and passed, so it is used. Our own
-					// rule refused any link here; the kit's is asked to.
-					assert.strictEqual(built(called).origin, "runner");
+					assert.strictEqual(built(called).origin, "build");
 					assert.strictEqual(yield* a.fs.readFileString(`${elsewhere}/file`), "not ours");
-					assert.deepStrictEqual(yield* words(a), ["check"]);
+					assert.deepStrictEqual(
+						(yield* a.fs.readDirectory(elsewhere)).sort(),
+						[ToolInstaller.integrityRecordName, "file"].sort(),
+					);
+					assert.strictEqual((yield* a.fs.lstat(prefix)).type, "Directory");
+					// The check never ran on what the link pointed at: only the build's own check.
+					assert.deepStrictEqual(yield* words(a), ["build", "check"]);
 				}),
 			),
 	);

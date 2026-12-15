@@ -21,11 +21,10 @@ import type {
 	ToolInstallerTestProvisionArchive,
 	ToolInstallerTestProvisionFile,
 } from "@effected/github-actions";
-import { ActionEnvironment, ToolInstaller, ToolInstallerError } from "@effected/github-actions";
+import { ToolInstaller, ToolInstallerError } from "@effected/github-actions";
 import type { RuntimeDistribution } from "@effected/runtimes/distribution";
 import { Effect, FileSystem, Layer } from "effect";
 import type { HttpClient } from "effect/http";
-import { FetchHttpClient } from "effect/http";
 import type { RuntimeName } from "../../src/contract/setup.js";
 import type { Answer, SentRequest } from "./bot.js";
 import { fakeBot } from "./bot.js";
@@ -177,22 +176,15 @@ export const recordingInstaller = (
 	});
 
 /**
- * The live installer's `provisionBuild` over `toolCache`, for a double's `provisionBuild` override: the kit's own
- * build in place on a real disk (the entry moved aside, the build, the record written last, the rollback), with no
- * request ever sent. The member keeps the services its layer was built with.
+ * The kit's `provisionBuild` over `toolCache` on the real disk, for a double's `provisionBuild` override: the
+ * on-disk double (`ToolInstaller.layerTestOnDisk`) runs the plan's build into an empty prefix, writes the record
+ * after it and runs `verify` as the live layer does (a hit that fails it is evicted before one rebuild). Its hits
+ * are its own model's, so a tree a test writes to disk by hand is built over.
  */
-export const liveBuild = (toolCache: string, runnerArch: "X64" | "ARM64" = "X64") =>
+export const liveBuild = (toolCache: string, arch = "x64") =>
 	Effect.map(ToolInstaller, (installer) => installer.provisionBuild).pipe(
 		Effect.provide(
-			ToolInstaller.layer.pipe(
-				Layer.provide(
-					Layer.mergeAll(
-						ActionEnvironment.layerTest({ RUNNER_TOOL_CACHE: toolCache, RUNNER_ARCH: runnerArch }),
-						FetchHttpClient.layer,
-						NodeServices.layer,
-					),
-				),
-			),
+			ToolInstaller.layerTestOnDisk({}, { root: toolCache, arch }).pipe(Layer.provide(NodeServices.layer)),
 		),
 	);
 

@@ -1,6 +1,6 @@
 autoInstallPeers: true
 configDependencies:
-  "@effected/pnpm-plugin-effected": 0.29.13
+  "@effected/pnpm-plugin-effected": 0.29.14
   "@okfit/pnpm-plugin-okfit": 0.1.11
   "@savvy-web/pnpm-plugin-silk": 0.57.9
   "@tsdoctor/pnpm-plugin-tsdoctor": 0.2.13
@@ -11,8 +11,5 @@ minimumReleaseAgeExclude:
   - "@vitest-agent/pnpm-plugin-vitest-agent"
   - "@tsdoctor/pnpm-plugin-tsdoctor"
   - "@okfit/pnpm-plugin-okfit"
-overrides:
-  "@effected/crypto": file:../../spencerbeggs/effected/packages/crypto/dist/prod/npm/pkg
-  "@effected/github-actions": file:../../spencerbeggs/effected/packages/github-actions/dist/prod/npm/pkg
 packages:
   - .

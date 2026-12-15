@@ -110,6 +110,9 @@ const landed = new CheckoutResult({ ref: REF, commit: SHA, path: ".", repository
 /** Inputs for a run whose plan comes from the `PlanSource` double: any inline plan will do. */
 const INLINE = { plan: "{}" } as const;
 
+/** Inputs for a plan the bot dispatched: `plan-id` and the bot's `api-url`. */
+const DISPATCHED = { "plan-id": "p-1", "api-url": "https://bot.example.test/v1/silk" } as const;
+
 interface Arrangement {
 	/** What the workflow supplied; runner-shaped on top of the manifest defaults. */
 	readonly supplied?: Record<string, string>;
@@ -575,6 +578,39 @@ describe("program", () => {
 			assert.deepStrictEqual(phaseSummary(outputs), ["plan:success", "operations:failure"]);
 			// The later operation still ran, and the bot was told how it all ended.
 			assert.strictEqual(resultPayload(outputs).operations.at(-1)?.conclusion, "success");
+			assert.strictEqual(events.at(-1)?.type, "run-finished");
+		}),
+	);
+
+	it.live(
+		"a dispatched plan whose operation fails ends the job without failing it: the verdict is the bot's, in the result and the event",
+		() =>
+			Effect.gen(function* () {
+				const { exit, outputs, events, lines } = yield* runProgram({
+					supplied: DISPATCHED,
+					plan: planOf([op("a", "true"), op("b", "exit 2"), op("c", "true")]),
+				});
+				assert.isTrue(Exit.isSuccess(exit), String(exit));
+				// The verdict is unchanged: the outputs and the bot say the run failed, and which operation.
+				assert.strictEqual(conclusionOutput(outputs), "failure");
+				assert.deepStrictEqual(phaseSummary(outputs), ["plan:success", "operations:failure"]);
+				const finished = events.at(-1);
+				assert.strictEqual(finished?.type, "run-finished");
+				// The log says why the job did not fail, naming the operations, once.
+				const said = lines.filter((line) => line.message.startsWith("Operations failed: b."));
+				assert.strictEqual(said.length, 1, lines.map((line) => line.message).join("\n"));
+				assert.strictEqual(said[0]?.level, "Info");
+			}),
+	);
+
+	it.live("a dispatched plan still fails the job when the run could not finish: a setup failure", () =>
+		Effect.gen(function* () {
+			const { exit, events } = yield* runProgram({
+				supplied: DISPATCHED,
+				installer: failingInstaller,
+				plan: planOf([op("a", "true")], withSetup),
+			});
+			assert.isTrue(Exit.isFailure(exit), "a setup failure must fail the job");
 			assert.strictEqual(events.at(-1)?.type, "run-finished");
 		}),
 	);

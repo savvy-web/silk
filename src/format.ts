@@ -203,6 +203,13 @@ export const formatCommandLine = (command: string): string => `$ ${command}`;
 export const formatRunFailed = (failed: ReadonlyArray<string>): string => `Operations failed: ${failed.join(", ")}`;
 
 /**
+ * The line a dispatched plan's run logs when operations failed: the job ends without failing, because the
+ * verdict is the bot's, read from the result and the `run-finished` event.
+ */
+export const formatRunFailedReported = (failed: ReadonlyArray<string>): string =>
+	`${formatRunFailed(failed)}. The job does not fail: the plan was dispatched, and the verdict is reported to the bot in the result and the run-finished event.`;
+
+/**
  * The post-phase duration line.
  */
 export const formatDurationLine = (elapsedMs: number): string =>

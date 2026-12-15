@@ -1865,6 +1865,33 @@ describe("dist/ talks to the bot", () => {
 		}
 	}, 60_000);
 
+	it("remote plan: a failed operation ends the job without failing it, and the verdict reaches the bot", async () => {
+		const plan = planOf([
+			{ id: "title", name: "PR Title", command: "exit 1" },
+			{ id: "after", command: "true" },
+		]);
+		const bot = await startFakeBot({ plans: { pln_test: plan } });
+		try {
+			const run = await runBundleAsync({ distDir, inputs: inputsFor(bot.apiUrl), runner: bot.runnerEnv });
+			assert.strictEqual(run.main.status, 0, run.main.stdout + run.main.stderr);
+			assert.notInclude(run.main.stdout, "::error::");
+			assert.include(run.main.stdout, "Operations failed: title. The job does not fail");
+			assert.strictEqual(run.main.outputs.conclusion, "failure");
+			const result = await resultOf(run, "remote failed operation");
+			const finished = wireEvents(bot.events()).at(-1);
+			assert.strictEqual(finished?.event.type, "run-finished");
+			assert.deepStrictEqual(finished?.event.result, result);
+			assert.strictEqual(result.conclusion, "failure");
+			assert.strictEqual(run.post.status, 0, run.post.stdout + run.post.stderr);
+			// The control: the same plan inline is a failed job, because the job is its verdict.
+			const inline = await runBundleAsync({ distDir, inputs: runnerInputs({ plan: JSON.stringify(plan) }) });
+			assert.strictEqual(inline.main.status, 1, inline.main.stdout + inline.main.stderr);
+			assert.include(inline.main.stdout, "Operations failed: title");
+		} finally {
+			await bot.close();
+		}
+	}, 60_000);
+
 	it("remote plan: a refusal fails the job with the plan phase published", async () => {
 		const bot = await startFakeBot({ plans: {}, planStatus: 403 });
 		try {

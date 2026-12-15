@@ -40,6 +40,7 @@ import {
 	formatDecodedInputs,
 	formatPlanResolved,
 	formatRunFailed,
+	formatRunFailedReported,
 	formatSetUp,
 	formatSkipped,
 } from "./format.js";
@@ -61,9 +62,13 @@ import type { SetupStepError } from "./steps/setup.js";
 import { detectHost, runSetup } from "./steps/setup.js";
 
 /**
- * Raised when the operations ran and some did not succeed.
+ * Raised when the operations of an inline plan ran and some did not succeed.
  *
  * @remarks
+ * A dispatched plan (`plan-id`) never raises it: its verdict is the bot's, read from the result and the
+ * `run-finished` event, and the job concludes success when the program ran to the end (savvy-web/systems#977).
+ * An inline plan has no one else to tell, so its failed job is the verdict.
+ *
  * Only that: a run that never got as far as running the operations fails with
  * the error of the phase that stopped it. `failed` lists the ids whose
  * conclusion is `failure` or `timed_out`, in plan order; a skipped operation is
@@ -321,6 +326,12 @@ const runPhases = (
 			...withPhase(setUp.success.state, ran.phase(failed.length === 0 ? "success" : "failure")),
 			operations,
 		};
+		// A dispatched plan's verdict is the bot's: operations that ran and failed are reported, not a failed job
+		// (savvy-web/systems#977). An inline plan has no one else to tell, so its job is the verdict.
+		if (failed.length > 0 && inputs.plan._tag === "Remote") {
+			yield* finish<never>(ended, announce);
+			return yield* Effect.logInfo(formatRunFailedReported(failed));
+		}
 		return yield* finish(
 			ended,
 			announce,

@@ -3,13 +3,13 @@
 	"version": "5.1.21",
 	"private": true,
 	"description": "Platform-free domain core of the Silk Suite: schemas, tagged errors, and the PR-body contract",
-	"homepage": "https://github.com/savvy-web/systems/tree/main/packages/core",
+	"homepage": "https://github.com/savvy-web/silk/tree/main/packages/core#readme",
 	"bugs": {
-		"url": "https://github.com/savvy-web/systems/issues"
+		"url": "https://github.com/savvy-web/silk/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/savvy-web/systems.git",
+		"url": "git+https://github.com/savvy-web/silk.git",
 		"directory": "packages/core"
 	},
 	"license": "MIT",

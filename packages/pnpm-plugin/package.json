@@ -4,13 +4,13 @@
 	"private": true,
 	"description": "pnpm config dependency for centralized catalog management across the Silk ecosystem.",
 	"keywords": ["pnpm", "pnpm-plugin", "config-dependency", "catalog", "monorepo", "silk"],
-	"homepage": "https://github.com/savvy-web/systems/packages/pnpm-plugin-silk#readme",
+	"homepage": "https://github.com/savvy-web/silk/tree/main/packages/pnpm-plugin#readme",
 	"bugs": {
-		"url": "https://github.com/savvy-web/systems/issues"
+		"url": "https://github.com/savvy-web/silk/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/savvy-web/systems.git",
+		"url": "git+https://github.com/savvy-web/silk.git",
 		"directory": "packages/pnpm-plugin"
 	},
 	"license": "MIT",

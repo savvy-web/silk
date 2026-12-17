@@ -28,6 +28,7 @@ const projects = [
 	project("@savvy-web/ai-plugins", "plugin"),
 	// The packed-install suite needs the network and is slow; its files run one at a time.
 	project("@e2e/silk", "e2e/silk", { fileParallelism: false }),
+	project("@integration/silk", "integration"),
 ];
 
 export default defineConfig({

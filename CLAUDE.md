@@ -16,6 +16,7 @@ Silk is the Savvy Web dev-tooling system, in one repository that releases at one
 - `plugin/` (`@savvy-web/ai-plugins`, private): the agent plugin source, built by pluginfinity into the committed `plugin/builds/claude` and `plugin/builds/copilot`. Never edit `plugin/builds/`; run its build.
 - `action/` (`@savvy-web/silk-action`, private): the GitHub Action. `action.yml` sits at the repository root so the action is `savvy-web/silk@<ref>`; its bundles are committed under `action/dist/`. Its own rules: `action/CLAUDE.md`.
 - `e2e/silk`: the packed-install proof (private, test only).
+- `integration` (`@integration/silk`): the scenario runner, which drives the savvy-web test repositories through the staging bot (private, never published; see `integration/README.md`).
 - `schemas/`: the action's published plan, event and result JSON Schemas. `docs/`: the action contract and notes. `lib/scripts/`: repository scripts.
 
 Each package has its own `CLAUDE.md`, loaded when you work in its tree.

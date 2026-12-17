@@ -1,0 +1,197 @@
+/**
+ * The GitHub side of a scenario run: open a PR from one commit on `main`, wait for the bot's verdict, close it again.
+ *
+ * Built on the kit's GitHub services. Every call names its repository, so one host serves every test repository.
+ */
+import { NodeCrypto, NodeHttpClient } from "@effect/platform-node";
+import type { CheckRunRef } from "@effected/github";
+import {
+	CheckRun,
+	FileContent,
+	GitBranch,
+	GitCommit,
+	GitHubApp,
+	GitHubClient,
+	PullRequest,
+	Repo,
+	RepoRef,
+} from "@effected/github";
+import type { Duration } from "effect";
+import { Clock, Config, Context, Duration as D, Data, Effect, Layer, Schedule } from "effect";
+import type { OverlayFile } from "./load.js";
+import type { TestRepository } from "./repos.js";
+
+/** The name of the bot's overall check run; the bot has answered once it completes. */
+export const OVERALL_CHECK = "Savvy Web";
+
+const READ_RETRY = { times: 2, schedule: Schedule.spaced("2 seconds") } as const;
+
+/** A GitHub call the run needed failed. */
+export class HostError extends Data.TaggedError("HostError")<{ readonly step: string; readonly reason: string }> {
+	override get message(): string {
+		return `HostError: ${this.step}: ${this.reason}`;
+	}
+}
+
+/** The bot's overall check run did not complete before the deadline. */
+export class DeadlineExpired extends Data.TaggedError("DeadlineExpired")<{ readonly waitedSeconds: number }> {
+	override get message(): string {
+		return `DeadlineExpired: no result from the bot by ${this.waitedSeconds}s`;
+	}
+}
+
+/** What a run's PR is made from. */
+export interface OpenRunInput {
+	readonly branch: string;
+	readonly title: string;
+	readonly message: string;
+	readonly overlay: ReadonlyArray<OverlayFile>;
+	readonly signoff: boolean;
+}
+
+/** What cleanup managed; `error` names what it could not do. */
+export interface CloseOutcome {
+	readonly prClosed: boolean;
+	readonly branchDeleted: boolean;
+	readonly error?: string;
+}
+
+/** The host's operations. */
+export interface ScenarioHostShape {
+	readonly openRun: (
+		repo: TestRepository,
+		input: OpenRunInput,
+	) => Effect.Effect<{ readonly prNumber: number; readonly headSha: string }, HostError>;
+	readonly awaitChecks: (
+		repo: TestRepository,
+		headSha: string,
+		deadline: Duration.Input,
+	) => Effect.Effect<ReadonlyArray<CheckRunRef>, HostError | DeadlineExpired>;
+	/** Closes the PR, then deletes the branch, attempting both whatever the first did. Never fails: it reports. */
+	readonly closeRun: (repo: TestRepository, prNumber: number, branch: string) => Effect.Effect<CloseOutcome>;
+}
+
+/** How the host talks to the bot. */
+export interface ScenarioHostOptions {
+	/** The staging bot App's id: only its check runs are read. */
+	readonly botAppId: number;
+	/** The DCO trailer the runner's commits carry. */
+	readonly signoff: string;
+	/** How long to wait between reads of the check runs. */
+	readonly pollInterval: Duration.Input;
+}
+
+const step =
+	(name: string) =>
+	<A, R>(effect: Effect.Effect<A, unknown, R>): Effect.Effect<A, HostError, R> =>
+		effect.pipe(
+			Effect.mapError(
+				(cause) => new HostError({ step: name, reason: cause instanceof Error ? cause.message : String(cause) }),
+			),
+		);
+
+const make = (options: ScenarioHostOptions) =>
+	Effect.gen(function* () {
+		const branches = yield* GitBranch;
+		const commits = yield* GitCommit;
+		const pulls = yield* PullRequest;
+		const checks = yield* CheckRun;
+		const interval = D.fromInputUnsafe(options.pollInterval);
+		const inRepo = (repo: TestRepository) =>
+			Effect.provide(Repo.layer(RepoRef.make({ owner: repo.owner, repo: repo.name })));
+
+		const openRun: ScenarioHostShape["openRun"] = (repo, input) =>
+			Effect.gen(function* () {
+				const mainSha = yield* branches.sha("main").pipe(step("read main"));
+				const main = yield* commits.get(mainSha).pipe(step("read main's commit"));
+				const tree = yield* commits
+					.createTree({
+						baseTree: main.treeSha,
+						changes: input.overlay.map(
+							(file) => new FileContent({ path: file.path, content: file.content, mode: file.mode }),
+						),
+					})
+					.pipe(step("build the tree"));
+				const message = input.signoff ? `${input.message}\n\n${options.signoff}` : input.message;
+				const headSha = yield* commits
+					.createCommit({ message, tree, parents: [mainSha] })
+					.pipe(step("create the commit"));
+				yield* branches.upsert(input.branch, headSha).pipe(step("point the branch"));
+				// Without a PR, nothing downstream will delete the branch: remove it here before reporting the failure.
+				const pr = yield* pulls.create({ title: input.title, head: input.branch, base: "main" }).pipe(
+					step("open the pull request"),
+					Effect.tapError(() => Effect.ignore(branches.delete(input.branch))),
+				);
+				return { prNumber: pr.number, headSha };
+			}).pipe(inRepo(repo));
+
+		const awaitChecks: ScenarioHostShape["awaitChecks"] = (repo, headSha, deadline) =>
+			Effect.gen(function* () {
+				const limitMs = D.toMillis(D.fromInputUnsafe(deadline));
+				const start = yield* Clock.currentTimeMillis;
+				while (true) {
+					const runs = (yield* checks
+						.list(headSha, { appId: options.botAppId, filter: "all" })
+						// Two more tries for one read: a transient 5xx must not fail the scenario. The scenario is never re-run.
+						.pipe(Effect.retry(READ_RETRY), step("read the check runs"))).filter((run) => run.headSha === headSha);
+					const overall = runs
+						.filter((run) => run.name === OVERALL_CHECK)
+						.reduce<CheckRunRef | undefined>(
+							(newest, run) => (newest === undefined || run.id > newest.id ? run : newest),
+							undefined,
+						);
+					if (overall?.status === "completed") return runs;
+					const now = yield* Clock.currentTimeMillis;
+					if (now - start >= limitMs) return yield* new DeadlineExpired({ waitedSeconds: Math.round(limitMs / 1000) });
+					yield* Effect.sleep(interval);
+				}
+			}).pipe(inRepo(repo));
+
+		const closeRun: ScenarioHostShape["closeRun"] = (repo, prNumber, branch) =>
+			Effect.gen(function* () {
+				const closed = yield* Effect.result(pulls.update(prNumber, { state: "closed" }));
+				const deleted = yield* Effect.result(branches.delete(branch));
+				const errors = [
+					closed._tag === "Failure" ? `close #${prNumber}: ${closed.failure.message}` : undefined,
+					deleted._tag === "Failure" ? `delete ${branch}: ${deleted.failure.message}` : undefined,
+				].filter((e): e is string => e !== undefined);
+				const outcome = { prClosed: closed._tag === "Success", branchDeleted: deleted._tag === "Success" };
+				return errors.length === 0 ? outcome : { ...outcome, error: errors.join("; ") };
+			}).pipe(inRepo(repo));
+
+		return ScenarioHost.of({ openRun, awaitChecks, closeRun });
+	});
+
+/** Opens, watches and closes scenario runs on GitHub. */
+export class ScenarioHost extends Context.Service<ScenarioHost, ScenarioHostShape>()("@integration/silk/ScenarioHost") {
+	/** The host over kit services the caller provides. */
+	static readonly layer = (
+		options: ScenarioHostOptions,
+	): Layer.Layer<ScenarioHost, never, GitBranch | GitCommit | PullRequest | CheckRun> =>
+		Layer.effect(ScenarioHost, make(options));
+
+	/**
+	 * The live host: an installation token for the runner App's savvy-web installation, the kit services over it, and
+	 * the sign-off of the runner App's bot user. Reads `SILK_RUNNER_APP_ID`, `SILK_RUNNER_PRIVATE_KEY` and
+	 * `SILK_BOT_APP_ID`.
+	 */
+	static readonly layerLive = Layer.unwrap(
+		Effect.gen(function* () {
+			const appId = yield* Config.String("SILK_RUNNER_APP_ID");
+			const privateKey = yield* Config.Redacted("SILK_RUNNER_PRIVATE_KEY");
+			const botAppId = yield* Config.Int("SILK_BOT_APP_ID");
+			const app = yield* GitHubApp;
+			const token = yield* app.token({ appId, privateKey, owner: "savvy-web" });
+			const identity = yield* app.identity({ appId, privateKey, installationToken: token.token });
+			const kit = Layer.mergeAll(GitBranch.layer, GitCommit.layer, PullRequest.layer, CheckRun.layer).pipe(
+				Layer.provide(GitHubClient.layerFromToken({ token: token.token })),
+			);
+			return ScenarioHost.layer({ botAppId, signoff: identity.botIdentity().signoff, pollInterval: "15 seconds" }).pipe(
+				Layer.provide(kit),
+			);
+		}),
+	).pipe(
+		Layer.provide(GitHubApp.layer),
+		Layer.provide(Layer.merge(NodeHttpClient.layerUndici, NodeCrypto.layerSignature)),
+	);
+}

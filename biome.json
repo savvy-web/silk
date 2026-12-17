@@ -1,11 +1,24 @@
 {
 	"$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
-	"extends": ["@savvy-web/silk/biome"],
+	"extends": ["./packages/silk/public/biome/silk.json"],
 	"files": { "includes": ["!!**/.github/fixtures/tools-biome"] },
 	"overrides": [
+		{
+			"assist": {
+				"enabled": false
+			},
+			"formatter": {
+				"enabled": false
+			},
+			"includes": ["plugin/builds/**"],
+			"linter": {
+				"enabled": false
+			}
+		},
 		{
 			"includes": ["schemas/**/*.json"],
 			"json": { "formatter": { "expand": "always" } }
 		}
-	]
+	],
+	"root": true
 }

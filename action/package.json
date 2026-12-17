@@ -16,7 +16,7 @@
 	"author": "Savvy Web Systems <spencer@savvyweb.systems> (https://savvyweb.systems)",
 	"type": "module",
 	"scripts": {
-		"build:prod": "effected action build",
+		"build": "effected action build",
 		"schema:build": "effected schema build",
 		"schema:check": "effected schema check",
 		"types:check": "tsc --noEmit",

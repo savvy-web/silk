@@ -1789,7 +1789,7 @@ describe("ReposManager.add / pin — real git", REAL_GIT_TIMEOUT, () => {
 				if (exit._tag === "Failure") {
 					const failure = Option.getOrThrow(Cause.findErrorOption(exit.cause));
 					expect(failure).toMatchObject({ _tag: "GitSubmoduleError" });
-					expect((failure as { reason: string }).reason).toContain("unable to access upstream");
+					expect((failure as { reason: string }).reason).toBe(fetchFailure.message);
 				}
 
 				expect(deinitCalled).toBe(true);

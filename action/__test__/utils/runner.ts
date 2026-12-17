@@ -4,7 +4,7 @@
  * and reads back what they wrote.
  *
  * Helper code only, never a test. Shared by
- * `__test__/integration/bundle.int.test.ts` and `lib/scripts/run-local.ts`
+ * `__test__/integration/bundle.int.test.ts` and `action/lib/scripts/run-local.ts`
  * (`pnpm local`).
  *
  * @remarks

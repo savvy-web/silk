@@ -1,8 +1,9 @@
 {
 	"$schema": "https://turborepo.com/schema.v2.json",
+	"agentGuidance": false,
 	"globalPassThroughEnv": ["GITHUB_ACTIONS", "CI"],
 	"tasks": {
-		"build:prod": {
+		"@savvy-web/silk-action#build": {
 			"cache": true,
 			"dependsOn": ["types:check", "schema:build"],
 			"inputs": [
@@ -23,6 +24,35 @@
 			"outputLogs": "full",
 			"outputs": ["dist/**", "$TURBO_ROOT$/.github/actions/local/**"]
 		},
+		"build": {
+			"cache": true,
+			"dependsOn": ["types:check"],
+			"inputs": [
+				"$TURBO_DEFAULT$",
+				"$TURBO_ROOT$/package.json",
+				"$TURBO_ROOT$/pnpm-workspace.yaml",
+				"$TURBO_ROOT$/pnpm-lock.yaml",
+				"$TURBO_ROOT$/tsconfig.json",
+				"$TURBO_ROOT$/.changeset/**",
+				"$TURBO_ROOT$/effected.toml",
+				"$TURBO_ROOT$/.config/effected.toml",
+				"README.md",
+				"LICENSE",
+				"package.json",
+				"tsconfig.json",
+				"effected.toml",
+				".config/effected.toml",
+				"lib/configs/effected.toml",
+				"*.ts",
+				"*.mts",
+				"*.cts",
+				"public/**/*",
+				"lib/**/*",
+				"src/**/*"
+			],
+			"outputLogs": "full",
+			"outputs": ["dist/**"]
+		},
 		"schema:build": {
 			"cache": false,
 			"dependsOn": [],
@@ -31,20 +61,27 @@
 		},
 		"types:check": {
 			"cache": true,
-			"dependsOn": [],
+			"dependsOn": ["^types:check"],
 			"inputs": [
 				"$TURBO_DEFAULT$",
-				"$TURBO_ROOT$/package.json",
-				"$TURBO_ROOT$/pnpm-lock.yaml",
-				"$TURBO_ROOT$/pnpm-workspace.yaml",
-				"$TURBO_ROOT$/tsconfig.json",
 				"*.ts",
+				"*.mts",
+				"*.cts",
+				"src/**/*.ts",
+				"src/**/*.tsx",
+				"src/**/*.mts",
+				"src/**/*.cts",
 				"lib/**/*.ts",
+				"lib/**/*.tsx",
 				"lib/**/*.mts",
-				"src/**/*.ts"
+				"lib/**/*.cts",
+				"__test__/**/*.ts",
+				"__test__/**/*.tsx",
+				"__test__/**/*.mts",
+				"__test__/**/*.cts"
 			],
 			"outputLogs": "errors-only",
-			"outputs": []
+			"outputs": ["dist/.tsbuildinfo.lib"]
 		}
 	}
 }

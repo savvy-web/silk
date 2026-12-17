@@ -92,6 +92,8 @@
 		"**/docs/superpowers",
 		"**/__test__/**/fixtures/**",
 		"**/__fixtures__/**",
+		// Scenario overlays are files for the test repositories, some broken on purpose; those repos lint them.
+		"integration/scenarios/*/files/**",
 		"**/public/content/packages/*/api/**",
 		"**/public/content/packages/*/api.md",
 		"**/.repos",

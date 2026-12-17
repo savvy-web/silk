@@ -19,7 +19,7 @@ import { Biome, Preset } from "@savvy-web/silk/lint";
 
 const PLUGIN_BUILDS = "plugin/builds/";
 
-// Annotated: the workspace link resolves silk to source, so an inferred type would name silk-effects' source path,
+// Annotated: the workspace link resolves silk to source, so an inferred type would name silk-engine's source path,
 // which this root cannot reference (TS2883). The annotation names it through silk's own export.
 const config: LintStagedConfig = Preset.silk({
 	biome: { exclude: [...Biome.defaultExcludes, PLUGIN_BUILDS] },

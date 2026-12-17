@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { CliUiTest } from "@effected/cli-kit/ui/testing";
-import type { Repos } from "@savvy-web/silk-effects";
+import type { Repos } from "@savvy-web/silk-engine";
 import { Effect, Fiber } from "effect";
 
 import { runReposSync } from "../../../src/commands/repos/commands/sync.js";

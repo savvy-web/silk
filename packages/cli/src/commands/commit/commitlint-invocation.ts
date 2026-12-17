@@ -22,7 +22,7 @@
  * @internal
  */
 import { LocalExec } from "@effected/commands";
-import type { Commitlint } from "@savvy-web/silk-effects";
+import type { Commitlint } from "@savvy-web/silk-engine";
 
 /** Yarn's local-binary prefix; the kit's `LocalExec` dropped its yarn row. */
 const YARN_EXEC = ["yarn", "exec"] as const;

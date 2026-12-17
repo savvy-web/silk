@@ -11,9 +11,9 @@
  *
  * `semver` was the case this guard was written for. silk once declared it
  * only so rolldown would not inline the copy the `\@changesets/*` packages
- * inside silk-effects' tree imported: inlined, semver's circular CommonJS
+ * inside silk-engine's tree imported: inlined, semver's circular CommonJS
  * modules hit the `require_range is not a function` init-order hazard in the
- * ESM output. silk-effects now runs on the kit's changesets engine, nothing in
+ * ESM output. silk-engine now runs on the kit's changesets engine, nothing in
  * silk's bundled graph imports semver, and the declaration is gone; the scan
  * stays so a future dependency that drags semver back in is caught here.
  *
@@ -100,9 +100,9 @@ describe("built artifact externals", () => {
 	}
 });
 
-describe("published manifest covers silk-effects' required peers", () => {
-	// silk externalizes @savvy-web/silk-effects and re-adds it to the published
-	// manifest, so a consumer installing silk resolves silk-effects transitively
+describe("published manifest covers silk-engine's required peers", () => {
+	// silk externalizes @savvy-web/silk-engine and re-adds it to the published
+	// manifest, so a consumer installing silk resolves silk-engine transitively
 	// and inherits its REQUIRED peers. Nothing else in the published graph names
 	// them, so if silk does not carry them the peers go unsatisfied: silently
 	// duplicated under pnpm's autoInstallPeers, ERR_MODULE_NOT_FOUND under yarn
@@ -113,7 +113,7 @@ describe("published manifest covers silk-effects' required peers", () => {
 	// down. Adding to one alone is a no-op, which is how this shipped unnoticed.
 	// These assertions read the BUILT manifest, so they fail if either site drifts.
 	const builtManifest = join(PKG_ROOT, "dist/prod/npm/pkg/package.json");
-	const effectsManifest = join(PKG_ROOT, "../silk-effects/package.json");
+	const effectsManifest = join(PKG_ROOT, "../engine/package.json");
 
 	const requiredPeers = Object.keys(
 		(JSON.parse(readFileSync(effectsManifest, "utf-8")) as { peerDependencies?: Record<string, string> })
@@ -122,27 +122,27 @@ describe("published manifest covers silk-effects' required peers", () => {
 	const published =
 		(JSON.parse(readFileSync(builtManifest, "utf-8")) as { dependencies?: Record<string, string> }).dependencies ?? {};
 
-	it("declares every peer silk-effects requires", () => {
+	it("declares every peer silk-engine requires", () => {
 		const missing = requiredPeers.filter((name) => published[name] === undefined);
 		expect(missing).toEqual([]);
 	});
 
-	it("keeps the check honest — silk-effects itself is a published dependency", () => {
-		// The premise of the test above: silk really does ship silk-effects as a
+	it("keeps the check honest — silk-engine itself is a published dependency", () => {
+		// The premise of the test above: silk really does ship silk-engine as a
 		// runtime dependency. If this ever stops being true the peers stop being
 		// inherited, and an empty `missing` list above would mean "nothing to
 		// cover" rather than "everything covered".
-		expect(published["@savvy-web/silk-effects"]).toBeDefined();
+		expect(published["@savvy-web/silk-engine"]).toBeDefined();
 		expect(requiredPeers.length).toBeGreaterThan(0);
 	});
 });
 
-describe("silk-effects externalization", () => {
-	// silk-effects is a DECLARED runtime dependency, which makes tsdown auto-externalize
+describe("silk-engine externalization", () => {
+	// silk-engine is a DECLARED runtime dependency, which makes tsdown auto-externalize
 	// it: consumers resolve the `import`. Every entry is ESM-only — the changesets CLI
 	// (v3), markdownlint-cli2 and commitlint all `import()` their config modules, so
 	// nothing needs a CJS twin any more. These assertions pin both halves against the
-	// built output: no CJS artifact is emitted, and the entries that touch silk-effects
+	// built output: no CJS artifact is emitted, and the entries that touch silk-engine
 	// do so through an external import rather than an inlined copy.
 	const targets = ["dist/prod/npm/pkg"].map((rel) => ({
 		rel,
@@ -159,11 +159,11 @@ describe("silk-effects externalization", () => {
 				expect(cjs).toEqual([]);
 			});
 
-			it("externalizes silk-effects from every entry (import stays external)", () => {
+			it("externalizes silk-engine from every entry (import stays external)", () => {
 				expect(entries.length).toBeGreaterThan(0);
 				// A real import STATEMENT at line start — not a doc comment quoting one.
 				const importing = entries.filter((f) =>
-					/^import .* from ["']@savvy-web\/silk-effects["'];?$/m.test(readFileSync(f, "utf-8")),
+					/^import .* from ["']@savvy-web\/silk-engine["'];?$/m.test(readFileSync(f, "utf-8")),
 				);
 				const names = importing.map((f) => f.slice(f.lastIndexOf("/") + 1));
 				expect(names).toEqual(expect.arrayContaining(["changesets-markdownlint.js", "commitlint.js", "lint.js"]));

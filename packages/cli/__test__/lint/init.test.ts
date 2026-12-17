@@ -5,7 +5,7 @@ import { NodeFileSystem, NodePath } from "@effect/platform-node";
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
 import { ManagedSection } from "@effected/templates";
 import { WorkspaceDiscovery, WorkspaceRoot } from "@effected/workspaces";
-import { BiomeSchemaSync, Lint, savvyBasePreamble } from "@savvy-web/silk-effects";
+import { BiomeSchemaSync, Lint, savvyBasePreamble } from "@savvy-web/silk-engine";
 import { Effect, Layer, Logger } from "effect";
 import { runLintInit } from "../../src/commands/lint/init.js";
 import { Capture } from "../utils/capture.js";
@@ -70,7 +70,7 @@ describe("generateManagedContent", () => {
 	});
 });
 
-describe("savvyBasePreamble (shared, re-exported from silk-effects)", () => {
+describe("savvyBasePreamble (shared, re-exported from silk-engine)", () => {
 	it("defines ROOT, in_ci, detect_pm, PM and pm_exec with bun x and exec semantics", () => {
 		const preamble = savvyBasePreamble();
 		expect(preamble).toContain("ROOT=$(git rev-parse --show-toplevel)");

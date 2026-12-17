@@ -7,8 +7,8 @@
 
 import type { WorkspaceRootNotFoundError } from "@effected/workspaces";
 import { WorkspaceRoot } from "@effected/workspaces";
-import type { AnalyzedWorkspace, WorkspaceAnalysis, WorkspaceAnalysisError } from "@savvy-web/silk-effects";
-import { SilkWorkspaceAnalyzer } from "@savvy-web/silk-effects";
+import type { AnalyzedWorkspace, WorkspaceAnalysis, WorkspaceAnalysisError } from "@savvy-web/silk-engine";
+import { SilkWorkspaceAnalyzer } from "@savvy-web/silk-engine";
 import { Effect, Schema } from "effect";
 import { Tool } from "effect/ai";
 import { McpToolError, mapEngineError } from "../errors.js";

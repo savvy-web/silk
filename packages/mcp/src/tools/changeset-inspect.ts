@@ -1,7 +1,7 @@
 /**
  * The `changeset_inspect` MCP tool: a discriminated-union result keyed by `mode`
  * (branch | config), each variant embedding the corresponding resolved-output
- * schema from silk-effects' Changesets namespace. Read-only.
+ * schema from silk-engine's Changesets namespace. Read-only.
  *
  * @packageDocumentation
  */
@@ -9,7 +9,7 @@
 import { ToolOutputSchema } from "@effected/mcp-kit";
 import type { WorkspaceRootNotFoundError } from "@effected/workspaces";
 import { WorkspaceRoot } from "@effected/workspaces";
-import { Changesets } from "@savvy-web/silk-effects";
+import { Changesets } from "@savvy-web/silk-engine";
 import { Effect, Schema } from "effect";
 import { Tool } from "effect/ai";
 import { McpToolError, mapEngineError } from "../errors.js";

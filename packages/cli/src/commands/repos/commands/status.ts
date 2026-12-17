@@ -32,7 +32,7 @@
 
 import type { Block } from "@effected/cli-kit";
 import { CliExit, CliFormat, Doc, Status } from "@effected/cli-kit";
-import { Repos } from "@savvy-web/silk-effects";
+import { Repos } from "@savvy-web/silk-engine";
 import { Effect } from "effect";
 import { Command, Flag } from "effect/cli";
 import type { CommandError } from "../../../internal/command-error.js";

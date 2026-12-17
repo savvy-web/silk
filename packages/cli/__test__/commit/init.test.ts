@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { NodeFileSystem } from "@effect/platform-node";
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
 import { ManagedSection } from "@effected/templates";
-import { savvyBasePreamble } from "@savvy-web/silk-effects";
+import { savvyBasePreamble } from "@savvy-web/silk-engine";
 import { Effect, Layer, Logger, Path } from "effect";
 import { generateManagedContent, runCommitInit } from "../../src/commands/commit/init.js";
 import { Capture } from "../utils/capture.js";
@@ -14,7 +14,7 @@ const TestLayer = Layer.provideMerge(
 	Layer.mergeAll(NodeFileSystem.layer, Path.layer, Capture.env),
 ).pipe(Layer.provide(Logger.layer([])));
 
-/** Marker format used by silk-effects ManagedSection for "savvy-commit" tool. */
+/** Marker format used by silk-engine ManagedSection for "savvy-commit" tool. */
 const BEGIN_MARKER = "# --- BEGIN SAVVY-COMMIT MANAGED SECTION ---";
 const END_MARKER = "# --- END SAVVY-COMMIT MANAGED SECTION ---";
 
@@ -33,7 +33,7 @@ describe("generateManagedContent", () => {
 	});
 });
 
-describe("savvyBasePreamble (shared, re-exported from silk-effects)", () => {
+describe("savvyBasePreamble (shared, re-exported from silk-engine)", () => {
 	it("defines ROOT, in_ci, detect_pm, PM and pm_exec with bun x and exec semantics", () => {
 		const preamble = savvyBasePreamble();
 		expect(preamble).toContain("ROOT=$(git rev-parse --show-toplevel)");

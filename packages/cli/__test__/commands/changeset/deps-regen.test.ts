@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "@effect/vitest";
-import { Changesets } from "@savvy-web/silk-effects";
+import { Changesets } from "@savvy-web/silk-engine";
 import { Effect, Layer, Option } from "effect";
 
 import { runDepsRegen } from "../../../src/commands/changeset/commands/deps-regen.js";

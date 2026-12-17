@@ -20,7 +20,7 @@ import {
 	savvyHooksHygiene,
 	savvyInstallBlock,
 	savvyToolchainCheck,
-} from "@savvy-web/silk-effects";
+} from "@savvy-web/silk-engine";
 import { Effect, FileSystem, Option } from "effect";
 import type { PlatformError } from "effect/PlatformError";
 import type { ReportEnv } from "../../internal/report.js";

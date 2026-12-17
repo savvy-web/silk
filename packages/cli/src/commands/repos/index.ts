@@ -1,5 +1,5 @@
 import type { Cancelled, CliExit } from "@effected/cli-kit";
-import type { Repos } from "@savvy-web/silk-effects";
+import type { Repos } from "@savvy-web/silk-engine";
 import type { CliError } from "effect/cli";
 import { Command } from "effect/cli";
 import type { CommandError } from "../../internal/command-error.js";

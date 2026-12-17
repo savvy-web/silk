@@ -37,7 +37,7 @@
  */
 
 import { Doc } from "@effected/cli-kit";
-import { Repos } from "@savvy-web/silk-effects";
+import { Repos } from "@savvy-web/silk-engine";
 import { Effect, Option } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { confirmDestructive, yesFlag } from "../../../internal/confirm.js";

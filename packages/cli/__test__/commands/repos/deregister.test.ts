@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Repos } from "@savvy-web/silk-effects";
+import { Repos } from "@savvy-web/silk-engine";
 import { Effect, Fiber, Layer } from "effect";
 
 import { runReposDeregister } from "../../../src/commands/repos/commands/deregister.js";

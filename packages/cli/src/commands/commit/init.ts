@@ -7,7 +7,7 @@ import { chmod } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { Section, SectionFileError, SectionParseError, SectionRenderError } from "@effected/templates";
 import { CommentStyle, ManagedSection, SectionId } from "@effected/templates";
-import type { SavvyInstallHook } from "@savvy-web/silk-effects";
+import type { SavvyInstallHook } from "@savvy-web/silk-engine";
 import {
 	SavvyBaseSection,
 	SavvyHooksSection,
@@ -17,7 +17,7 @@ import {
 	savvyInstallBlock,
 	savvyToolSection,
 	savvyToolchainCheck,
-} from "@savvy-web/silk-effects";
+} from "@savvy-web/silk-engine";
 import { Effect, FileSystem } from "effect";
 import type { PlatformError } from "effect/PlatformError";
 import { CommandError } from "../../internal/command-error.js";

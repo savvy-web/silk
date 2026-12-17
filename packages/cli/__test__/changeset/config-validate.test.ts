@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { NodeServices } from "@effect/platform-node";
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
 import { Workspaces } from "@effected/workspaces";
-import { ChangesetConfigReader, Changesets } from "@savvy-web/silk-effects";
+import { ChangesetConfigReader, Changesets } from "@savvy-web/silk-engine";
 import { Effect, Layer, Logger } from "effect";
 
 const WorkspacesKitLive = Workspaces.layer();

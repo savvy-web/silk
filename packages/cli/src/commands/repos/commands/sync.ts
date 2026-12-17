@@ -37,7 +37,7 @@
 import type { Block } from "@effected/cli-kit";
 import { CliInteractive } from "@effected/cli-kit";
 import { CliUi } from "@effected/cli-kit/ui";
-import { Repos } from "@savvy-web/silk-effects";
+import { Repos } from "@savvy-web/silk-engine";
 import { Console, Effect, PubSub } from "effect";
 import { Command, Flag } from "effect/cli";
 import { Report } from "../../../internal/report.js";

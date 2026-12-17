@@ -2,7 +2,7 @@
 	"layers": [
 		["@savvy-web/silk"],
 		["@savvy-web/cli", "@savvy-web/mcp", "@savvy-web/changelog"],
-		["@savvy-web/silk-effects"],
+		["@savvy-web/silk-engine"],
 		["@savvy-web/silk-core"]
 	],
 	"tooling": ["@savvy-web/templates", "@savvy-web/pnpm-plugin-silk"],
@@ -10,7 +10,7 @@
 	"requiredEdges": [
 		"@savvy-web/silk -> @savvy-web/cli",
 		"@savvy-web/silk -> @savvy-web/mcp",
-		"@savvy-web/cli -> @savvy-web/silk-effects",
-		"@savvy-web/silk-effects -> @savvy-web/silk-core"
+		"@savvy-web/cli -> @savvy-web/silk-engine",
+		"@savvy-web/silk-engine -> @savvy-web/silk-core"
 	]
 }

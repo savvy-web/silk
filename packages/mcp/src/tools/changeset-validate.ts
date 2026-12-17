@@ -1,6 +1,6 @@
 /**
  * The `changeset_validate` MCP tool: structured changeset-file validation over
- * silk-effects' pure ChangesetLinter, returning typed diagnostics plus a
+ * silk-engine's pure ChangesetLinter, returning typed diagnostics plus a
  * pass/fail summary. Read-only.
  *
  * @packageDocumentation
@@ -10,7 +10,7 @@ import { resolve } from "node:path";
 import { ToolFailure, ToolRefusal } from "@effected/mcp-kit";
 import type { WorkspaceRootNotFoundError } from "@effected/workspaces";
 import { WorkspaceDiscovery, WorkspaceRoot } from "@effected/workspaces";
-import { Changesets } from "@savvy-web/silk-effects";
+import { Changesets } from "@savvy-web/silk-engine";
 import { Data, Effect, Schema } from "effect";
 import { Tool } from "effect/ai";
 import { McpToolError, mapEngineError } from "../errors.js";
@@ -21,7 +21,7 @@ export class ChangesetValidateError extends Data.TaggedError("ChangesetValidateE
 	readonly cause: unknown;
 }> {}
 
-/** A single changeset lint diagnostic. Mirrors silk-effects' `LintMessage`. */
+/** A single changeset lint diagnostic. Mirrors silk-engine's `LintMessage`. */
 export const ChangesetLintMessage = Schema.Struct({
 	file: Schema.String,
 	rule: Schema.String,

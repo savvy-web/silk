@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NodeServices } from "@effect/platform-node";
 import { afterAll, beforeAll, expect, layer } from "@effect/vitest";
-import { Changesets, SilkWorkspaceAnalyzer, Turbo } from "@savvy-web/silk-effects";
+import { Changesets, SilkWorkspaceAnalyzer, Turbo } from "@savvy-web/silk-engine";
 import { Effect, Layer } from "effect";
 
 import type { McpServices } from "../src/runtime.js";

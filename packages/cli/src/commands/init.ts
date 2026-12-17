@@ -16,7 +16,7 @@
 
 import type { Cancelled, CliTheme } from "@effected/cli-kit";
 import { CliUi, Select } from "@effected/cli-kit/ui";
-import { Lint } from "@savvy-web/silk-effects";
+import { Lint } from "@savvy-web/silk-engine";
 import { Effect, FileSystem } from "effect";
 import { Command, Flag } from "effect/cli";
 import { CommandError } from "../internal/command-error.js";

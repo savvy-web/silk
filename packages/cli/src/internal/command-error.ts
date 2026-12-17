@@ -45,7 +45,7 @@ export interface CommandErrorFromOptions {
  * run exits `1`. A finding (a lint problem, a dirty repo) is still output
  * plus `CliExit.set(1)`, never this.
  *
- * Map a silk-effects error at the command edge with
+ * Map a silk-engine error at the command edge with
  * {@link CommandError.from}, inside the handler's `catchTag`s.
  *
  * @example
@@ -58,7 +58,7 @@ export interface CommandErrorFromOptions {
  * @internal
  */
 export class CommandError extends Data.TaggedError("CommandError")<CommandErrorFields> implements CliDocSource {
-	/** Wrap a foreign (silk-effects, kit) error: its own description becomes the last detail line, and it is kept as `cause`. */
+	/** Wrap a foreign (silk-engine, kit) error: its own description becomes the last detail line, and it is kept as `cause`. */
 	static readonly from = (error: unknown, options: CommandErrorFromOptions): CommandError => {
 		const own = FailureLine.describe(error);
 		const detail = [...(options.detail ?? []), ...(own === options.message ? [] : [own])];

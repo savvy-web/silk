@@ -9,7 +9,7 @@
  * `Lint.TextFiles.glob`. `--staged` reads each file's bytes from the git
  * index instead of the working tree — what the lint-staged handler passes, so
  * a concurrent Biome `--write` on the worktree cannot race the read, and the
- * check sees exactly what the commit records. The classification itself lives in silk-effects, so
+ * check sees exactly what the commit records. The classification itself lives in silk-engine, so
  * this command and the lint-staged handler cannot drift.
  *
  * @example
@@ -23,7 +23,7 @@
  */
 
 import { CliExit, Doc } from "@effected/cli-kit";
-import { Lint } from "@savvy-web/silk-effects";
+import { Lint } from "@savvy-web/silk-engine";
 import { Effect } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { DisplayPath } from "../../internal/display-path.js";

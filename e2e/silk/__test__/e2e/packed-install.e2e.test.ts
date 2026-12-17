@@ -56,11 +56,11 @@ const EXPECTED_CLOSURE = [
 	"@savvy-web/mcp",
 	"@savvy-web/silk",
 	"@savvy-web/silk-core",
-	"@savvy-web/silk-effects",
+	"@savvy-web/silk-engine",
 ];
 
 /** The four packages silk declares as exact-pinned regular `dependencies`. */
-const PINNED = ["@savvy-web/cli", "@savvy-web/mcp", "@savvy-web/changelog", "@savvy-web/silk-effects"] as const;
+const PINNED = ["@savvy-web/cli", "@savvy-web/mcp", "@savvy-web/changelog", "@savvy-web/silk-engine"] as const;
 
 /** Which package may own each `.bin` slot: the carrier, or the front end that shares the name. */
 const SLOT_OWNERS: Record<string, ReadonlyArray<string>> = {
@@ -120,7 +120,7 @@ const SOURCE_VERSIONS: Record<(typeof PINNED)[number], string> = {
 	"@savvy-web/cli": readVersion("packages/cli"),
 	"@savvy-web/mcp": readVersion("packages/mcp"),
 	"@savvy-web/changelog": readVersion("packages/changelog"),
-	"@savvy-web/silk-effects": readVersion("packages/silk-effects"),
+	"@savvy-web/silk-engine": readVersion("packages/engine"),
 };
 const SILK_VERSION = readVersion("packages/silk");
 

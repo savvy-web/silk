@@ -2,12 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import changelogFunctions from "../src/index.js";
 
 describe("@savvy-web/changelog", () => {
-	it("default-exports a ChangelogFunctions object built by the silk-effects factory", () => {
+	it("default-exports a ChangelogFunctions object built by the silk-engine factory", () => {
 		expect(typeof changelogFunctions.getReleaseLine).toBe("function");
 		expect(typeof changelogFunctions.getDependencyReleaseLine).toBe("function");
 	});
 
-	it("runs the silk-effects pipeline (an empty dependency release line is empty)", async () => {
+	it("runs the silk-engine pipeline (an empty dependency release line is empty)", async () => {
 		expect(await changelogFunctions.getDependencyReleaseLine([], [], { repo: "owner/repo" })).toBe("");
 	});
 

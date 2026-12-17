@@ -1,5 +1,5 @@
 import type { CliExit } from "@effected/cli-kit";
-import type { Changesets } from "@savvy-web/silk-effects";
+import type { Changesets } from "@savvy-web/silk-engine";
 import type { Cause, FileSystem, Path } from "effect";
 import { Command } from "effect/cli";
 import type { ChildProcessSpawner } from "effect/process";

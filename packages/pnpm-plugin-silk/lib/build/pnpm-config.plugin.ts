@@ -42,7 +42,7 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					peer: { value: "^0.7.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
-				"@savvy-web/silk-effects": {
+				"@savvy-web/silk-engine": {
 					dependency: "^15.0.5",
 					peer: { value: "^15.0.0", strategy: "lock-minor" },
 					source: "workspace",

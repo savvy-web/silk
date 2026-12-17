@@ -68,7 +68,7 @@ the tool does not surface.
 - Default: `turbo run build --affected` — builds packages changed vs the base ref and
   their dependents. Use `mode: "affected"` to preview the set first.
 - Target specific packages: `--filter=@savvy-web/cli` (add `...` for dependents/
-  dependencies, e.g. `--filter=...@savvy-web/silk-effects`).
+  dependencies, e.g. `--filter=...@savvy-web/silk-engine`).
 - CI should compare against the merge base, not a fixed branch; `--affected` handles
   the base detection.
 

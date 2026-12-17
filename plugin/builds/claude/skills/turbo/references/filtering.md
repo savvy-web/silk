@@ -22,10 +22,10 @@ The `...` operator pulls in the rest of the graph relative to a package:
 | :--- | :--- |
 | `@savvy-web/mcp...` | mcp **and everything it depends on** |
 | `...@savvy-web/mcp` | mcp **and everything that depends on it** |
-| `...@savvy-web/silk-effects...` | the package plus dependents and dependencies |
+| `...@savvy-web/silk-engine...` | the package plus dependents and dependencies |
 | `@savvy-web/mcp^...` | mcp's dependencies only (exclude mcp itself) |
 
-`...@savvy-web/silk-effects` is the practical way to rebuild the four libraries'
+`...@savvy-web/silk-engine` is the practical way to rebuild the four libraries'
 downstream consumers (cli, silk, mcp) after a shared-library edit, without
 naming each one.
 

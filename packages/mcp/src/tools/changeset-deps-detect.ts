@@ -1,6 +1,6 @@
 /**
  * The `changeset_deps_detect` MCP tool: a read-only preview of the cumulative
- * dependency diff (merge-base → working tree) over silk-effects'
+ * dependency diff (merge-base → working tree) over silk-engine's
  * `Changesets.DepsRegen.plan`. Returns one entry per affected workspace package
  * — its resolved dependency-table rows (devDependencies retained). Read-only:
  * no changeset file is written or deleted.
@@ -10,7 +10,7 @@
 
 import type { WorkspaceRootNotFoundError } from "@effected/workspaces";
 import { WorkspaceRoot } from "@effected/workspaces";
-import { Changesets } from "@savvy-web/silk-effects";
+import { Changesets } from "@savvy-web/silk-engine";
 import { Effect, Schema } from "effect";
 import { Tool } from "effect/ai";
 import { McpToolError, mapEngineError } from "../errors.js";

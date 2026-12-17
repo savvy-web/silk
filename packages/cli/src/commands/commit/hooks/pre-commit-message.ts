@@ -4,7 +4,7 @@
  *
  * @internal
  */
-import { Commitlint } from "@savvy-web/silk-effects";
+import { Commitlint } from "@savvy-web/silk-engine";
 import { Effect, Schema } from "effect";
 import { Command } from "effect/cli";
 

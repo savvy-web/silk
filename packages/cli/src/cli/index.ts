@@ -7,7 +7,7 @@
  * single `savvy` root command, then provides the merged runtime Layer stack
  * that satisfies every command's service requirements.
  *
- * The layer stack wires the silk-effects service layers over their v4
+ * The layer stack wires the silk-engine service layers over their v4
  * requirement channels:
  *
  * - `NodeServices.layer` — `FileSystem`, `Path`, `ChildProcessSpawner`, `Stdio`,
@@ -21,7 +21,7 @@
  *   `WorkspaceDiscovery.layer()` (the kit resolves the root through
  *   `WorkspaceRoot` from `process.cwd()` lazily on first use, so the CLI's
  *   startup cwd is the discovery root).
- * - Flat silk-effects services — `ChangesetConfigReader.layer`,
+ * - Flat silk-engine services — `ChangesetConfigReader.layer`,
  *   `SilkPublishability.layer`, `ManagedSection.layer` (from
  *   `@effected/templates`), `BiomeSchemaSync.layer`,
  *   and `ConfigDiscovery.layer`. Tool resolution is the kit's
@@ -56,7 +56,7 @@ import {
 	ConfigDiscovery,
 	Repos,
 	SilkPublishability,
-} from "@savvy-web/silk-effects";
+} from "@savvy-web/silk-engine";
 import { Layer } from "effect";
 import { CliConfig, Command, GlobalFlag } from "effect/cli";
 
@@ -105,7 +105,7 @@ const WorkspaceLive = Layer.mergeAll(WorkspaceRootLive, PackageManagerDetector.l
 const GitLive = Git.layer;
 
 /**
- * Base layer membership: the kit's `ManagedSection` plus the silk-effects leaf
+ * Base layer membership: the kit's `ManagedSection` plus the silk-engine leaf
  * services (`BiomeSchemaSync`, `ConfigDiscovery`, `SilkPublishabilityDetector`)
  * that depend only on the platform, plus the changeset base layers
  * (`WorkspaceLive`, `ChangesetConfigReader`, `GitLive`) that `AppLive`'s

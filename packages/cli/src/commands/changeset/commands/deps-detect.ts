@@ -26,7 +26,7 @@ import { resolve } from "node:path";
 import type { ChangesetRenderError } from "@effected/changesets";
 import { ChangesetFile } from "@effected/changesets";
 import { CliExit, CliFormat } from "@effected/cli-kit";
-import { Changesets } from "@savvy-web/silk-effects";
+import { Changesets } from "@savvy-web/silk-engine";
 import { Effect, Option, Result } from "effect";
 import { Command, Flag } from "effect/cli";
 import { CommandError } from "../../../internal/command-error.js";

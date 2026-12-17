@@ -1,7 +1,7 @@
 /**
  * The `turbo_inspect` MCP tool: a discriminated-union result schema keyed by
  * `mode` (cache | graph | affected), each variant embedding the corresponding
- * `Turbo` result schema from silk-effects. Read-only.
+ * `Turbo` result schema from silk-engine. Read-only.
  *
  * @packageDocumentation
  */
@@ -9,7 +9,7 @@
 import { ToolOutputSchema } from "@effected/mcp-kit";
 import type { WorkspaceRootNotFoundError } from "@effected/workspaces";
 import { WorkspaceRoot } from "@effected/workspaces";
-import { Turbo } from "@savvy-web/silk-effects";
+import { Turbo } from "@savvy-web/silk-engine";
 import { Effect, Schema } from "effect";
 import { Tool } from "effect/ai";
 import { McpToolError, mapEngineError } from "../errors.js";

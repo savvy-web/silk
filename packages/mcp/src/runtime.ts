@@ -23,7 +23,7 @@ import {
 	SilkPublishability,
 	SilkWorkspaceAnalyzer,
 	Turbo,
-} from "@savvy-web/silk-effects";
+} from "@savvy-web/silk-engine";
 import { Context, Effect, FileSystem, Layer, Path } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 

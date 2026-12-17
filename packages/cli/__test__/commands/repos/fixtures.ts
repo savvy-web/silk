@@ -8,7 +8,7 @@
 
 import { NodeServices } from "@effect/platform-node";
 import { CliAudience } from "@effected/cli-kit";
-import { Repos } from "@savvy-web/silk-effects";
+import { Repos } from "@savvy-web/silk-engine";
 import type { Effect as EffectType } from "effect";
 import { Cause, Effect, Exit, Layer } from "effect";
 import { CliError, Command } from "effect/cli";

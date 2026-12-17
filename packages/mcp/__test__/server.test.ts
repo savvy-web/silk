@@ -11,7 +11,7 @@ import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import type { JsonRpcMessage, McpHarness } from "@effected/mcp-kit/testing";
-import { Lint } from "@savvy-web/silk-effects";
+import { Lint } from "@savvy-web/silk-engine";
 import { Effect } from "effect";
 import { McpProtocol } from "effect/ai";
 import { SERVER_INSTRUCTIONS } from "../src/server.js";

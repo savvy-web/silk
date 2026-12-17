@@ -7,9 +7,9 @@
  *   `catalog:effected:exact`, which publishes a plain version. `catalog:effected`
  *   publishes the catalog's caret, which lets a kit patch reach an installed tool
  *   with no tool release.
- * - The engine (silk-effects and silk-core under it) does the same for its
+ * - The engine (silk-engine and silk-core under it) does the same for its
  *   regular kit dependencies, which resolve privately inside the tool. Its peers
- *   stay ranges: the silk actions import silk-effects as a library, and an exact
+ *   stay ranges: the silk actions import silk-engine as a library, and an exact
  *   peer would force them onto duplicate tags.
  * - Every in-repo edge inside the closure is `workspace:*`, so a released tool
  *   pins the exact engine it shipped with.
@@ -27,7 +27,7 @@ import { describe, expect, it } from "vitest";
 
 const REPO_ROOT = resolve(import.meta.dirname, "../../..");
 const TOOLS = ["silk", "cli", "mcp", "changelog"] as const;
-const ENGINE = ["silk-effects", "silk-core"] as const;
+const ENGINE = ["engine", "silk-core"] as const;
 
 const KIT = /^(effect$|@effect\/|@effected\/)/;
 const INTERNAL = /^@savvy-web\//;

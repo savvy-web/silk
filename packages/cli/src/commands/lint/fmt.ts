@@ -10,7 +10,7 @@
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { Yaml } from "@effected/yaml";
-import { Lint } from "@savvy-web/silk-effects";
+import { Lint } from "@savvy-web/silk-engine";
 import { Effect, Option } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 
@@ -58,7 +58,7 @@ const pnpmWorkspaceCommand = Command.make("pnpm-workspace", {}, () =>
 		const content = readFileSync(filepath, "utf-8");
 		const parsed = (yield* Yaml.parse(content)) as Lint.PnpmWorkspaceContent;
 		const sorted = Lint.PnpmWorkspace.sortContent(parsed);
-		// Formatting lives in silk-effects so this path and the lint-staged
+		// Formatting lives in silk-engine so this path and the lint-staged
 		// handler cannot drift; a value YAML cannot represent fails typed with
 		// YamlStringifyError instead of a defect.
 		const formatted = yield* Lint.PnpmWorkspace.formatContentEffect(sorted);

@@ -1,7 +1,7 @@
 /**
  * The silk changelog generator as a standalone installable package — the
  * canonical `changelog` id for `.changeset/config.json`. Thin wrapper over
- * `@savvy-web/silk-effects`' changelog functions; silk-effects remains the
+ * `@savvy-web/silk-engine`' changelog functions; silk-engine remains the
  * single source of truth.
  *
  * This package is the host adapter for the changesets CLI, a foreign process
@@ -13,7 +13,7 @@
  */
 
 import type { ChangelogFunctions } from "@effected/changesets";
-import { Changesets } from "@savvy-web/silk-effects";
+import { Changesets } from "@savvy-web/silk-engine";
 
 const logMode = (): Changesets.ChangesetLogModeValue => {
 	if (process.env.VITEST) return "silent";
@@ -23,7 +23,7 @@ const logMode = (): Changesets.ChangesetLogModeValue => {
 
 // Annotate with the nominal ChangelogFunctions type instead of typeof-chaining
 // through the Effect-typed Changesets namespace: the typeof chain forces the
-// dts bundler to materialize the entire silk-effects + effect type graph into
+// dts bundler to materialize the entire silk-engine + effect type graph into
 // the published declarations (~644KB) for a two-function surface.
 const changelogFunctions: ChangelogFunctions = Changesets.makeChangelogFunctions({
 	logMode: logMode(),

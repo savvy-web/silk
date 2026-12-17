@@ -1,7 +1,7 @@
 /**
  * The `changeset_deps_regen` MCP tool: delete stale pure-dependency changesets
  * and write fresh single-package, patch-bump changesets from the cumulative
- * dependency diff, over silk-effects' `Changesets.DepsRegen`. Mutating (writes
+ * dependency diff, over silk-engine's `Changesets.DepsRegen`. Mutating (writes
  * and deletes `.changeset/*.md`) unless `dryRun` is set. The second mutating
  * tool after `biome_check`; no `readOnlyHint`.
  *
@@ -10,7 +10,7 @@
 
 import type { WorkspaceRootNotFoundError } from "@effected/workspaces";
 import { WorkspaceRoot } from "@effected/workspaces";
-import { Changesets } from "@savvy-web/silk-effects";
+import { Changesets } from "@savvy-web/silk-engine";
 import { Effect, Schema } from "effect";
 import { Tool } from "effect/ai";
 import { McpToolError, mapEngineError } from "../errors.js";

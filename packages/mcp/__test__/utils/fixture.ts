@@ -2,7 +2,7 @@
  * A minimal pnpm workspace on a real tmpdir — the runtime's kit graph reads
  * the manifest, the lockfile and git state through the real platform, so a
  * memfs volume is not an option here (`workspace_info` runs the whole
- * silk-effects analyzer).
+ * silk-engine analyzer).
  */
 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";

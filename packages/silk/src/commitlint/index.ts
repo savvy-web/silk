@@ -9,14 +9,12 @@
  * @packageDocumentation
  */
 
-import { Commitlint } from "@savvy-web/silk-effects";
+import { Commitlint } from "@savvy-web/silk-engine";
 
 export type CommitType = Commitlint.CommitType;
 export type ReleaseFormat = Commitlint.ReleaseFormat;
 export type CommitTypeDefinition = Commitlint.CommitTypeDefinition;
 export type CommitlintPlugin = Commitlint.CommitlintPlugin;
-export type PromptConfig = Commitlint.PromptConfig;
-export type PromptSettings = Commitlint.PromptSettings;
 export type RuleApplicability = Commitlint.RuleApplicability;
 export type RuleConfigTuple = Commitlint.RuleConfigTuple;
 export type RuleSeverity = Commitlint.RuleSeverity;

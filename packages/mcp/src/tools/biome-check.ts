@@ -224,7 +224,7 @@ const biomeFailed = (raw: string, exitCode?: number): BiomeFailed =>
 	});
 
 /**
- * The Biome tool, global copy first — the same lookup order as silk-effects'
+ * The Biome tool, global copy first — the same lookup order as silk-engine's
  * `Lint.Biome.findBiome` (`Command.findTool` resolves
  * `Tool.named(name, { prefer: "global" })`). One module-level value, so every
  * call hits the same `ToolDiscovery` probe-cache entry.

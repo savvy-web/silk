@@ -1,7 +1,7 @@
 /**
  * The `repos_inspect` MCP tool: a discriminated-union result keyed by `mode`
  * (status | config), each variant embedding the corresponding resolved-output
- * schema from silk-effects' Repos namespace. Read-only.
+ * schema from silk-engine's Repos namespace. Read-only.
  *
  * @packageDocumentation
  */
@@ -11,7 +11,7 @@ import { Gitmodules } from "@effected/git";
 import { ToolOutputSchema } from "@effected/mcp-kit";
 import type { WorkspaceRootNotFoundError } from "@effected/workspaces";
 import { WorkspaceRoot } from "@effected/workspaces";
-import { Repos } from "@savvy-web/silk-effects";
+import { Repos } from "@savvy-web/silk-engine";
 import { Effect, FileSystem, Option, Path, Result, Schema } from "effect";
 import { Tool } from "effect/ai";
 import { McpToolError, mapEngineError } from "../errors.js";

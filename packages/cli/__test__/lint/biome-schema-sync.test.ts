@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { MemoryFileSystem } from "@effected/memfs";
 import { WorkspaceDiscovery, WorkspaceRoot } from "@effected/workspaces";
-import { BiomeSchemaSync } from "@savvy-web/silk-effects";
+import { BiomeSchemaSync } from "@savvy-web/silk-engine";
 import { Effect, FileSystem, Layer, Logger, Path } from "effect";
 import { systemError } from "effect/PlatformError";
 import { BIOME_VERSION } from "../../src/commands/lint/biome-version.js";

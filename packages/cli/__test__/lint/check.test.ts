@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
 import { ToolDiscovery } from "@effected/commands";
 import { ManagedSection } from "@effected/templates";
 import { Workspaces } from "@effected/workspaces";
-import { BiomeSchemaSync, ConfigDiscovery } from "@savvy-web/silk-effects";
+import { BiomeSchemaSync, ConfigDiscovery } from "@savvy-web/silk-engine";
 import { Effect, Layer } from "effect";
 
 const WorkspacesKitLive = Workspaces.layer();

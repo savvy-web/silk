@@ -1,6 +1,6 @@
 import { describe, expect, it, layer } from "@effect/vitest";
 import { WorkspaceRoot } from "@effected/workspaces";
-import { Repos } from "@savvy-web/silk-effects";
+import { Repos } from "@savvy-web/silk-engine";
 import { Effect, Layer, Result, Schema } from "effect";
 import { McpSchema } from "effect/ai";
 

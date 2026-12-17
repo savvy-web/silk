@@ -29,7 +29,7 @@
 
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { Changesets } from "@savvy-web/silk-effects";
+import { Changesets } from "@savvy-web/silk-engine";
 import { Effect } from "effect";
 
 import { CommandError } from "../../../internal/command-error.js";

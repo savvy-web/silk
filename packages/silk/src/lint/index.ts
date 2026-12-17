@@ -3,7 +3,7 @@
  *
  * Drop-in replacement for the root \@savvy-web/lint-staged export.
  * Re-exports the full consumer-facing surface from the Lint namespace in
- * \@savvy-web/silk-effects so that a lint-staged.config.ts that imported from
+ * \@savvy-web/silk-engine so that a lint-staged.config.ts that imported from
  * \@savvy-web/lint-staged works unchanged against \@savvy-web/silk/lint.
  *
  * Intentionally omitted (not re-exported):
@@ -16,10 +16,10 @@
  * @packageDocumentation
  */
 
-import { Lint } from "@savvy-web/silk-effects";
+import { Lint } from "@savvy-web/silk-engine";
 
-export type { ConfigLocation } from "@savvy-web/silk-effects";
-export { ConfigDiscovery } from "@savvy-web/silk-effects";
+export type { ConfigLocation } from "@savvy-web/silk-engine";
+export { ConfigDiscovery } from "@savvy-web/silk-engine";
 
 // === Abstract base class ===
 

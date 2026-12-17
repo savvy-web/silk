@@ -11,7 +11,7 @@ import type { JsoncParseError } from "@effected/jsonc";
 import { Jsonc } from "@effected/jsonc";
 import type { Section, SectionFileError, SectionParseError } from "@effected/templates";
 import { CheckOutcome, ManagedSection } from "@effected/templates";
-import type { ConfigDiscoveryShape } from "@savvy-web/silk-effects";
+import type { ConfigDiscoveryShape } from "@savvy-web/silk-engine";
 import {
 	ConfigDiscovery,
 	Lint,
@@ -23,7 +23,7 @@ import {
 	savvyInstallBlock,
 	savvyOkfBlock,
 	savvyToolchainCheck,
-} from "@savvy-web/silk-effects";
+} from "@savvy-web/silk-engine";
 import { Effect, FileSystem, Option } from "effect";
 import type { PlatformError } from "effect/PlatformError";
 import type { ReportEnv } from "../../internal/report.js";

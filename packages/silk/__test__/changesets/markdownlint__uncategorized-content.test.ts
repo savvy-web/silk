@@ -5,7 +5,7 @@ import { UncategorizedContentRule } from "../../src/changesets/markdownlint.js";
 const RULE_DOCS = Object.fromEntries(
 	(["CSH001", "CSH002", "CSH003", "CSH004", "CSH005"] as const).map((id) => [
 		id,
-		`https://github.com/savvy-web/systems/blob/main/packages/silk-effects/docs/rules/${id}.md`,
+		`https://github.com/savvy-web/silk/blob/main/packages/engine/docs/rules/${id}.md`,
 	]),
 ) as Record<"CSH001" | "CSH002" | "CSH003" | "CSH004" | "CSH005", string>;
 

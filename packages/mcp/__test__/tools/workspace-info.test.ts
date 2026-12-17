@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { AnalyzedWorkspace, WorkspaceAnalysis } from "@savvy-web/silk-effects";
+import { AnalyzedWorkspace, WorkspaceAnalysis } from "@savvy-web/silk-engine";
 import { Schema } from "effect";
 
 import { WorkspaceInfoResult, toWorkspaceInfoResult } from "../../src/tools/workspace-info.js";

@@ -1,4 +1,4 @@
 [package.build]
 meta = false
-externals = ["source-map-support", "@savvy-web/silk-effects"]
+externals = ["source-map-support", "@savvy-web/silk-engine"]
 dtsExternals = ["effect", "@effect/platform"]

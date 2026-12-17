@@ -6,13 +6,13 @@ import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
 import { CliExit } from "@effected/cli-kit";
 import { ManagedSection } from "@effected/templates";
 import { WorkspaceDiscovery, WorkspaceRoot } from "@effected/workspaces";
-import { ChangesetConfigReader, SilkPublishability } from "@savvy-web/silk-effects";
+import { ChangesetConfigReader, SilkPublishability } from "@savvy-web/silk-engine";
 import { Effect, Layer, Logger } from "effect";
 import { runCommitCheck } from "../../src/commands/commit/check.js";
 import { generateManagedContent, runCommitInit } from "../../src/commands/commit/init.js";
 import { Capture } from "../utils/capture.js";
 
-/** Marker format used by silk-effects ManagedSection for "savvy-commit" tool. */
+/** Marker format used by silk-engine ManagedSection for "savvy-commit" tool. */
 const BEGIN_MARKER = "# --- BEGIN SAVVY-COMMIT MANAGED SECTION ---";
 const END_MARKER = "# --- END SAVVY-COMMIT MANAGED SECTION ---";
 

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, layer } from "@effect/vitest";
 import { WorkspaceRoot } from "@effected/workspaces";
-import { Changesets } from "@savvy-web/silk-effects";
+import { Changesets } from "@savvy-web/silk-engine";
 import { Effect, Layer, Result, Schema } from "effect";
 
 import { ChangesetInspectResult, changesetInspect } from "../../src/tools/changeset-inspect.js";

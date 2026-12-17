@@ -25,9 +25,9 @@
 #   - HEADER_MAX=100  <- @commitlint/config-conventional `header-max-length`
 #                        (lib/configs/commitlint.config.ts extends it, does
 #                        not override it)
-#   - BODY_MAX=300    <- packages/silk-effects/src/commitlint/config/rules.ts
+#   - BODY_MAX=300    <- packages/engine/src/commitlint/config/rules.ts
 #                        DEFAULT_BODY_MAX_LINE_LENGTH, applied via
-#                        packages/silk-effects/src/commitlint/config/factory.ts
+#                        packages/engine/src/commitlint/config/factory.ts
 #                        `body-max-line-length`
 #   - FOOTER_MAX=100  <- @commitlint/config-conventional
 #                        `footer-max-line-length` (also not overridden — this

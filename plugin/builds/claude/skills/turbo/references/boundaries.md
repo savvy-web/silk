@@ -15,7 +15,7 @@ Tag each package in its `turbo.json` (or the package's `turbo` config):
 // packages/cli/turbo.json
 { "tags": ["app"] }
 
-// packages/silk-effects/turbo.json
+// packages/engine/turbo.json
 { "tags": ["lib"] }
 ```
 
@@ -47,7 +47,7 @@ non-import invariant, or an attempt to import cli/silk from mcp.
 ## Why encode it
 
 The cli↔silk↔mcp non-import invariant is load-bearing: the three packages depend
-only on silk-effects within the repo. A reviewer can miss a new import; a
+only on silk-engine within the repo. A reviewer can miss a new import; a
 boundaries rule cannot. Encoding the layering also documents intent — the tag
 graph is the dependency policy, version-controlled next to the code.
 

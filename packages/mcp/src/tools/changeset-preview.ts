@@ -1,6 +1,6 @@
 /**
  * The `changeset_preview` MCP tool: a read-only preview of the next release's
- * CHANGELOG, produced by the genuine changesets engine via silk-effects'
+ * CHANGELOG, produced by the genuine changesets engine via silk-engine's
  * ReleasePlanner. Returns a structured result. Read-only.
  *
  * @packageDocumentation
@@ -8,12 +8,12 @@
 
 import type { WorkspaceRootNotFoundError } from "@effected/workspaces";
 import { WorkspaceRoot } from "@effected/workspaces";
-import { Changesets } from "@savvy-web/silk-effects";
+import { Changesets } from "@savvy-web/silk-engine";
 import { Effect, Schema } from "effect";
 import { Tool } from "effect/ai";
 import { McpToolError, mapEngineError } from "../errors.js";
 
-/** The `changeset_preview` result — the silk-effects preview shape. */
+/** The `changeset_preview` result — the silk-engine preview shape. */
 export const ChangesetPreviewResult = Changesets.ChangesetPreviewSchema.annotate({
 	identifier: "ChangesetPreviewResult",
 	title: "changeset_preview result",

@@ -1,6 +1,6 @@
 import { expect, layer } from "@effect/vitest";
 import { WorkspaceRoot } from "@effected/workspaces";
-import { SilkWorkspaceAnalyzer, WorkspaceAnalysis } from "@savvy-web/silk-effects";
+import { SilkWorkspaceAnalyzer, WorkspaceAnalysis } from "@savvy-web/silk-engine";
 import { Effect, Layer } from "effect";
 
 import { workspaceInfo } from "../../src/tools/workspace-info.js";

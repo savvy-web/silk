@@ -21,7 +21,7 @@
 
 import { join, resolve } from "node:path";
 import { CliExit } from "@effected/cli-kit";
-import { Changesets } from "@savvy-web/silk-effects";
+import { Changesets } from "@savvy-web/silk-engine";
 import { Effect } from "effect";
 import { Argument, Command } from "effect/cli";
 import { Report } from "../../../internal/report.js";

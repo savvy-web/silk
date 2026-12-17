@@ -15,7 +15,7 @@
 
 import { dirname, resolve } from "node:path";
 import { CliExit } from "@effected/cli-kit";
-import { Changesets } from "@savvy-web/silk-effects";
+import { Changesets } from "@savvy-web/silk-engine";
 import { Effect } from "effect";
 import { Argument, Command } from "effect/cli";
 import { CommandError } from "../../../internal/command-error.js";

@@ -25,7 +25,7 @@ const projects = [
 	project("@savvy-web/mcp", "packages/mcp"),
 	project("@savvy-web/silk", "packages/silk"),
 	project("@savvy-web/silk-core", "packages/silk-core"),
-	project("@savvy-web/silk-effects", "packages/silk-effects"),
+	project("@savvy-web/silk-engine", "packages/engine"),
 	project("@savvy-web/templates", "packages/templates"),
 	project("@savvy-web/ai-plugins", "plugin"),
 	// The packed-install suite needs the network and is slow; its files run one at a time.
@@ -90,24 +90,24 @@ export default defineConfig({
 				// dep-diff is only reachable via the excluded CLI commands above.
 				// workspace-snapshot wraps a live filesystem/git snapshot; it has no unit-test
 				// analogue in the source repo.
-				"packages/silk-effects/src/changesets/utils/dep-diff.ts",
-				"packages/silk-effects/src/changesets/services/workspace-snapshot.ts",
+				"packages/engine/src/changesets/utils/dep-diff.ts",
+				"packages/engine/src/changesets/services/workspace-snapshot.ts",
 
 				// Markdownlint dependency-table-format rule: no test in source repo and not
 				// reachable through the currently-migrated test suite.
-				"packages/silk-effects/src/changesets/markdownlint/rules/dependency-table-format.ts",
+				"packages/engine/src/changesets/markdownlint/rules/dependency-table-format.ts",
 
 				// ToolCommand: v8 does not track return-statement coverage inside class methods
 				// when the method is called but returns a new instance (the return branch is always
 				// executed; the coverage tool misidentifies it as uncovered).
-				"packages/silk-effects/src/utils/ToolCommand.ts",
+				"packages/engine/src/utils/ToolCommand.ts",
 
 				// Commitlint diagnostic files migrated from @savvy-web/commitlint (coverage:none).
 				// These fetch live data (GitHub API, git) and only a subset is exercised by the
 				// cache-based unit tests migrated alongside them.
-				"packages/silk-effects/src/commitlint/hook/diagnostics/open-issues.ts",
-				"packages/silk-effects/src/commitlint/hook/diagnostics/signing.ts",
-				"packages/silk-effects/src/commitlint/hook/diagnostics/branch.ts",
+				"packages/engine/src/commitlint/hook/diagnostics/open-issues.ts",
+				"packages/engine/src/commitlint/hook/diagnostics/signing.ts",
+				"packages/engine/src/commitlint/hook/diagnostics/branch.ts",
 
 				// Silk-effects schema with complex optional/default branches that are not reached
 				// by the existing test suite (the test file covers the happy path).
@@ -115,7 +115,7 @@ export default defineConfig({
 
 				// Lint CLI section helpers: pure template-string builders that are called only
 				// through the CLI integration path, not through the unit tests that moved with them.
-				"packages/silk-effects/src/lint/cli/sections.ts",
+				"packages/engine/src/lint/cli/sections.ts",
 
 				// github-action-builder path schema: a thin validator whose branch paths require
 				// full filesystem context not available in unit tests.

@@ -1,7 +1,7 @@
 /**
  * The savvy-mcp server as ONE layer over `effect/ai`'s `McpServer`:
  * the ten-tool toolkit registered against the stdio transport, with the
- * silk-effects service graph discharging every handler's dependencies.
+ * silk-engine service graph discharging every handler's dependencies.
  *
  * @remarks
  * ## Era-agnostic constraints
@@ -190,7 +190,7 @@ export interface ServerOptions {
 }
 
 /**
- * The whole server as one layer: the ten-tool toolkit, the silk-effects
+ * The whole server as one layer: the ten-tool toolkit, the silk-engine
  * runtime discharging its dependencies, over `@effected/mcp-kit`'s
  * `McpStdio.layer`.
  *

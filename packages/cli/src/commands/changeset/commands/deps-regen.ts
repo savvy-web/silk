@@ -7,7 +7,7 @@
  * This is a thin adapter over {@link Changesets.DepsRegen}: the plan/execute
  * orchestration (pure-dependency-changeset detection, protocol-specifier
  * resolution, filename generation, and the filesystem writes themselves)
- * lives in `@savvy-web/silk-effects`. This command only translates CLI
+ * lives in `@savvy-web/silk-engine`. This command only translates CLI
  * options into a `plan()` call, conditionally applies the plan via
  * `execute()`, and renders the resulting {@link RegenPlan}.
  *
@@ -57,7 +57,7 @@
 import { resolve } from "node:path";
 import type { Block, Document } from "@effected/cli-kit";
 import { CliExit, Doc } from "@effected/cli-kit";
-import { Changesets } from "@savvy-web/silk-effects";
+import { Changesets } from "@savvy-web/silk-engine";
 import { Console, Effect, Option } from "effect";
 import { Command, Flag } from "effect/cli";
 import { Report } from "../../../internal/report.js";

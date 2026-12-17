@@ -8,7 +8,7 @@
  * @packageDocumentation
  */
 
-import { Changesets } from "@savvy-web/silk-effects";
+import { Changesets } from "@savvy-web/silk-engine";
 
 export const ContentStructureRule: typeof Changesets.MarkdownlintContentStructureRule =
 	Changesets.MarkdownlintContentStructureRule;

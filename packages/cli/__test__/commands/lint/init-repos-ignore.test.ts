@@ -5,7 +5,7 @@ import { NodeFileSystem, NodePath } from "@effect/platform-node";
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
 import { ManagedSection } from "@effected/templates";
 import { WorkspaceDiscovery, WorkspaceRoot } from "@effected/workspaces";
-import { BiomeSchemaSync, Lint } from "@savvy-web/silk-effects";
+import { BiomeSchemaSync, Lint } from "@savvy-web/silk-engine";
 import { Effect, Layer, Logger } from "effect";
 import { runLintInit } from "../../../src/commands/lint/init.js";
 import { Capture } from "../../utils/capture.js";

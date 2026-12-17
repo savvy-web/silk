@@ -42,7 +42,7 @@
 		"@effected/toml": "catalog:effected:exact",
 		"@effected/workspaces": "catalog:effected:exact",
 		"@effected/yaml": "catalog:effected:exact",
-		"@savvy-web/silk-effects": "workspace:*",
+		"@savvy-web/silk-engine": "workspace:*",
 		"effect": "catalog:effected:exact"
 	},
 	"devDependencies": {

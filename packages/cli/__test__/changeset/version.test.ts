@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "@effect/vitest";
-import { Changesets } from "@savvy-web/silk-effects";
+import { Changesets } from "@savvy-web/silk-engine";
 import { Effect, Layer } from "effect";
 // `vi` is imported from `vitest` directly, NOT from `@effect/vitest`: vitest
 // hoists `vi.mock(...)` above all imports, so a `vi` bound through the

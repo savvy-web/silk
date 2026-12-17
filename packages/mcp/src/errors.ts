@@ -41,7 +41,7 @@ export class WorkspaceNotFound extends Schema.TaggedError<WorkspaceNotFound>()("
 }) {}
 
 /**
- * A silk-effects engine program failed with one of its own typed errors
+ * A silk-engine program failed with one of its own typed errors
  * (`TurboError`, `GitError`, `ReposConfigError`, …). `source` carries that
  * error's `_tag`; `message` is its own rendering plus the remediation,
  * composed through `ToolFailure.message`.
@@ -95,7 +95,7 @@ export const workspaceNotFound = (cwd: string): WorkspaceNotFound =>
 	});
 
 /**
- * Build an {@link EngineError} from a silk-effects typed error. Every engine
+ * Build an {@link EngineError} from a silk-engine typed error. Every engine
  * error in this server renders itself through a `message` getter, so that
  * rendering is the raw message — passed through `ToolFailure.truncate` at
  * `ToolFailure.ENGINE_ECHO_LIMIT`, since the kit embeds caller values in it;

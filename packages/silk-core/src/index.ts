@@ -5,7 +5,7 @@
  * Layer 1 of the Silk package graph: schemas, tagged errors, and the PR-body
  * contract, with no `node:*`, `@effect/platform*`, or `process` access. Every
  * service that needs a filesystem, a clock, or a subprocess lives one layer up
- * in `@savvy-web/silk-effects`, which re-exports this package's surface under
+ * in `@savvy-web/silk-engine`, which re-exports this package's surface under
  * the same names. Versioning and tag classification are `@effected/workspaces`
  * value classes, imported from the kit directly rather than re-exported here.
  *

@@ -18,7 +18,7 @@ import { Jsonc, JsoncEdit, JsoncModifier } from "@effected/jsonc";
 import type { SectionFileError, SectionParseError, SectionRenderError } from "@effected/templates";
 import { ManagedSection } from "@effected/templates";
 import { WorkspaceDiscovery } from "@effected/workspaces";
-import type { SavvyInstallHook } from "@savvy-web/silk-effects";
+import type { SavvyInstallHook } from "@savvy-web/silk-engine";
 import {
 	BiomeSchemaSync,
 	LIFECYCLE_SCRIPTS_CONFIG_KEY,
@@ -32,7 +32,7 @@ import {
 	savvyInstallBlock,
 	savvyOkfBlock,
 	savvyToolchainCheck,
-} from "@savvy-web/silk-effects";
+} from "@savvy-web/silk-engine";
 import { Effect, FileSystem } from "effect";
 import type { PlatformError } from "effect/PlatformError";
 import { CommandError } from "../../internal/command-error.js";

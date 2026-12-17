@@ -16,16 +16,16 @@ describe("package-json template", () => {
 
 	it("includes all provided fields", () => {
 		const result = createPackageJson({
-			name: "@savvy-web/silk-effects",
+			name: "@savvy-web/silk-engine",
 			version: "0.2.2",
 			private: true,
 			description: "Shared Effect library for Silk Suite conventions",
-			homepage: "https://github.com/savvy-web/systems/tree/main/packages/silk-effects",
+			homepage: "https://github.com/savvy-web/silk/tree/main/packages/engine",
 			bugs: { url: "https://github.com/savvy-web/systems/issues" },
 			repository: {
 				type: "git",
 				url: "git+https://github.com/savvy-web/systems.git",
-				directory: "packages/silk-effects",
+				directory: "packages/engine",
 			},
 			license: "MIT",
 			author: {
@@ -59,7 +59,7 @@ describe("package-json template", () => {
 		});
 
 		const parsed = JSON.parse(result[0].content);
-		expect(parsed.name).toBe("@savvy-web/silk-effects");
+		expect(parsed.name).toBe("@savvy-web/silk-engine");
 		expect(parsed.version).toBe("0.2.2");
 		expect(parsed.private).toBe(true);
 		expect(parsed.sideEffects).toBe(false);

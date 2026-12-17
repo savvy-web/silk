@@ -43,7 +43,7 @@ import { Git, GitRemote } from "@effected/git";
 import type { JsoncFormattingOptions, JsoncPath } from "@effected/jsonc";
 import { Jsonc, JsoncEdit, JsoncModifier } from "@effected/jsonc";
 import { WorkspaceRoot } from "@effected/workspaces";
-import { Changesets } from "@savvy-web/silk-effects";
+import { Changesets } from "@savvy-web/silk-engine";
 import { Data, Effect, Option, Result, Schema } from "effect";
 import { CommandError } from "../../../internal/command-error.js";
 import type { ReportEnv } from "../../../internal/report.js";

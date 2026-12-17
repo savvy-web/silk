@@ -55,7 +55,7 @@
 		"@savvy-web/changelog": "workspace:*",
 		"@savvy-web/cli": "workspace:*",
 		"@savvy-web/mcp": "workspace:*",
-		"@savvy-web/silk-effects": "workspace:*",
+		"@savvy-web/silk-engine": "workspace:*",
 		"effect": "catalog:effected:exact"
 	},
 	"devDependencies": {

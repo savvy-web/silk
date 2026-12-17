@@ -32,7 +32,7 @@ import { handleWorkspaceInfo, workspaceInfoTool } from "./tools/workspace-info.j
  * The served tool record, keyed by wire name. Spelled out through the
  * exported `Toolkit.ToolsByName` (rather than inferred through
  * `Toolkit.make`) so the exported toolkit and handler layer have nameable
- * declaration types — inference reaches into silk-effects' unexported
+ * declaration types — inference reaches into silk-engine's unexported
  * `*Shape` interfaces and fails declaration emit (TS4023).
  *
  * @public

@@ -6,7 +6,7 @@
  */
 import { Run } from "@effected/commands";
 import { Git } from "@effected/git";
-import { Commitlint } from "@savvy-web/silk-effects";
+import { Commitlint } from "@savvy-web/silk-engine";
 import { Effect } from "effect";
 import { Command } from "effect/cli";
 import { ChildProcess } from "effect/process";

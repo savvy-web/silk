@@ -157,7 +157,7 @@ describe("lint shims", () => {
 			expect(typeof mod.resetWorkspaceCache).toBe("function");
 		});
 
-		// ===== silk-effects passthrough exports =====
+		// ===== silk-engine passthrough exports =====
 
 		it("exports ConfigDiscovery service and ConfigDiscovery.layer layer", async () => {
 			const mod = await import("../src/lint/index.js");

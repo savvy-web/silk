@@ -23,7 +23,7 @@
 
 import { resolve } from "node:path";
 import { CliExit } from "@effected/cli-kit";
-import { Changesets } from "@savvy-web/silk-effects";
+import { Changesets } from "@savvy-web/silk-engine";
 import { Console, Effect } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { workspacePackageNames } from "../../../internal/workspace-package-names.js";

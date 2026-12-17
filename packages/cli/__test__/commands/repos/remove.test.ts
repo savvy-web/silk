@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import type { Repos } from "@savvy-web/silk-effects";
+import type { Repos } from "@savvy-web/silk-engine";
 import { Effect, Fiber, Layer } from "effect";
 
 import { runReposRemove } from "../../../src/commands/repos/commands/remove.js";

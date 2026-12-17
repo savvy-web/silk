@@ -11,7 +11,7 @@
 
 import type { Block } from "@effected/cli-kit";
 import { Doc } from "@effected/cli-kit";
-import { Changesets } from "@savvy-web/silk-effects";
+import { Changesets } from "@savvy-web/silk-engine";
 import { Effect } from "effect";
 import { Command, Flag } from "effect/cli";
 import { Report } from "../../../internal/report.js";

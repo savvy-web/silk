@@ -40,7 +40,7 @@ const body = PrBody.ManagedPrBody.build({
 });
 ```
 
-Most consumers reach these symbols through `@savvy-web/silk-effects`, which re-exports the whole surface under the same names alongside the platform-backed services. Depend on `@savvy-web/silk-core` directly when you only need the data model.
+Most consumers reach these symbols through `@savvy-web/silk-engine`, which re-exports the whole surface under the same names alongside the platform-backed services. Depend on `@savvy-web/silk-core` directly when you only need the data model.
 
 ## License
 

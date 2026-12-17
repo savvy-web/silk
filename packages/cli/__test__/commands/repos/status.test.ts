@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "@effect/vitest";
-import { Repos } from "@savvy-web/silk-effects";
+import { Repos } from "@savvy-web/silk-engine";
 import { Effect, Layer } from "effect";
 
 import { runReposStatus } from "../../../src/commands/repos/commands/status.js";

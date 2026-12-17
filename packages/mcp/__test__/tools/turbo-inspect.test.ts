@@ -1,6 +1,6 @@
 import { describe, expect, it, layer } from "@effect/vitest";
 import { WorkspaceRoot } from "@effected/workspaces";
-import { Turbo } from "@savvy-web/silk-effects";
+import { Turbo } from "@savvy-web/silk-engine";
 import { Effect, Layer, Result, Schema } from "effect";
 
 import {

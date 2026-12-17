@@ -8,7 +8,7 @@
 
 import type { Block, Document } from "@effected/cli-kit";
 import { Doc, Status } from "@effected/cli-kit";
-import type { Repos } from "@savvy-web/silk-effects";
+import type { Repos } from "@savvy-web/silk-engine";
 
 /** What a sync run publishes: each `ReposManager.sync` step, then `Ended`. */
 export type SyncEvent = Repos.ReposSyncStep | { readonly _tag: "Ended" };

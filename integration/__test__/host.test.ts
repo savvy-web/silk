@@ -1,0 +1,167 @@
+import { describe, expect, it } from "@effect/vitest";
+import type { FileChange } from "@effected/github";
+import { CheckRun, CheckRunRef, GitBranch, GitCommit, PullRequest } from "@effected/github";
+import { Effect, Exit, Fiber, Layer } from "effect";
+import { TestClock } from "effect/testing";
+import { DeadlineExpired, ScenarioHost } from "../src/host.js";
+import type { TestRepository } from "../src/repos.js";
+
+const REPO: TestRepository = {
+	owner: "savvy-web",
+	name: "silk-scenario-single",
+	fullName: "savvy-web/silk-scenario-single",
+};
+const MAIN_SHA = "m".repeat(40);
+const MAIN_TREE = "t".repeat(40);
+const NEW_SHA = "c".repeat(40);
+const SIGNOFF = "Signed-off-by: silk-runner[bot] <1+silk-runner[bot]@users.noreply.github.com>";
+const BOT_APP_ID = 42;
+
+interface Calls {
+	readonly log: Array<string>;
+	trees: Array<{ changes: ReadonlyArray<FileChange>; baseTree?: string | undefined }>;
+	commits: Array<{ message: string; tree: string; parents: ReadonlyArray<string> }>;
+	upserts: Array<[string, string]>;
+	listOptions: Array<unknown>;
+}
+
+const runRef = (name: string, status: "completed" | "in_progress", conclusion: "success" | null, id: number) =>
+	new CheckRunRef({ id, name, url: "", status, headSha: NEW_SHA, conclusion });
+
+const doubles = (calls: Calls, listAnswer: () => ReadonlyArray<CheckRunRef>) =>
+	Layer.mergeAll(
+		GitBranch.layerTest({
+			sha: (name) =>
+				Effect.sync(() => {
+					calls.log.push(`sha ${name}`);
+					return MAIN_SHA;
+				}),
+			upsert: (name, sha) =>
+				Effect.sync(() => {
+					calls.log.push(`upsert ${name}`);
+					calls.upserts.push([name, sha]);
+					return "created" as never;
+				}),
+			delete: (name) => Effect.sync(() => void calls.log.push(`delete ${name}`)),
+		}),
+		GitCommit.layerTest({
+			get: (sha) => Effect.sync(() => ({ sha, treeSha: MAIN_TREE, parents: [] }) as never),
+			createTree: (options) =>
+				Effect.sync(() => {
+					calls.log.push("createTree");
+					calls.trees.push(options);
+					return "n".repeat(40);
+				}),
+			createCommit: (options) =>
+				Effect.sync(() => {
+					calls.log.push("createCommit");
+					calls.commits.push(options);
+					return NEW_SHA;
+				}),
+		}),
+		PullRequest.layerTest({
+			create: (input) =>
+				Effect.sync(() => {
+					calls.log.push(`pr ${input.head}`);
+					return { number: 7 } as never;
+				}),
+			update: ((number: number, patch: { state?: string }) =>
+				Effect.sync(() => {
+					calls.log.push(`pr-update ${number} ${patch.state}`);
+					return { number } as never;
+				})) as never,
+		}),
+		CheckRun.layerTest({
+			list: (_ref, options) =>
+				Effect.sync(() => {
+					calls.listOptions.push(options);
+					return listAnswer();
+				}),
+		}),
+	);
+
+const host = (calls: Calls, listAnswer: () => ReadonlyArray<CheckRunRef> = () => []) =>
+	ScenarioHost.layer({ botAppId: BOT_APP_ID, signoff: SIGNOFF, pollInterval: "15 seconds" }).pipe(
+		Layer.provide(doubles(calls, listAnswer)),
+	);
+
+const fresh = (): Calls => ({ log: [], trees: [], commits: [], upserts: [], listOptions: [] });
+
+const input = (signoff: boolean) => ({
+	branch: "scenario/single-green/1",
+	title: "docs: add a scenario note",
+	message: "docs: add a scenario note",
+	overlay: [{ path: "notes/scenario.md", content: "# Note\n", mode: "100644" as const }],
+	signoff,
+});
+
+describe("ScenarioHost.openRun", () => {
+	it.effect("builds one commit on main and points the branch at it once", () => {
+		const calls = fresh();
+		return Effect.gen(function* () {
+			const result = yield* (yield* ScenarioHost).openRun(REPO, input(true));
+			expect(result).toEqual({ prNumber: 7, headSha: NEW_SHA });
+			expect(calls.upserts).toEqual([["scenario/single-green/1", NEW_SHA]]);
+			expect(calls.trees[0]?.baseTree).toBe(MAIN_TREE);
+			expect(calls.commits[0]?.parents).toEqual([MAIN_SHA]);
+			expect(calls.log.indexOf("createCommit")).toBeLessThan(calls.log.indexOf("upsert scenario/single-green/1"));
+			expect(calls.log.indexOf("upsert scenario/single-green/1")).toBeLessThan(
+				calls.log.indexOf("pr scenario/single-green/1"),
+			);
+		}).pipe(Effect.provide(host(calls)));
+	});
+
+	it.effect("appends the sign-off trailer unless signoff is false", () => {
+		const calls = fresh();
+		return Effect.gen(function* () {
+			const h = yield* ScenarioHost;
+			yield* h.openRun(REPO, input(true));
+			yield* h.openRun(REPO, input(false));
+			expect(calls.commits[0]?.message).toBe(`docs: add a scenario note\n\n${SIGNOFF}`);
+			expect(calls.commits[1]?.message).toBe("docs: add a scenario note");
+		}).pipe(Effect.provide(host(calls)));
+	});
+});
+
+describe("ScenarioHost.awaitChecks", () => {
+	it.effect("returns the bot runs once Savvy Web completes", () => {
+		const calls = fresh();
+		let polls = 0;
+		const answer = () => {
+			polls++;
+			return polls < 3
+				? [runRef("Savvy Web", "in_progress", null, 1)]
+				: [runRef("Savvy Web", "completed", "success", 2), runRef("DCO", "completed", "success", 3)];
+		};
+		return Effect.gen(function* () {
+			const fiber = yield* Effect.forkChild((yield* ScenarioHost).awaitChecks(REPO, NEW_SHA, "600 seconds"));
+			yield* TestClock.adjust("30 seconds");
+			const runs = yield* Fiber.join(fiber);
+			expect(runs.map((r) => r.name).sort()).toEqual(["DCO", "Savvy Web"]);
+			expect(calls.listOptions[0]).toEqual({ appId: BOT_APP_ID, filter: "all" });
+		}).pipe(Effect.provide(host(calls, answer)));
+	});
+
+	it.effect("fails at the deadline when Savvy Web never completes", () => {
+		const calls = fresh();
+		return Effect.gen(function* () {
+			const fiber = yield* Effect.forkChild((yield* ScenarioHost).awaitChecks(REPO, NEW_SHA, "600 seconds"));
+			yield* TestClock.adjust("601 seconds");
+			const exit = yield* Fiber.await(fiber);
+			expect(Exit.isFailure(exit)).toBe(true);
+			if (Exit.isFailure(exit)) expect(String(exit.cause)).toContain("DeadlineExpired");
+			expect(new DeadlineExpired({ waitedSeconds: 600 }).message).toContain("no result from the bot by");
+		}).pipe(Effect.provide(host(calls, () => [runRef("Savvy Web", "in_progress", null, 1)])));
+	});
+});
+
+describe("ScenarioHost.closeRun", () => {
+	it.effect("closeRun closes the PR and deletes the branch", () => {
+		const calls = fresh();
+		return Effect.gen(function* () {
+			const outcome = yield* (yield* ScenarioHost).closeRun(REPO, 7, "scenario/single-green/1");
+			expect(outcome).toEqual({ prClosed: true, branchDeleted: true });
+			expect(calls.log).toEqual(["pr-update 7 closed", "delete scenario/single-green/1"]);
+		}).pipe(Effect.provide(host(calls)));
+	});
+});

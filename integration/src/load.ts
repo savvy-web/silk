@@ -1,0 +1,89 @@
+/**
+ * Reads scenario directories: `<dir>/<name>/scenario.json` and the `files/` overlay beside it.
+ */
+import { Data, Effect, FileSystem } from "effect";
+import type { TestRepository } from "./repos.js";
+import { RepositoryRefused, resolveTestRepository } from "./repos.js";
+import type { Scenario } from "./scenario.js";
+import { decodeScenario } from "./scenario.js";
+
+/** One file the run's commit adds or replaces, by path relative to the repository root. */
+export interface OverlayFile {
+	readonly path: string;
+	readonly content: string;
+	readonly mode: "100644" | "100755";
+}
+
+/** A decoded scenario with its resolved repository and overlay. */
+export interface LoadedScenario {
+	readonly scenario: Scenario;
+	readonly repository: TestRepository;
+	readonly overlay: ReadonlyArray<OverlayFile>;
+	readonly directory: string;
+}
+
+/** A scenario directory could not be read or decoded. */
+export class ScenarioLoadError extends Data.TaggedError("ScenarioLoadError")<{
+	readonly scenario: string;
+	readonly reason: string;
+}> {
+	override get message(): string {
+		return `ScenarioLoadError: ${this.scenario}: ${this.reason}`;
+	}
+}
+
+const readOverlay = (
+	fs: FileSystem.FileSystem,
+	root: string,
+	name: string,
+): Effect.Effect<ReadonlyArray<OverlayFile>, ScenarioLoadError> =>
+	Effect.gen(function* () {
+		if (!(yield* fs.exists(root))) return [];
+		const entries = yield* fs.readDirectory(root, { recursive: true });
+		const files: Array<OverlayFile> = [];
+		for (const entry of entries.sort()) {
+			const full = `${root}/${entry}`;
+			const info = yield* fs.stat(full);
+			if (info.type !== "File") continue;
+			const content = yield* fs.readFileString(full);
+			files.push({ path: entry.split("\\").join("/"), content, mode: (info.mode & 0o111) !== 0 ? "100755" : "100644" });
+		}
+		return files;
+	}).pipe(Effect.mapError((cause) => new ScenarioLoadError({ scenario: name, reason: String(cause) })));
+
+/** Loads every scenario under `dir`, or only those named in `only`. */
+export const loadScenarios = (
+	dir: string,
+	only?: ReadonlyArray<string>,
+): Effect.Effect<ReadonlyArray<LoadedScenario>, ScenarioLoadError | RepositoryRefused, FileSystem.FileSystem> =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const names = (yield* fs
+			.readDirectory(dir)
+			.pipe(Effect.mapError((cause) => new ScenarioLoadError({ scenario: dir, reason: String(cause) })))).sort();
+		const wanted = only === undefined || only.length === 0 ? names : names.filter((name) => only.includes(name));
+		const missing = (only ?? []).filter((name) => !names.includes(name));
+		if (missing.length > 0) {
+			return yield* new ScenarioLoadError({ scenario: missing.join(", "), reason: "no such scenario" });
+		}
+		return yield* Effect.forEach(wanted, (name) =>
+			Effect.gen(function* () {
+				const directory = `${dir}/${name}`;
+				const text = yield* fs
+					.readFileString(`${directory}/scenario.json`)
+					.pipe(Effect.mapError((cause) => new ScenarioLoadError({ scenario: name, reason: String(cause) })));
+				const json = yield* Effect.try({
+					try: () => JSON.parse(text) as unknown,
+					catch: (cause) => new ScenarioLoadError({ scenario: name, reason: String(cause) }),
+				});
+				const scenario = yield* decodeScenario(json).pipe(
+					Effect.mapError((cause) => new ScenarioLoadError({ scenario: name, reason: cause.message })),
+				);
+				const repository = yield* resolveTestRepository(scenario.repo);
+				const overlay = yield* readOverlay(fs, `${directory}/files`, name);
+				return { scenario, repository, overlay, directory };
+			}),
+		);
+	});
+
+export { RepositoryRefused };

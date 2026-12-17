@@ -27,7 +27,7 @@ import { describe, expect, it } from "vitest";
 
 const REPO_ROOT = resolve(import.meta.dirname, "../../..");
 const TOOLS = ["silk", "cli", "mcp", "changelog"] as const;
-const ENGINE = ["engine", "silk-core"] as const;
+const ENGINE = ["engine", "core"] as const;
 
 const KIT = /^(effect$|@effect\/|@effected\/)/;
 const INTERNAL = /^@savvy-web\//;

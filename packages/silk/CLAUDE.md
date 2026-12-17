@@ -33,7 +33,7 @@ Biome is pinned EXACTLY, never to a range. `package.json` `peerDependencies["@bi
 3. `public/biome/silk.json` `$schema` URL → the same exact release.
 4. Root `biome.jsonc` `$schema` URL → the same exact release.
 5. `@savvy-web/cli`'s `BIOME_VERSION` const (`packages/cli/src/commands/lint/biome-version.ts`) → the same exact release; `savvy init`/`savvy check` sync consumer `biome.json(c)` `$schema` URLs to it.
-6. `@savvy-web/templates`' `biomeVersion` schema default (`packages/templates/src/lib/workspace/index.ts`) → the same exact release; it feeds the `$schema` URL of every scaffolded `biome.jsonc`, and its test asserts the URL literally.
+6. `@savvy-web/silk-core`'s `biomeVersion` template default (`packages/core/src/templates/workspace/index.ts`) → the same exact release; it feeds the `$schema` URL of every scaffolded `biome.jsonc`, and its test asserts the URL literally.
 
 The URL sites and `BIOME_VERSION` have drifted from the installed binary before (2.5.1 everywhere while the catalog installed 2.5.0). Nothing checks them for agreement, so grep the old version across the repo after bumping — `lib/build/pnpm-config.plugin.ts` is the entry that gets missed, because the generated yaml already shows the new number.
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createTsConfig } from "../src/lib/tsconfig/index.js";
+import { createTsConfig } from "../../src/templates/tsconfig/index.js";
 
 describe("tsconfig template", () => {
 	it("creates minimal tsconfig with extends", () => {

@@ -3,14 +3,14 @@
 	"version": "0.7.5",
 	"private": true,
 	"description": "Platform-free domain core of the Silk Suite: schemas, tagged errors, and the PR-body contract",
-	"homepage": "https://github.com/savvy-web/systems/tree/main/packages/silk-core",
+	"homepage": "https://github.com/savvy-web/systems/tree/main/packages/core",
 	"bugs": {
 		"url": "https://github.com/savvy-web/systems/issues"
 	},
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/savvy-web/systems.git",
-		"directory": "packages/silk-core"
+		"directory": "packages/core"
 	},
 	"license": "MIT",
 	"author": {
@@ -28,7 +28,9 @@
 		"types:check": "effect-tsgo tsc --noEmit"
 	},
 	"dependencies": {
-		"@effected/github-references": "catalog:effected:exact"
+		"@effected/github-references": "catalog:effected:exact",
+		"@effected/package-json": "catalog:effected:exact",
+		"@effected/yaml": "catalog:effected:exact"
 	},
 	"devDependencies": {
 		"@effect/vitest": "catalog:effected",
@@ -36,7 +38,9 @@
 		"@effected/workspaces": "catalog:effected",
 		"@types/node": "catalog:effected",
 		"effect": "catalog:effected",
+		"esbuild": "^0.28.2",
 		"fast-check": "^4.11.0",
+		"tsx": "catalog:effected",
 		"typescript": "catalog:effected",
 		"vitest": "catalog:vitest"
 	},

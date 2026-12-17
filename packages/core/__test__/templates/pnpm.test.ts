@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Yaml } from "@effected/yaml";
 import { Effect } from "effect";
-import { createPnpmWorkspace } from "../src/lib/pnpm/index.js";
+import { createPnpmWorkspace } from "../../src/templates/pnpm/index.js";
 
 const loadYaml = (text: string) => Effect.map(Yaml.parse(text), (v) => v as Record<string, unknown>);
 

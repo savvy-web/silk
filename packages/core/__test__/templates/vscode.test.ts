@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createVsCode } from "../src/lib/vscode/index.js";
+import { createVsCode } from "../../src/templates/vscode/index.js";
 
 describe("vscode template", () => {
 	it("creates two entries: settings and extensions", () => {

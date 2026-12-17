@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createBiome } from "../src/lib/biome/index.js";
+import { createBiome } from "../../src/templates/biome/index.js";
 
 describe("biome template", () => {
 	it("creates biome.jsonc with schema URL", () => {

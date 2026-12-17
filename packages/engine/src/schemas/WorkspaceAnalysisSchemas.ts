@@ -1,8 +1,7 @@
 import { PublishConfig, PublishTarget, TagStyle, VersioningStrategy } from "@effected/workspaces";
+import { ChangesetConfigFile, SilkChangesetConfigFile, trimTrailingSlashes } from "@savvy-web/silk-core";
 import type { Option } from "effect";
 import { Array as Arr, Effect, Equal, Function as Fn, Hash, Schema } from "effect";
-import { trimTrailingSlashes } from "../utils/TrailingSlash.js";
-import { ChangesetConfigFile, SilkChangesetConfigFile } from "./VersioningSchemas.js";
 
 // ── SilkPublishConfig input target schemas (module-local) ─────────────────────
 

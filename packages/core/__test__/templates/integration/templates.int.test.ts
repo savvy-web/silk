@@ -15,7 +15,7 @@ import {
 	createTurboWorkspace,
 	createVsCode,
 	createWorkspace,
-} from "../../src/index.js";
+} from "../../../src/index.js";
 
 describe("template snapshots", () => {
 	it("package-json: full ecosystem package", () => {

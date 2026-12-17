@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createTurboRoot, createTurboWorkspace } from "../src/lib/turbo/index.js";
+import { createTurboRoot, createTurboWorkspace } from "../../src/templates/turbo/index.js";
 
 describe("turbo root template", () => {
 	it("creates root turbo.json with schema and tasks", () => {

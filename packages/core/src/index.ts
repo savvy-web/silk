@@ -50,6 +50,32 @@ export {
 	savvyToolchainCheck,
 } from "./schemas/SavvySections.js";
 export { ChangesetConfigFile, SilkChangesetConfigFile } from "./schemas/VersioningSchemas.js";
-export { AnalyzedWorkspace, SilkPublishConfig, WorkspaceAnalysis } from "./schemas/WorkspaceAnalysisSchemas.js";
+// ── Templates (formerly @savvy-web/templates) ──
+export type { BiomeOptionsType } from "./templates/biome/index.js";
+export { BiomeOptions, createBiome } from "./templates/biome/index.js";
+export type { ChangesetOptionsType } from "./templates/changeset/index.js";
+export { ChangesetOptions, createChangeset } from "./templates/changeset/index.js";
+export type { GitignoreOptionsType } from "./templates/gitignore/index.js";
+export { GitignoreOptions, createGitignore } from "./templates/gitignore/index.js";
+export type { PackageJsonOptionsType } from "./templates/package-json/index.js";
+export { PackageJsonOptions, createPackageJson } from "./templates/package-json/index.js";
+export type { PnpmWorkspaceOptionsType } from "./templates/pnpm/index.js";
+export { PnpmWorkspaceOptions, createPnpmWorkspace } from "./templates/pnpm/index.js";
+export type { ReadmeOptionsType } from "./templates/readme/index.js";
+export { ReadmeOptions, createReadme } from "./templates/readme/index.js";
+export type { TsConfigOptionsType } from "./templates/tsconfig/index.js";
+export { TsConfigOptions, createTsConfig } from "./templates/tsconfig/index.js";
+export type { TurboRootOptionsType, TurboWorkspaceOptionsType } from "./templates/turbo/index.js";
+export {
+	TurboRootOptions,
+	TurboWorkspaceOptions,
+	createTurboRoot,
+	createTurboWorkspace,
+} from "./templates/turbo/index.js";
+export type { Template, TemplateEntry, UpdateTemplate } from "./templates/types.js";
+export type { VsCodeOptionsType } from "./templates/vscode/index.js";
+export { VsCodeOptions, createVsCode } from "./templates/vscode/index.js";
+export type { WorkspaceOptionsType } from "./templates/workspace/index.js";
+export { WorkspaceOptions, createWorkspace } from "./templates/workspace/index.js";
 // ── Utilities ──────────────────────────────────────────────────
 export { trimTrailingSlashes } from "./utils/TrailingSlash.js";

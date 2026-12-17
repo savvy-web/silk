@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Template, TemplateEntry, UpdateTemplate } from "../src/lib/types.js";
+import type { Template, TemplateEntry, UpdateTemplate } from "../../src/templates/types.js";
 
 describe("TemplateEntry", () => {
 	it("has required shape", () => {

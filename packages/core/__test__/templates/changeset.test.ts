@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createChangeset } from "../src/lib/changeset/index.js";
+import { createChangeset } from "../../src/templates/changeset/index.js";
 
 describe("changeset template", () => {
 	it("creates changeset config with defaults", () => {

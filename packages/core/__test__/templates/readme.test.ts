@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createReadme } from "../src/lib/readme/index.js";
+import { createReadme } from "../../src/templates/readme/index.js";
 
 describe("readme template", () => {
 	it("creates README with name as h1", () => {

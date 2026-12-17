@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createGitignore } from "../src/lib/gitignore/index.js";
+import { createGitignore } from "../../src/templates/gitignore/index.js";
 
 describe("gitignore template", () => {
 	it("creates .gitignore with all default sections", () => {

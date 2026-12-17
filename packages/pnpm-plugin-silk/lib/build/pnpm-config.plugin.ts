@@ -47,11 +47,6 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					peer: { value: "^15.0.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
-				"@savvy-web/templates": {
-					dependency: "^2.0.13",
-					peer: { value: "^2.0.0", strategy: "lock-minor" },
-					source: "workspace",
-				},
 			},
 		},
 		lint: {

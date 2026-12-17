@@ -24,9 +24,8 @@ const projects = [
 	project("@savvy-web/cli", "packages/cli"),
 	project("@savvy-web/mcp", "packages/mcp"),
 	project("@savvy-web/silk", "packages/silk"),
-	project("@savvy-web/silk-core", "packages/silk-core"),
+	project("@savvy-web/silk-core", "packages/core"),
 	project("@savvy-web/silk-engine", "packages/engine"),
-	project("@savvy-web/templates", "packages/templates"),
 	project("@savvy-web/ai-plugins", "plugin"),
 	// The packed-install suite needs the network and is slow; its files run one at a time.
 	project("@e2e/silk", "e2e/silk", { fileParallelism: false }),
@@ -111,7 +110,7 @@ export default defineConfig({
 
 				// Silk-effects schema with complex optional/default branches that are not reached
 				// by the existing test suite (the test file covers the happy path).
-				"packages/silk-core/src/schemas/WorkspaceAnalysisSchemas.ts",
+				"packages/engine/src/schemas/WorkspaceAnalysisSchemas.ts",
 
 				// Lint CLI section helpers: pure template-string builders that are called only
 				// through the CLI integration path, not through the unit tests that moved with them.

@@ -12,7 +12,7 @@ const SRC_ROOT = join(import.meta.dirname, "..", "src");
  * `rootDir` check (TS6059) under the shared base config; the manual signature
  * below is the one line that must follow the scanner if it changes.
  */
-const SCANNER_PATH = join(import.meta.dirname, "..", "..", "silk-core", "__test__", "utils", "boundaries.ts");
+const SCANNER_PATH = join(import.meta.dirname, "..", "..", "core", "__test__", "utils", "boundaries.ts");
 const { readsProcess, forbiddenSpecifiers } = (await import(pathToFileURL(SCANNER_PATH).href)) as {
 	readonly readsProcess: (source: string) => boolean;
 	readonly forbiddenSpecifiers: (source: string) => ReadonlyArray<string>;

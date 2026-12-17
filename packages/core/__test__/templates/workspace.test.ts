@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createWorkspace } from "../src/lib/workspace/index.js";
+import { createWorkspace } from "../../src/templates/workspace/index.js";
 
 describe("workspace template", () => {
 	it("always includes core templates", () => {

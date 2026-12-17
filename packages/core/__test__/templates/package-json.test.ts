@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Schema } from "effect";
-import { PackageJsonOptions, createPackageJson } from "../src/lib/package-json/index.js";
+import { PackageJsonOptions, createPackageJson } from "../../src/templates/package-json/index.js";
 
 describe("package-json template", () => {
 	it("creates minimal package.json with required fields", () => {

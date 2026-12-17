@@ -45,15 +45,12 @@ export type {
 	SilkChangesetConfigFile,
 } from "@savvy-web/silk-core";
 export {
-	AnalyzedWorkspace,
 	LIFECYCLE_SCRIPTS_CONFIG_KEY,
 	SavvyBaseSection,
 	SavvyHooksSection,
 	SavvyInstallSection,
 	SavvyOkfSection,
 	SavvyToolchainSection,
-	SilkPublishConfig,
-	WorkspaceAnalysis,
 	publishesBuiltLinkDirectory,
 	savvyBasePreamble,
 	savvyHooksHygiene,
@@ -65,6 +62,7 @@ export {
 	savvyToolchainCheck,
 } from "@savvy-web/silk-core";
 // biome-ignore-end assist/source/organizeImports: end of the silk-core re-export blocks
+export { AnalyzedWorkspace, SilkPublishConfig, WorkspaceAnalysis } from "./schemas/WorkspaceAnalysisSchemas.js";
 /**
  * Section-aware changesets business logic — config inspection, branch analysis,
  * changeset linting, and release planning over the genuine `@changesets` engine.

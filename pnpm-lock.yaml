@@ -251,9 +251,6 @@ catalogs:
     '@effected/npm':
       specifier: ^0.40.2
       version: 0.40.2
-    '@effected/package-json':
-      specifier: ^0.35.8
-      version: 0.35.8
     '@effected/runtimes':
       specifier: ^0.25.0
       version: 0.25.0
@@ -577,7 +574,7 @@ importers:
         version: link:../../packages/silk
       '@savvy-web/silk-core':
         specifier: workspace:*
-        version: link:../../packages/silk-core
+        version: link:../../packages/core
       '@savvy-web/silk-engine':
         specifier: workspace:*
         version: link:../../packages/engine
@@ -749,6 +746,49 @@ importers:
         specifier: catalog:vitest
         version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-istanbul@5.1.2)(@vitest/coverage-v8@5.1.2)(vite@8.4.3(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
+  packages/core:
+    dependencies:
+      '@effected/github-references':
+        specifier: catalog:effected:exact
+        version: 0.16.0(effect@4.2.1)
+      '@effected/package-json':
+        specifier: catalog:effected:exact
+        version: 0.35.8(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
+      '@effected/yaml':
+        specifier: catalog:effected:exact
+        version: 0.34.1(effect@4.2.1)
+    devDependencies:
+      '@effect/vitest':
+        specifier: catalog:effected
+        version: 4.2.1(effect@4.2.1)(vitest@5.1.2)
+      '@effected/templates':
+        specifier: catalog:effected
+        version: 0.24.1(effect@4.2.1)
+      '@effected/workspaces':
+        specifier: catalog:effected
+        version: 0.52.6(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
+      '@types/node':
+        specifier: catalog:effected
+        version: 26.6.12
+      effect:
+        specifier: catalog:effected
+        version: 4.2.1
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      fast-check:
+        specifier: ^4.11.0
+        version: 4.11.0
+      tsx:
+        specifier: catalog:effected
+        version: 4.23.16
+      typescript:
+        specifier: catalog:effected
+        version: 7.1.0-beta
+      vitest:
+        specifier: catalog:vitest
+        version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-istanbul@5.1.2)(@vitest/coverage-v8@5.1.2)(vite@8.4.3(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
   packages/engine:
     dependencies:
       '@effected/files':
@@ -783,7 +823,7 @@ importers:
         version: 0.34.1(effect@4.2.1)
       '@savvy-web/silk-core':
         specifier: workspace:*
-        version: link:../silk-core
+        version: link:../core
       import-meta-resolve:
         specifier: ^4.2.0
         version: 4.2.0
@@ -1076,65 +1116,6 @@ importers:
         specifier: catalog:vitest
         version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-istanbul@5.1.2)(@vitest/coverage-v8@5.1.2)(vite@8.4.3(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
-  packages/silk-core:
-    dependencies:
-      '@effected/github-references':
-        specifier: catalog:effected:exact
-        version: 0.16.0(effect@4.2.1)
-    devDependencies:
-      '@effect/vitest':
-        specifier: catalog:effected
-        version: 4.2.1(effect@4.2.1)(vitest@5.1.2)
-      '@effected/templates':
-        specifier: catalog:effected
-        version: 0.24.1(effect@4.2.1)
-      '@effected/workspaces':
-        specifier: catalog:effected
-        version: 0.52.6(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
-      '@types/node':
-        specifier: catalog:effected
-        version: 26.6.12
-      effect:
-        specifier: catalog:effected
-        version: 4.2.1
-      fast-check:
-        specifier: ^4.11.0
-        version: 4.11.0
-      typescript:
-        specifier: catalog:effected
-        version: 7.1.0-beta
-      vitest:
-        specifier: catalog:vitest
-        version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-istanbul@5.1.2)(@vitest/coverage-v8@5.1.2)(vite@8.4.3(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
-
-  packages/templates:
-    dependencies:
-      '@effected/package-json':
-        specifier: catalog:effected
-        version: 0.35.8(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
-      '@effected/yaml':
-        specifier: catalog:effected
-        version: 0.34.1(effect@4.2.1)
-    devDependencies:
-      '@effect/vitest':
-        specifier: catalog:effected
-        version: 4.2.1(effect@4.2.1)(vitest@5.1.2)
-      '@types/node':
-        specifier: catalog:effected
-        version: 26.6.12
-      effect:
-        specifier: catalog:effected
-        version: 4.2.1
-      tsx:
-        specifier: catalog:effected
-        version: 4.23.16
-      typescript:
-        specifier: catalog:effected
-        version: 7.1.0-beta
-      vitest:
-        specifier: catalog:vitest
-        version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-istanbul@5.1.2)(@vitest/coverage-v8@5.1.2)(vite@8.4.3(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
-
   plugin:
     devDependencies:
       '@effected/templates':
@@ -1145,7 +1126,7 @@ importers:
         version: 0.52.6(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
       '@savvy-web/silk-core':
         specifier: workspace:*
-        version: link:../packages/silk-core
+        version: link:../packages/core
       effect:
         specifier: catalog:effected
         version: 4.2.1

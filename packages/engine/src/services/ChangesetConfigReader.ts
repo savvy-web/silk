@@ -4,14 +4,19 @@ import { Context, Effect, FileSystem, Layer, Schema } from "effect";
 /**
  * Substrings that identify a Silk changelog adapter entry in `.changeset/config.json`.
  *
- * `@savvy-web/changelog` is the canonical standalone changelog id that `savvy init`
- * now writes. The two legacy forms — the original standalone package
- * (`@savvy-web/changesets/changelog`) and the consolidated Silk re-export
- * (`@savvy-web/silk/changesets/changelog`) — remain accepted for configs written
- * before the rename. The `/silk/` segment in the consolidated path breaks the
+ * `@savvy-web/silk/changelog` is the canonical changelog id that `savvy init` now
+ * writes. Three earlier forms remain accepted for configs written before it: the
+ * standalone `@savvy-web/changelog` package it replaced, the original standalone
+ * package (`@savvy-web/changesets/changelog`) and the consolidated Silk re-export
+ * (`@savvy-web/silk/changesets/changelog`). The `/silk/` segment in the consolidated path breaks the
  * `@savvy-web/changesets` substring, so each form needs its own marker.
  */
-const SILK_CHANGELOG_MARKERS = ["@savvy-web/changelog", "@savvy-web/changesets", "@savvy-web/silk/changesets"] as const;
+const SILK_CHANGELOG_MARKERS = [
+	"@savvy-web/silk/changelog",
+	"@savvy-web/changelog",
+	"@savvy-web/changesets",
+	"@savvy-web/silk/changesets",
+] as const;
 
 function matchesSilkMarker(value: string): boolean {
 	return SILK_CHANGELOG_MARKERS.some((marker) => value.includes(marker));

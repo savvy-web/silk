@@ -52,13 +52,17 @@ import { Report } from "../../../internal/report.js";
 const { LegacyVersionFilesSchema } = Changesets;
 
 /**
- * Canonical changelog formatter written by `init` — the standalone
- * `@savvy-web/changelog` package (hoisted by pnpm-plugin-silk as a silk
- * peer companion; also bundled by silk-release-action's native versioning).
+ * Canonical changelog formatter written by `init` — the `./changelog` export of
+ * `@savvy-web/silk`, the one package a repository installs, so changesets
+ * resolves it from the root with no hoisting.
  */
-const CHANGELOG_ENTRY = "@savvy-web/changelog";
-/** Prior canonical (silk shim subpath) and pre-merge standalone formatter; still accepted by `check`. */
-const LEGACY_CHANGELOG_ENTRIES = ["@savvy-web/silk/changesets/changelog", "@savvy-web/changesets/changelog"] as const;
+const CHANGELOG_ENTRY = "@savvy-web/silk/changelog";
+/** Earlier canonical ids (the standalone package, the silk shim subpath, the pre-merge package); still accepted by `check`. */
+const LEGACY_CHANGELOG_ENTRIES = [
+	"@savvy-web/changelog",
+	"@savvy-web/silk/changesets/changelog",
+	"@savvy-web/changesets/changelog",
+] as const;
 /** Changelog formatters `check` treats as valid (canonical + legacy). */
 const ACCEPTED_CHANGELOG_ENTRIES: readonly string[] = [CHANGELOG_ENTRY, ...LEGACY_CHANGELOG_ENTRIES];
 
@@ -588,9 +592,9 @@ export function checkChangesetDir(root: string): CheckIssue[] {
 /**
  * Check that `.changeset/config.json` exists and has the correct changelog entry.
  *
- * Verifies that the `changelog` field points to the standalone
- * `\@savvy-web/changelog` package (the prior silk shim subpath
- * `\@savvy-web/silk/changesets/changelog` and the pre-merge
+ * Verifies that the `changelog` field points to `\@savvy-web/silk/changelog`
+ * (the standalone `\@savvy-web/changelog` package it replaced, the prior silk
+ * shim subpath `\@savvy-web/silk/changesets/changelog` and the pre-merge
  * `\@savvy-web/changesets/changelog` are still accepted) and that the embedded
  * `repo` value matches `repoSlug`.
  *

@@ -6,7 +6,7 @@
 
 The `changelog` field is a two-element array: `[id, options]`.
 
-- Element 0 is the resolvable module id — `"@savvy-web/changelog"`, the installable identity of the Silk changelog formatter.
+- Element 0 is the resolvable module id — `"@savvy-web/silk/changelog"`, the `./changelog` export of `@savvy-web/silk`, which a repository installs anyway. `savvy check` still accepts the older `"@savvy-web/changelog"`.
 - Element 1 is the Silk-custom options object. Every field inside it is opaque to the stock `@changesets/config` schema; only Silk tooling validates it.
 
 A representative config:
@@ -15,7 +15,7 @@ A representative config:
 {
   "$schema": "https://unpkg.com/@changesets/config@4.0.0-next.6/schema.json",
   "changelog": [
-    "@savvy-web/changelog",
+    "@savvy-web/silk/changelog",
     {
       "repo": "owner/repo",
       "packages": {

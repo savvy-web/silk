@@ -310,7 +310,7 @@ describe("handleConfig", () => {
 			const written = getWritten(calls, 0);
 			const config = JSON.parse(written);
 			expect(config.$schema).toContain("@changesets/config");
-			expect(config.changelog).toEqual(["@savvy-web/changelog", { repo: "savvy-web/changesets" }]);
+			expect(config.changelog).toEqual(["@savvy-web/silk/changelog", { repo: "savvy-web/changesets" }]);
 			expect(config.commit).toBe(false);
 			expect(config.access).toBe("restricted");
 			expect(config.baseBranch).toBe("main");
@@ -340,7 +340,7 @@ describe("handleConfig", () => {
 
 			const calls = vi.mocked(writeFileSync).mock.calls;
 			const config = JSON.parse(getWritten(calls, 0));
-			expect(config.changelog).toEqual(["@savvy-web/changelog", { repo: "org/repo" }]);
+			expect(config.changelog).toEqual(["@savvy-web/silk/changelog", { repo: "org/repo" }]);
 			// Preserved existing values
 			expect(config.commit).toBe(true);
 			expect(config.access).toBe("public");
@@ -404,14 +404,14 @@ describe("handleConfig", () => {
 			// Force writes full defaults — existing commit/baseBranch are replaced
 			expect(config.commit).toBe(false);
 			expect(config.baseBranch).toBe("main");
-			expect(config.changelog).toEqual(["@savvy-web/changelog", { repo: "org/repo" }]);
+			expect(config.changelog).toEqual(["@savvy-web/silk/changelog", { repo: "org/repo" }]);
 		}),
 	);
 
 	it.effect("leaves an up-to-date config.json unwritten (#888)", () =>
 		Effect.gen(function* () {
 			const text =
-				'{\n\t"changelog": ["@savvy-web/changelog", { "repo": "org/repo" }],\n\t"ignore": ["playground", "docs"]\n}\n';
+				'{\n\t"changelog": ["@savvy-web/silk/changelog", { "repo": "org/repo" }],\n\t"ignore": ["playground", "docs"]\n}\n';
 			vi.mocked(existsSync).mockReturnValue(true);
 			vi.mocked(readFileSync).mockReturnValue(text);
 
@@ -425,7 +425,7 @@ describe("handleConfig", () => {
 	it.effect("keeps the layout of keys it does not patch (#888)", () =>
 		Effect.gen(function* () {
 			const text =
-				'{\n\t"changelog": ["@savvy-web/changelog", { "repo": "old/repo" }],\n\t"ignore": ["playground", "docs"]\n}\n';
+				'{\n\t"changelog": ["@savvy-web/silk/changelog", { "repo": "old/repo" }],\n\t"ignore": ["playground", "docs"]\n}\n';
 			vi.mocked(existsSync).mockReturnValue(true);
 			vi.mocked(readFileSync).mockReturnValue(text);
 			vi.mocked(writeFileSync).mockReturnValue(undefined);
@@ -436,7 +436,7 @@ describe("handleConfig", () => {
 			const written = getWritten(vi.mocked(writeFileSync).mock.calls, 0);
 			expect(written).toContain('"ignore": ["playground", "docs"]');
 			expect(written.endsWith("}\n")).toBe(true);
-			expect(JSON.parse(written).changelog).toEqual(["@savvy-web/changelog", { repo: "org/repo" }]);
+			expect(JSON.parse(written).changelog).toEqual(["@savvy-web/silk/changelog", { repo: "org/repo" }]);
 		}),
 	);
 
@@ -455,7 +455,9 @@ describe("handleConfig", () => {
 			const written = getWritten(vi.mocked(writeFileSync).mock.calls, 0);
 			// Exactly the two leaves change; every other byte is the original's.
 			expect(written).toBe(
-				text.replace('"@savvy-web/changesets/changelog"', '"@savvy-web/changelog"').replace("old/repo", "org/repo"),
+				text
+					.replace('"@savvy-web/changesets/changelog"', '"@savvy-web/silk/changelog"')
+					.replace("old/repo", "org/repo"),
 			);
 		}),
 	);

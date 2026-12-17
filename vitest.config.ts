@@ -20,7 +20,6 @@ const project = (name: string, dir: string, test: TestProjectInlineConfiguration
 
 const projects = [
 	project("@savvy-web/silk-action", "action", { globalSetup: ["action/vitest.setup.ts"], pool: "forks" }),
-	project("@savvy-web/changelog", "packages/changelog"),
 	project("@savvy-web/cli", "packages/cli"),
 	project("@savvy-web/mcp", "packages/mcp"),
 	project("@savvy-web/silk", "packages/silk"),

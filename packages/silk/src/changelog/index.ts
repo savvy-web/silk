@@ -1,5 +1,5 @@
 /**
- * The silk changelog generator as a standalone installable package — the
+ * The silk changelog generator, served as `@savvy-web/silk/changelog` — the
  * canonical `changelog` id for `.changeset/config.json`. Thin wrapper over
  * `@savvy-web/silk-engine`' changelog functions; silk-engine remains the
  * single source of truth.
@@ -29,6 +29,6 @@ const changelogFunctions: ChangelogFunctions = Changesets.makeChangelogFunctions
 	logMode: logMode(),
 	// Commit metadata from GitHub when GITHUB_TOKEN is set; without one the engine
 	// warns once that attribution is off and lines render without it.
-	changelogInfo: Changesets.changelogInfoFromEnv(process.env, { userAgent: "@savvy-web/changelog" }),
+	changelogInfo: Changesets.changelogInfoFromEnv(process.env, { userAgent: "@savvy-web/silk/changelog" }),
 });
 export default changelogFunctions;

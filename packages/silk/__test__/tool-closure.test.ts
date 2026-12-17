@@ -2,7 +2,7 @@
  * The tool closure is sealed: what a released `savvy` / `savvy-mcp` runs is
  * exactly what it was tested with, whatever the kit or Effect publishes later.
  *
- * - The tools (silk, the carrier, and the cli/mcp/changelog it pins) take every
+ * - The tools (silk, the carrier, and the cli/mcp it pins) take every
  *   `effect` / `@effect/*` / `@effected/*` dependency through
  *   `catalog:effected:exact`, which publishes a plain version. `catalog:effected`
  *   publishes the catalog's caret, which lets a kit patch reach an installed tool
@@ -26,7 +26,7 @@ import { dirname, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const REPO_ROOT = resolve(import.meta.dirname, "../../..");
-const TOOLS = ["silk", "cli", "mcp", "changelog"] as const;
+const TOOLS = ["silk", "cli", "mcp"] as const;
 const ENGINE = ["engine", "core"] as const;
 
 const KIT = /^(effect$|@effect\/|@effected\/)/;
@@ -124,7 +124,7 @@ describe("tool closure", () => {
 	it("every in-repo dependency inside the closure is workspace:*", () => {
 		const { offenders, checked } = checkSpecs([...tools, ...engine], INTERNAL, "workspace:*", "dependencies");
 		expect(offenders).toEqual([]);
-		expect(checked).toBeGreaterThanOrEqual(8);
+		expect(checked).toBeGreaterThanOrEqual(6);
 	});
 
 	it("the engine's kit peers stay catalog:effected:peers ranges, so library consumers dedupe", () => {

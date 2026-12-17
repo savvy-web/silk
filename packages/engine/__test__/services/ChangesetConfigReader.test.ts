@@ -140,6 +140,20 @@ describe("ChangesetConfigReader", () => {
 			}),
 		);
 
+		it.effect("detects Silk config for the @savvy-web/silk/changelog subpath adapter", () =>
+			Effect.gen(function* () {
+				const config = {
+					changelog: "@savvy-web/silk/changelog",
+					baseBranch: "main",
+				};
+				const files = { [CONFIG_PATH]: JSON.stringify(config) };
+
+				const result = yield* runWith(files, ChangesetConfigReader.pipe(Effect.andThen((reader) => reader.read(ROOT))));
+
+				expect((result as { _isSilk?: boolean })._isSilk).toBe(true);
+			}),
+		);
+
 		it.effect(
 			"detects Silk config when changelog array uses @savvy-web/silk/changesets/changelog as first element",
 			() =>

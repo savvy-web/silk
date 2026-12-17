@@ -454,9 +454,6 @@ importers:
       '@okfit/plugin':
         specifier: catalog:okfit
         version: 0.6.16(@effected/memfs@0.35.0(effect@4.2.1))(@types/react@19.3.4)(redis@6.4.0)
-      '@savvy-web/changelog':
-        specifier: workspace:*
-        version: link:packages/changelog
       '@savvy-web/silk':
         specifier: workspace:*
         version: link:packages/silk
@@ -548,9 +545,6 @@ importers:
       '@effected/workspaces':
         specifier: file:../../../../spencerbeggs/effected/packages/workspaces/dist/prod/npm/pkg
         version: file:../../spencerbeggs/effected/packages/workspaces/dist/prod/npm/pkg(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
-      '@savvy-web/changelog':
-        specifier: workspace:*
-        version: link:../../packages/changelog
       '@savvy-web/cli':
         specifier: workspace:*
         version: link:../../packages/cli
@@ -575,70 +569,6 @@ importers:
       typescript:
         specifier: catalog:effected
         version: 7.1.0-beta
-
-  packages/changelog:
-    dependencies:
-      '@effect/platform-node':
-        specifier: catalog:effected:exact
-        version: 4.2.1(effect@4.2.1)(redis@6.4.0)
-      '@effected/changesets':
-        specifier: catalog:effected:exact
-        version: 0.21.0(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@effected/markdown-lint@0.5.5(@effected/toml@0.24.0(effect@4.2.1))(effect@4.2.1))(@effected/markdown@0.41.0(@effected/jsonc@0.27.0(effect@4.2.1))(@effected/toml@0.24.0(effect@4.2.1))(@effected/yaml@0.34.1(effect@4.2.1))(effect@4.2.1))(@effected/npm@0.40.2(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@effected/semver@0.26.0(effect@4.2.1))(effect@4.2.1))(effect@4.2.1)
-      '@effected/commands':
-        specifier: catalog:effected:exact
-        version: 0.28.0(effect@4.2.1)
-      '@effected/git':
-        specifier: file:../../../../spencerbeggs/effected/packages/git/dist/prod/npm/pkg
-        version: file:../../spencerbeggs/effected/packages/git/dist/prod/npm/pkg(effect@4.2.1)
-      '@effected/github':
-        specifier: catalog:effected:exact
-        version: 0.40.0(effect@4.2.1)
-      '@effected/jsonc':
-        specifier: catalog:effected:exact
-        version: 0.27.0(effect@4.2.1)
-      '@effected/markdown':
-        specifier: catalog:effected:exact
-        version: 0.41.0(@effected/jsonc@0.27.0(effect@4.2.1))(@effected/toml@0.24.0(effect@4.2.1))(@effected/yaml@0.34.1(effect@4.2.1))(effect@4.2.1)
-      '@effected/markdown-lint':
-        specifier: catalog:effected:exact
-        version: 0.5.5(@effected/toml@0.24.0(effect@4.2.1))(effect@4.2.1)
-      '@effected/npm':
-        specifier: catalog:effected:exact
-        version: 0.40.2(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@effected/semver@0.26.0(effect@4.2.1))(effect@4.2.1)
-      '@effected/semver':
-        specifier: catalog:effected:exact
-        version: 0.26.0(effect@4.2.1)
-      '@effected/templates':
-        specifier: catalog:effected:exact
-        version: 0.24.1(effect@4.2.1)
-      '@effected/toml':
-        specifier: catalog:effected:exact
-        version: 0.24.0(effect@4.2.1)
-      '@effected/workspaces':
-        specifier: file:../../../../spencerbeggs/effected/packages/workspaces/dist/prod/npm/pkg
-        version: file:../../spencerbeggs/effected/packages/workspaces/dist/prod/npm/pkg(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
-      '@effected/yaml':
-        specifier: catalog:effected:exact
-        version: 0.34.1(effect@4.2.1)
-      '@savvy-web/silk-engine':
-        specifier: workspace:*
-        version: link:../engine
-      effect:
-        specifier: catalog:effected:exact
-        version: 4.2.1
-    devDependencies:
-      '@types/node':
-        specifier: catalog:effected
-        version: 26.6.12
-      tsx:
-        specifier: catalog:effected
-        version: 4.23.16
-      typescript:
-        specifier: catalog:effected
-        version: 7.1.0-beta
-      vitest:
-        specifier: catalog:vitest
-        version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-istanbul@5.1.2)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
   packages/cli:
     dependencies:
@@ -1027,9 +957,6 @@ importers:
       '@effected/yaml':
         specifier: catalog:effected:exact
         version: 0.34.1(effect@4.2.1)
-      '@savvy-web/changelog':
-        specifier: workspace:*
-        version: link:../changelog
       '@savvy-web/cli':
         specifier: workspace:*
         version: link:../cli

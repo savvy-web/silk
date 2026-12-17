@@ -1,7 +1,7 @@
 {
 	"layers": [
 		["@savvy-web/silk"],
-		["@savvy-web/cli", "@savvy-web/mcp", "@savvy-web/changelog"],
+		["@savvy-web/cli", "@savvy-web/mcp"],
 		["@savvy-web/silk-engine"],
 		["@savvy-web/silk-core"]
 	],

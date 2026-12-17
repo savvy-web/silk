@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import changelogFunctions from "../src/index.js";
+import changelogFunctions from "../../src/changelog/index.js";
 
-describe("@savvy-web/changelog", () => {
+describe("@savvy-web/silk/changelog", () => {
 	it("default-exports a ChangelogFunctions object built by the silk-engine factory", () => {
 		expect(typeof changelogFunctions.getReleaseLine).toBe("function");
 		expect(typeof changelogFunctions.getDependencyReleaseLine).toBe("function");
@@ -25,7 +25,7 @@ describe("@savvy-web/changelog", () => {
 			vi.resetModules();
 			vi.stubEnv("GITHUB_TOKEN", undefined);
 			for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
-			const { default: fns } = await import("../src/index.js");
+			const { default: fns } = await import("../../src/changelog/index.js");
 			const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 			try {
 				const line = await fns.getReleaseLine(

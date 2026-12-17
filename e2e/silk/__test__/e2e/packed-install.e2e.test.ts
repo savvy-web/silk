@@ -34,6 +34,7 @@
  * @module-tag e2e
  */
 
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { NodeServices } from "@effect/platform-node";
@@ -51,7 +52,6 @@ const CARRIER = "@savvy-web/silk";
 
 /** What `closure: "auto"` must plan: the carrier first, then its runtime workspace closure. */
 const EXPECTED_CLOSURE = [
-	"@savvy-web/changelog",
 	"@savvy-web/cli",
 	"@savvy-web/mcp",
 	"@savvy-web/silk",
@@ -59,8 +59,14 @@ const EXPECTED_CLOSURE = [
 	"@savvy-web/silk-engine",
 ];
 
-/** The four packages silk declares as exact-pinned regular `dependencies`. */
-const PINNED = ["@savvy-web/cli", "@savvy-web/mcp", "@savvy-web/changelog", "@savvy-web/silk-engine"] as const;
+/** The three packages silk declares as exact-pinned regular `dependencies`. */
+const PINNED = ["@savvy-web/cli", "@savvy-web/mcp", "@savvy-web/silk-engine"] as const;
+
+/** What changesets does with `.changeset/config.json`'s changelog id: import it from the consumer root. */
+const CHANGELOG_PROBE = [
+	'const m = await import("@savvy-web/silk/changelog");',
+	'process.stdout.write([typeof m.default.getReleaseLine, typeof m.default.getDependencyReleaseLine].join(","));',
+].join(" ");
 
 /** Which package may own each `.bin` slot: the carrier, or the front end that shares the name. */
 const SLOT_OWNERS: Record<string, ReadonlyArray<string>> = {
@@ -119,7 +125,6 @@ const readVersion = (dir: string): string =>
 const SOURCE_VERSIONS: Record<(typeof PINNED)[number], string> = {
 	"@savvy-web/cli": readVersion("packages/cli"),
 	"@savvy-web/mcp": readVersion("packages/mcp"),
-	"@savvy-web/changelog": readVersion("packages/changelog"),
 	"@savvy-web/silk-engine": readVersion("packages/engine"),
 };
 const SILK_VERSION = readVersion("packages/silk");
@@ -203,6 +208,18 @@ describe.skipIf(!RUNNABLE)("silk packed install outside the workspace", () => {
 					assert.strictEqual(own.exitCode, 0, `${pm}: carrier savvy --version\n${own.stderr}`);
 					assert.match(own.stdout.trim(), /^savvy v\d+\.\d+\.\d+ via @savvy-web\/silk \d+\.\d+\.\d+$/, pm);
 					assert.isTrue(own.stdout.trim().endsWith(CARRIER_SUFFIX), `${pm}: ${own.stdout}`);
+
+					// The changelog id a consumer's .changeset/config.json names resolves from its root.
+					const changelog = yield* Effect.sync(() =>
+						execFileSync("node", ["--input-type=module", "-e", CHANGELOG_PROBE], {
+							cwd: consumer.directory,
+							env: Object.fromEntries(
+								Object.entries({ ...process.env, ...BIN_ENV }).filter(([, value]) => value !== undefined),
+							),
+							encoding: "utf8",
+						}),
+					);
+					assert.strictEqual(changelog, "function,function", `${pm}: @savvy-web/silk/changelog`);
 
 					// What a user's MCP client launching `savvy-mcp` gets.
 					const typedMcp = yield* McpProbe.initialize(consumer.command("savvy-mcp", [], { env: BIN_ENV })).pipe(

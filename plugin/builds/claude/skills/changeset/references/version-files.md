@@ -26,7 +26,7 @@ An older, deprecated shape is still accepted: a flat top-level `versionFiles` ar
 ```jsonc
 {
   "changelog": [
-    "@savvy-web/changelog",
+    "@savvy-web/silk/changelog",
     {
       "repo": "owner/repo",
       "versionFiles": [

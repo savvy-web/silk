@@ -22,6 +22,7 @@
 	"type": "module",
 	"exports": {
 		"./changesets/markdownlint": "./src/changesets/markdownlint.ts",
+		"./changelog": "./src/changelog/index.ts",
 		"./commitlint": "./src/commitlint/index.ts",
 		"./lint": "./src/lint/index.ts",
 		"./biome": "./public/biome/silk.json",
@@ -52,7 +53,6 @@
 		"@effected/toml": "catalog:effected:exact",
 		"@effected/workspaces": "catalog:effected:exact",
 		"@effected/yaml": "catalog:effected:exact",
-		"@savvy-web/changelog": "workspace:*",
 		"@savvy-web/cli": "workspace:*",
 		"@savvy-web/mcp": "workspace:*",
 		"@savvy-web/silk-engine": "workspace:*",

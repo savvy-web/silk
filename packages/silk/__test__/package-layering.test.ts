@@ -1,6 +1,6 @@
 /**
  * The repo's package graph honours the committed layering in `../layers.json`:
- * L4 silk → L3 cli/mcp/changelog → L2 silk-engine → L1 silk-core, with the
+ * L4 silk → L3 cli/mcp → L2 silk-engine → L1 silk-core, with the
  * build tooling band beside them and the `@e2e/*` harness and the private
  * root unconstrained. It lives in silk because silk is the top of that graph.
  *

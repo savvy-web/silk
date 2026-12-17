@@ -17,11 +17,6 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 		 */
 		silk: {
 			packages: {
-				"@savvy-web/changelog": {
-					dependency: "^1.0.52",
-					peer: { value: "^1.0.0", strategy: "lock-minor" },
-					source: "workspace",
-				},
 				"@savvy-web/cli": {
 					dependency: "^3.9.14",
 					peer: { value: "^3.9.0", strategy: "lock-minor" },
@@ -158,21 +153,12 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 			// @savvy-web/cli and @savvy-web/mcp are gone from `value` below (silk
 			// now owns the `savvy`/`savvy-mcp` bins itself as shims, systems#631),
 			// so there is nothing left to exclude for either of them here.
-			// @savvy-web/changelog stays excluded HERE: the hub declares it as a root
-			// devDependency (a workspace link the changesets engine resolves by id from
-			// the root); a public hoist would shadow that link with a second copy.
-			"savvy-web-systems": ["@savvy-web/changelog"],
 		},
 		value: [
 			"@changesets/cli",
 			"@commitlint/cli",
 			"@commitlint/config-conventional",
 			"@commitlint/cz-commitlint",
-			// Resolved BY ID, not a bin: the changesets engine looks up the
-			// changelog id named in .changeset/config.json from the consumer
-			// root, so it must be reachable there — unlike cli/mcp (removed;
-			// silk now carries their bins itself), this is a resolution need.
-			"@savvy-web/changelog",
 			"husky",
 			"lint-staged",
 			"markdownlint-cli2",

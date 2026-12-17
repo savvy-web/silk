@@ -148,7 +148,7 @@ Write for the person reading GitHub release notes, not the engineer who made the
 
 ```markdown
 ---
-"@savvy-web/changelog": patch
+"@savvy-web/silk": patch
 ---
 
 ## Bug Fixes

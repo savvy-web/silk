@@ -48,7 +48,6 @@
 	"devDependencies": {
 		"@effected/plugin": "catalog:effected:exact",
 		"@okfit/plugin": "catalog:okfit",
-		"@savvy-web/changelog": "workspace:*",
 		"@savvy-web/silk": "workspace:*",
 		"@vitest-agent/plugin": "catalog:vitest-agent",
 		"tsx": "catalog:effected"

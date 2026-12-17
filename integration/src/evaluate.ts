@@ -1,0 +1,61 @@
+/**
+ * Judges what the bot reported for a phase against what the scenario expects. Pure: no GitHub, no clock.
+ */
+import type { CheckRunRef } from "@effected/github";
+import type { Expectation } from "./scenario.js";
+
+/** The phases a scenario declares. */
+export type PhaseName = "checks" | "releasePr" | "publish" | "update";
+
+/** One expectation, with what was observed. `observed` is null when nothing was. */
+export interface ExpectationResult {
+	readonly name: string;
+	readonly expected: string;
+	readonly observed: string | null;
+	readonly ok: boolean;
+}
+
+/** The verdict on one phase. */
+export interface PhaseReport {
+	readonly phase: PhaseName;
+	readonly status: "pass" | "fail" | "pending";
+	readonly reason?: string;
+	readonly expectations: ReadonlyArray<ExpectationResult>;
+}
+
+/** What a run reports: its conclusion once completed, otherwise its status. */
+const observedOf = (run: CheckRunRef): string =>
+	run.status === "completed" ? (run.conclusion ?? "completed") : run.status;
+
+/**
+ * Judges the bot's check runs on `headSha`: only runs on that commit count, the newest (highest id) per name; every
+ * expected name must carry its conclusion, and any other bot run fails the phase as unexpected.
+ */
+export const evaluateChecks = (expect: Expectation, headSha: string, runs: ReadonlyArray<CheckRunRef>): PhaseReport => {
+	const newest = new Map<string, CheckRunRef>();
+	for (const run of runs) {
+		if (run.headSha !== headSha) continue;
+		const seen = newest.get(run.name);
+		if (seen === undefined || run.id > seen.id) newest.set(run.name, run);
+	}
+	const expectations: Array<ExpectationResult> = [];
+	for (const [name, expected] of Object.entries(expect.checks)) {
+		const run = newest.get(name);
+		const observed = run === undefined ? null : observedOf(run);
+		expectations.push({ name, expected, observed, ok: observed === expected });
+	}
+	for (const [name, run] of newest) {
+		if (!(name in expect.checks)) {
+			expectations.push({ name, expected: "absent", observed: observedOf(run), ok: false });
+		}
+	}
+	return { phase: "checks", status: expectations.every((e) => e.ok) ? "pass" : "fail", expectations };
+};
+
+/** A phase the bot does not handle yet. */
+export const pendingReport = (phase: PhaseName, reason: string): PhaseReport => ({
+	phase,
+	status: "pending",
+	reason,
+	expectations: [],
+});

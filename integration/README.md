@@ -1,0 +1,74 @@
+# Silk integration scenarios
+
+The scenario runner drives purpose-built test repositories through the staging Silk bot and checks what the bot reports against what each scenario expects. It catches contract breaks between Silk, the action and the bot that unit tests on either side cannot see.
+
+It is a private workspace package (`@integration/silk`). It is never published.
+
+## What a scenario is
+
+A scenario is a directory under `scenarios/`:
+
+- `scenario.json` names the test repository, how the run starts (today, opening a pull request), and what each phase must produce.
+- `files/` holds the files the run's commit adds to the repository, at the paths they take there.
+
+A run works like this:
+
+1. Read the repository's current `main`.
+2. Build one commit with the overlay through the GitHub API, so GitHub signs it. The commit carries a `Signed-off-by` trailer unless the scenario sets `"signoff": false`.
+3. Point a fresh branch `scenario/<name>/<run id>` at that commit, and open a pull request into `main`.
+4. Wait for the bot's `Savvy Web` check run on that commit to complete. The default deadline is 600 seconds per phase.
+5. Compare every check run the bot App created on that commit with the expectation.
+6. Close the pull request and delete the branch, whatever happened.
+
+Each scenario declares four phases: `checks`, `releasePr`, `publish` and `update`. A phase is either `active`, with an expectation, or `pending`, with a reason. The bot handles only pull-request checks today, so every other phase is `pending`. A pending phase is reported as pending and never as a pass.
+
+## Verdicts
+
+- A missing check run fails the phase. So does a wrong conclusion, or a bot check run the scenario did not expect.
+- No answer from the bot by the deadline fails the phase.
+- Cleanup that leaves the pull request open or the branch behind fails the scenario.
+- Any failed scenario makes the run exit 1. Pending phases do not.
+
+The runner never retries a scenario to get a pass, and never merges anything.
+
+## The allowlist
+
+The test repositories share the savvy-web org with real repositories, so the runner acts only on the repositories in `src/repos.ts`:
+
+- `savvy-web/silk-integration`
+- `savvy-web/silk-scenario-single`
+- `savvy-web/silk-scenario-private`
+- `savvy-web/silk-scenario-failures`
+
+A scenario naming any other repository fails to load, before any API call. Adding a test repository means adding it there in a reviewed change.
+
+## Adding a scenario
+
+1. Create `scenarios/<name>/scenario.json`. Its `name` must equal the directory name.
+2. Put the files the pull request should add under `scenarios/<name>/files/`.
+3. List the bot's check runs with the conclusion each must reach. Include `Savvy Web`, the bot's overall check.
+4. Add the name to the list in `__test__/scenarios.test.ts`.
+
+## Running it
+
+In CI, `.github/workflows/integration.yml` runs every scenario:
+
+- on demand, with an optional list of names;
+- on every push to `dev`;
+- after each staging deploy of the bot.
+
+Locally, set the runner App's credentials and the staging bot App's id:
+
+```bash
+export SILK_RUNNER_APP_ID=...
+export SILK_RUNNER_PRIVATE_KEY="$(cat runner.pem)"
+export SILK_BOT_APP_ID=...
+pnpm --filter @integration/silk run scenarios list
+pnpm --filter @integration/silk run scenarios run single-green --report report.json
+```
+
+`run` with no names runs every scenario.
+
+## Reading the report
+
+The markdown report has a table per scenario, with one row per expected or unexpected check run: what was expected, what was observed, and whether it matched. Pending phases and the cleanup outcome follow as lines. `--report` writes the same report as JSON, and CI uploads it as the `integration-report` artifact.

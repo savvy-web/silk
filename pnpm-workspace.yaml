@@ -71,6 +71,7 @@ nodeOptions: --import=tsx
 packages:
   - action
   - e2e/*
+  - integration
   - packages/*
   - plugin
 peerDependencyRules:

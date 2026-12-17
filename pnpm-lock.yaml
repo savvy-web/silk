@@ -585,6 +585,27 @@ importers:
         specifier: catalog:effected
         version: 7.1.0-beta
 
+  integration:
+    devDependencies:
+      '@effect/platform-node':
+        specifier: catalog:effected
+        version: 4.2.1(effect@4.2.1)(redis@6.4.0)
+      '@effect/vitest':
+        specifier: catalog:effected
+        version: 4.2.1(effect@4.2.1)(vitest@5.1.2)
+      '@effected/github':
+        specifier: catalog:effected
+        version: 0.40.0(effect@4.2.1)
+      '@types/node':
+        specifier: catalog:effected
+        version: 26.6.12
+      effect:
+        specifier: catalog:effected
+        version: 4.2.1
+      typescript:
+        specifier: catalog:effected
+        version: 7.1.0-beta
+
   packages/cli:
     dependencies:
       '@effect/platform-node':

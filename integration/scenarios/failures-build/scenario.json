@@ -1,0 +1,37 @@
+{
+	"name": "failures-build",
+	"repo": "savvy-web/silk-scenario-failures",
+	"trigger": {
+		"_tag": "open-pr",
+		"title": "fix: break the build on purpose",
+		"commitMessage": "fix: break the build on purpose"
+	},
+	"phases": {
+		"checks": {
+			"_tag": "active",
+			"expect": {
+				"checks": {
+					"Savvy Web": "failure",
+					"PR Title": "success",
+					"Conventional Commits": "success",
+					"DCO": "success",
+					"Markdown": "success",
+					"Code Quality": "success",
+					"Build": "failure"
+				}
+			}
+		},
+		"releasePr": {
+			"_tag": "pending",
+			"reason": "the bot does not handle this phase yet"
+		},
+		"publish": {
+			"_tag": "pending",
+			"reason": "the bot does not handle this phase yet"
+		},
+		"update": {
+			"_tag": "pending",
+			"reason": "the bot does not handle this phase yet"
+		}
+	}
+}

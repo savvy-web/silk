@@ -1,11 +1,12 @@
-/**
- * verbosity rule — advises when the body exceeds line or word thresholds.
- *
- * @internal
- */
+// verbosity rule — advises when the body exceeds line or word thresholds.
 import { Effect } from "effect";
 import type { Rule } from "./types.js";
 
+/**
+ * The input of the verbosity rule: the commit message.
+ *
+ * @public
+ */
 export interface VerbosityInput {
 	message: string;
 }
@@ -19,6 +20,8 @@ export interface VerbosityInput {
  * includes those two trailers. That is a 7-line message at the top of the
  * intended range, so 12 leaves headroom and fires only on a body that is
  * clearly past the format rather than at its boundary.
+ *
+ * @public
  */
 export const VERBOSITY_LINE_THRESHOLD = 12;
 
@@ -29,9 +32,16 @@ export const VERBOSITY_LINE_THRESHOLD = 12;
  * Five bullets at roughly 20 words each, plus trailers, lands near 110. A
  * two-paragraph prose body lands lower. 150 is the point past which a body
  * has stopped being a scannable index entry.
+ *
+ * @public
  */
 export const VERBOSITY_WORD_THRESHOLD = 150;
 
+/**
+ * Advises when a commit body runs past the line or word ceiling.
+ *
+ * @public
+ */
 export const verbosityRule: Rule<VerbosityInput, never> = {
 	id: "verbosity",
 	severity: "advise",

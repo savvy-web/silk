@@ -1,9 +1,7 @@
-/**
- * Handler for grep-visible text files.
- *
- * Fails when a tracked source file is not plain UTF-8 text that grep and
- * ripgrep will search (savvy-web/systems#388).
- */
+// Handler for grep-visible text files.
+//
+// Fails when a tracked source file is not plain UTF-8 text that grep and
+// ripgrep will search (savvy-web/systems#388).
 
 import type { GitCommandError, NotARepositoryError, UnknownRefError } from "@effected/git";
 import { Git } from "@effected/git";
@@ -30,7 +28,7 @@ export const TextFileViolationReason = Schema.Literals(["nul", "invalid-utf8"]);
 export type TextFileViolationReason = typeof TextFileViolationReason.Type;
 
 /**
- * The first occurrence of one {@link TextFileViolationReason} in a byte buffer.
+ * The first occurrence of one `TextFileViolationReason` in a byte buffer.
  *
  * @remarks
  * `offset` is the 0-based byte offset of the offending byte (for
@@ -51,7 +49,7 @@ export class TextFileViolation extends Schema.Class<TextFileViolation>("TextFile
 }) {}
 
 /**
- * A {@link TextFileViolation} found in a named file.
+ * A `TextFileViolation` found in a named file.
  *
  * @public
  */
@@ -76,25 +74,16 @@ export class TextFileFinding extends Schema.Class<TextFileFinding>("TextFileFind
 }
 
 /**
- * Base of {@link TextFileStagedReadError}, exported so downstream declaration
- * emit can name it (an unexported `Data.TaggedError` base fails TS4023 in any
- * package whose inferred types carry the error).
- *
- * @internal
- */
-export const TextFileStagedReadErrorBase = Data.TaggedError("TextFileStagedReadError");
-
-/**
  * A file's staged (index) content could not be read.
  *
  * @remarks
- * Raised by {@link TextFiles.readStaged} when `git cat-file` exits non-zero —
+ * Raised by `TextFiles.readStaged` when `git cat-file` exits non-zero —
  * typically because the path has no stage-0 index entry (never added, or
  * mid-merge), or the directory is not inside a git repository.
  *
  * @public
  */
-export class TextFileStagedReadError extends TextFileStagedReadErrorBase<{
+export class TextFileStagedReadError extends Data.TaggedError("TextFileStagedReadError")<{
 	readonly path: string;
 	readonly exitCode: number;
 	readonly stderr: string;
@@ -106,7 +95,7 @@ export class TextFileStagedReadError extends TextFileStagedReadErrorBase<{
 }
 
 /**
- * The outcome of {@link TextFiles.checkStagedFiles}: the findings in every
+ * The outcome of `TextFiles.checkStagedFiles`: the findings in every
  * staged blob that could be read, and a read error for each file that could
  * not.
  *
@@ -212,7 +201,7 @@ const locate = (bytes: Uint8Array, reason: TextFileViolationReason, offset: numb
  * without a staging conflict. The lint-staged handler shells out to
  * `savvy lint text --staged <files>` (reading the index, not the worktree),
  * the same command `savvy lint text` runs with no
- * arguments over every git-tracked file matching {@link TextFiles.glob}. The
+ * arguments over every git-tracked file matching `TextFiles.glob`. The
  * fix is always mechanical: write `\0` as an escape, never a literal NUL.
  *
  * @example
@@ -252,7 +241,7 @@ export class TextFiles {
 	] as const;
 
 	/**
-	 * Glob pattern for matching checked files, derived from {@link TextFiles.extensions}.
+	 * Glob pattern for matching checked files, derived from `TextFiles.extensions`.
 	 * @defaultValue `'**\/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,json,jsonc,md,mdx,yml,yaml,toml,css,sh,bats}'`
 	 */
 	static readonly glob: string = `**/*.{${TextFiles.extensions.join(",")}}`;
@@ -269,7 +258,7 @@ export class TextFiles {
 	static readonly handler: LintStagedHandler = TextFiles.create();
 
 	/**
-	 * Whether `path` has one of the checked {@link TextFiles.extensions}.
+	 * Whether `path` has one of the checked `TextFiles.extensions`.
 	 *
 	 * @param path - A file path
 	 * @returns `true` when the file is in scope
@@ -379,12 +368,12 @@ export class TextFiles {
 	}
 
 	/**
-	 * Read each file's STAGED content (see {@link TextFiles.readStaged}) and
+	 * Read each file's STAGED content (see `TextFiles.readStaged`) and
 	 * classify it, in order.
 	 *
 	 * @remarks
 	 * Every file is checked: a file whose staged content cannot be read is
-	 * collected into {@link TextFileStagedCheck.unreadable} rather than
+	 * collected into `TextFileStagedCheck.unreadable` rather than
 	 * failing the whole check, so it cannot hide findings in the others. Only
 	 * a platform failure (git could not be spawned) fails the effect.
 	 *
@@ -421,15 +410,15 @@ export class TextFiles {
 	 * @remarks
 	 * Reads the index (`git ls-files`), keeping regular files (modes `100644`
 	 * and `100755`) — gitlinks and symlinks are not file contents — that match
-	 * {@link TextFiles.matches} and are not excluded. For a worktree check the
+	 * `TextFiles.matches` and are not excluded. For a worktree check the
 	 * file must also still exist in the working tree; with `staged: true` it
 	 * need not, since a file deleted from the worktree without the deletion
-	 * staged is still in the commit and {@link TextFiles.readStaged} reads its
+	 * staged is still in the commit and `TextFiles.readStaged` reads its
 	 * blob from the index. Paths come back joined onto `cwd`, deduplicated
 	 * across the stages of an unresolved merge.
 	 *
 	 * @param cwd - Repository directory to list from
-	 * @param options - `exclude` patterns (defaults to {@link TextFiles.defaultExcludes}) and `staged`
+	 * @param options - `exclude` patterns (defaults to `TextFiles.defaultExcludes`) and `staged`
 	 * @returns The files to check
 	 */
 	static listTracked(

@@ -1,6 +1,4 @@
-/**
- * Configuration factory for generating complete lint-staged configurations.
- */
+// Configuration factory for generating complete lint-staged configurations.
 
 import { Biome } from "../handlers/Biome.js";
 import { Markdown } from "../handlers/Markdown.js";
@@ -34,6 +32,8 @@ import type { CreateConfigOptions, LintStagedConfig } from "../types.js";
  *   },
  * });
  * ```
+ *
+ * @public
  */
 export function createConfig(options: CreateConfigOptions = {}): LintStagedConfig {
 	const config: LintStagedConfig = {};

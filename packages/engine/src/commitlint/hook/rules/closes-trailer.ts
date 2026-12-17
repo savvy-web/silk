@@ -1,19 +1,25 @@
-/**
- * closes-trailer rule — advises when the branch encodes a ticket id but
- * the message body has no Closes/Fixes/Resolves trailer for it.
- *
- * @internal
- */
+// closes-trailer rule — advises when the branch encodes a ticket id but
+// the message body has no Closes/Fixes/Resolves trailer for it.
 import { parseClosingLists } from "@effected/github-references";
 import { Effect } from "effect";
 import type { BranchInfo } from "../diagnostics/branch.js";
 import type { OpenIssue } from "../diagnostics/open-issues.js";
 import type { Rule } from "./types.js";
 
+/**
+ * The input of the closes-trailer rule: the commit message.
+ *
+ * @public
+ */
 export interface ClosesTrailerInput {
 	message: string;
 }
 
+/**
+ * The context of the closes-trailer rule: the current branch and the open issues.
+ *
+ * @public
+ */
 export interface ClosesTrailerCtx {
 	branchInfo: BranchInfo;
 	openIssues: ReadonlyArray<OpenIssue>;
@@ -32,12 +38,17 @@ export interface ClosesTrailerCtx {
  * which is why this rule deliberately stays on the whole-line dialect rather
  * than the inline harvest.
  *
- * @internal
+ * @public
  */
 export function hasClosingTrailer(message: string, ticketId: number): boolean {
 	return parseClosingLists(message).some((list) => list.issueNumbers.includes(ticketId));
 }
 
+/**
+ * Advises when the branch encodes a ticket number and the message has no closing trailer for it.
+ *
+ * @public
+ */
 export const closesTrailerRule: Rule<ClosesTrailerInput, ClosesTrailerCtx> = {
 	id: "closes-trailer",
 	severity: "advise",

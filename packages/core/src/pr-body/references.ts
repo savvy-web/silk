@@ -12,9 +12,9 @@ import { Markers } from "./markers.js";
  * **neither consumer accepts the other's spelling**:
  *
  * - commitlint reads ONE comma-joined trailer (`Closes #1, #2`) inside the
- *   proposed-squash-commit fence — {@link ClosingReferences.renderTrailer};
+ *   proposed-squash-commit fence — `ClosingReferences.renderTrailer`;
  * - GitHub's linker reads one bare `Closes #N` line each, OUTSIDE every
- *   fence — {@link ClosingReferences.renderBareLines}. A reference inside a
+ *   fence — `ClosingReferences.renderBareLines`. A reference inside a
  *   fenced block is inert to GitHub.
  *
  * The duplication is load-bearing. Never "simplify" a body by emitting one
@@ -24,7 +24,7 @@ import { Markers } from "./markers.js";
  * `[168]`), and per-line trailers inside the fence break the commit contract.
  *
  * Ids are stored exactly as given — construction neither deduplicates nor
- * sorts. Call {@link ClosingReferences.dedupe} where uniqueness is wanted;
+ * sorts. Call `ClosingReferences.dedupe` where uniqueness is wanted;
  * the split exists because the squash trailer historically renders duplicates
  * as-given while the references region deduplicates, and byte-compatibility
  * with live PR bodies pins that behavior.

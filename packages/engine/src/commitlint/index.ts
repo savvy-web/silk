@@ -1,16 +1,12 @@
-/**
- * Commitlint namespace — commitlint business logic extracted from \@savvy-web/commitlint.
- *
- * @remarks
- * This barrel re-exports the complete commitlint public surface (minus CLI/bin) from
- * the silk-engine package. Downstream consumers import via the Commitlint namespace:
- *
- * ```typescript
- * import { Commitlint } from "@savvy-web/silk-engine";
- * const config = Commitlint.CommitlintConfig.silk();
- * ```
- *
- */
+// Commitlint namespace — commitlint business logic extracted from @savvy-web/commitlint.
+//
+// This barrel re-exports the complete commitlint public surface (minus CLI/bin) from
+// the silk-engine package. Downstream consumers import via the Commitlint namespace:
+//
+// ```typescript
+// import { Commitlint } from "@savvy-web/silk-engine";
+// const config = Commitlint.CommitlintConfig.silk();
+// ```
 
 // =============================================================================
 // STEP 1 — SERVICE RECONCILIATION DECISIONS

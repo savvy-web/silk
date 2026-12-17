@@ -1,12 +1,10 @@
 import { Data } from "effect";
 
-/** @internal */
-export const ReposConfigErrorBase = Data.TaggedError("ReposConfigError");
 /**
  * The .repos/config.json manifest is missing, unreadable, or invalid.
  * @public
  */
-export class ReposConfigError extends ReposConfigErrorBase<{
+export class ReposConfigError extends Data.TaggedError("ReposConfigError")<{
 	readonly path: string;
 	readonly reason: string;
 	readonly kind: "missing" | "invalid";
@@ -16,13 +14,11 @@ export class ReposConfigError extends ReposConfigErrorBase<{
 	}
 }
 
-/** @internal */
-export const GitSubmoduleErrorBase = Data.TaggedError("GitSubmoduleError");
 /**
  * A git submodule operation failed.
  * @public
  */
-export class GitSubmoduleError extends GitSubmoduleErrorBase<{
+export class GitSubmoduleError extends Data.TaggedError("GitSubmoduleError")<{
 	readonly command: string;
 	readonly cwd: string;
 	readonly reason: string;
@@ -32,25 +28,21 @@ export class GitSubmoduleError extends GitSubmoduleErrorBase<{
 	}
 }
 
-/** @internal */
-export const RepoNotFoundErrorBase = Data.TaggedError("RepoNotFoundError");
 /**
  * The named repo is not present in the manifest.
  * @public
  */
-export class RepoNotFoundError extends RepoNotFoundErrorBase<{ readonly name: string }> {
+export class RepoNotFoundError extends Data.TaggedError("RepoNotFoundError")<{ readonly name: string }> {
 	get message(): string {
 		return `no vendored repo named "${this.name}" in the manifest`;
 	}
 }
 
-/** @internal */
-export const NoteNotFoundErrorBase = Data.TaggedError("NoteNotFoundError");
 /**
  * The note id does not exist on the named repo.
  * @public
  */
-export class NoteNotFoundError extends NoteNotFoundErrorBase<{
+export class NoteNotFoundError extends Data.TaggedError("NoteNotFoundError")<{
 	readonly name: string;
 	readonly id: string;
 }> {
@@ -59,13 +51,11 @@ export class NoteNotFoundError extends NoteNotFoundErrorBase<{
 	}
 }
 
-/** @internal */
-export const ReposLockdownErrorBase = Data.TaggedError("ReposLockdownError");
 /**
  * A permissions (lockdown) operation on a vendored repo failed.
  * @public
  */
-export class ReposLockdownError extends ReposLockdownErrorBase<{
+export class ReposLockdownError extends Data.TaggedError("ReposLockdownError")<{
 	readonly path: string;
 	readonly reason: string;
 }> {

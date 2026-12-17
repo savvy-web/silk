@@ -1,8 +1,6 @@
-/**
- * Handler for Markdown files.
- *
- * Lints and auto-fixes with markdownlint-cli2.
- */
+// Handler for Markdown files.
+//
+// Lints and auto-fixes with markdownlint-cli2.
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -42,6 +40,8 @@ import { getWorkspaceRoot } from "../utils/Workspace.js";
  *   }),
  * };
  * ```
+ *
+ * @public
  */
 export class Markdown {
 	/**
@@ -89,7 +89,7 @@ export class Markdown {
 	/**
 	 * Find the markdownlint config file.
 	 *
-	 * Paths are anchored to the workspace root (via {@link getWorkspaceRoot}),
+	 * Paths are anchored to the workspace root (via `getWorkspaceRoot`),
 	 * falling back to `process.cwd()` when not inside a workspace.
 	 *
 	 * Searches in order:

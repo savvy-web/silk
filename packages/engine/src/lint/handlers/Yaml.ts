@@ -1,8 +1,6 @@
-/**
- * Handler for YAML files.
- *
- * Formats and validates with `@effected/yaml`, a bundled dependency.
- */
+// Handler for YAML files.
+//
+// Formats and validates with `@effected/yaml`, a bundled dependency.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { Yaml as KitYaml, YamlFormat, YamlFormattingOptions } from "@effected/yaml";
@@ -33,6 +31,8 @@ import { Filter } from "../utils/Filter.js";
  *   }),
  * };
  * ```
+ *
+ * @public
  */
 export class Yaml {
 	/**
@@ -84,7 +84,7 @@ export class Yaml {
 	 * IO here is this function's own file read and write.
 	 *
 	 * @param filepath - Path to the YAML file
-	 * @param options - Formatting options; defaults to {@link Yaml.defaultFormatOptions}
+	 * @param options - Formatting options; defaults to `Yaml.defaultFormatOptions`
 	 */
 	static formatFile(filepath: string, options: YamlFormattingOptions = Yaml.defaultFormatOptions): void {
 		const content = readFileSync(filepath, "utf-8");
@@ -117,10 +117,10 @@ export class Yaml {
 	 *
 	 * @remarks
 	 * The CLI subcommand runs in a separate process, so options set on
-	 * {@link fmtCommand} have to cross a shell boundary to reach
-	 * {@link formatFile}. Without that hop the two entry points format the same
+	 * `fmtCommand` have to cross a shell boundary to reach
+	 * `formatFile`. Without that hop the two entry points format the same
 	 * file differently — the drift this package's shared-static rule exists to
-	 * prevent. {@link parseFormatOptions} is the inverse.
+	 * prevent. `parseFormatOptions` is the inverse.
 	 *
 	 * @param options - Formatting options to encode
 	 * @returns The options as a JSON string
@@ -130,9 +130,9 @@ export class Yaml {
 	}
 
 	/**
-	 * Parse formatting options serialized by {@link encodeFormatOptions}.
+	 * Parse formatting options serialized by `encodeFormatOptions`.
 	 *
-	 * @param encoded - JSON produced by {@link encodeFormatOptions}
+	 * @param encoded - JSON produced by `encodeFormatOptions`
 	 * @returns The decoded options
 	 * @throws Error if the JSON is malformed or fails schema validation
 	 */
@@ -144,13 +144,13 @@ export class Yaml {
 	 * Create a handler that returns a CLI command to format YAML files.
 	 *
 	 * @remarks
-	 * Unlike {@link create}, this does not modify files in the handler function
+	 * Unlike `create`, this does not modify files in the handler function
 	 * body. Instead it returns a `savvy-lint fmt yaml` command so lint-staged
 	 * can detect the modification and auto-stage it.
 	 * Use this in lint-staged array syntax for sequential execution.
 	 *
 	 * `options.format` is forwarded to the subcommand as `--format`, so this
-	 * path and {@link create} produce identical bytes for the same options.
+	 * path and `create` produce identical bytes for the same options.
 	 *
 	 * @param options - Configuration options
 	 * @returns A lint-staged compatible handler function

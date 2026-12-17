@@ -1,8 +1,6 @@
-/**
- * Handler for TypeScript files.
- *
- * Runs type checking with tsc or tsgo.
- */
+// Handler for TypeScript files.
+//
+// Runs type checking with tsc or tsgo.
 
 import type { LintStagedHandler, TypeScriptOptions } from "../types.js";
 import type { ToolSearchResult } from "../utils/Command.js";
@@ -11,6 +9,8 @@ import { Filter } from "../utils/Filter.js";
 
 /**
  * TypeScript compiler to use.
+ *
+ * @public
  */
 export type TypeScriptCompiler = "tsgo" | "tsc";
 
@@ -39,6 +39,8 @@ export type TypeScriptCompiler = "tsgo" | "tsc";
  *   }),
  * };
  * ```
+ *
+ * @public
  */
 export class TypeScript {
 	/**

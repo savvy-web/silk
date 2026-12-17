@@ -1,14 +1,10 @@
-/**
- * Publishability helpers for the changeset CLI commands.
- *
- * @remarks
- * Provides `listPublishablePackageNames`, a convenience wrapper around
- * {@link SilkPublishability} that returns a `Set<string>` of
- * publishable package names. Used by the `deps detect` and `deps regen`
- * commands to filter out workspace packages whose dependency changes
- * would never reach a release.
- *
- */
+// Publishability helpers for the changeset CLI commands.
+//
+// Provides `listPublishablePackageNames`, a convenience wrapper around
+// `SilkPublishability` that returns a `Set<string>` of
+// publishable package names. Used by the `deps detect` and `deps regen`
+// commands to filter out workspace packages whose dependency changes
+// would never reach a release.
 
 import type { WorkspacePackage } from "@effected/workspaces";
 import { PublishabilityDetector } from "@effected/workspaces";

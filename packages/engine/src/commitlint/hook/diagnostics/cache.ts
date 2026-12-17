@@ -1,10 +1,6 @@
-/**
- * JSON file cache with TTL. Writes are atomic-ish (mkdir -p, write,
- * rename). Reads return null on any error or staleness — callers
- * recompute silently.
- *
- * @internal
- */
+// JSON file cache with TTL. Writes are atomic-ish (mkdir -p, write,
+// rename). Reads return null on any error or staleness — callers
+// recompute silently.
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { Effect } from "effect";
@@ -14,6 +10,11 @@ interface CacheEnvelope<T> {
 	data: T;
 }
 
+/**
+ * Read a JSON cache file, yielding `null` when it is missing, unreadable, or older than `ttlSeconds`.
+ *
+ * @internal
+ */
 export function readCache<T>(path: string, ttlSeconds: number): Effect.Effect<T | null> {
 	return Effect.tryPromise(async () => {
 		const raw = await readFile(path, "utf8");
@@ -25,6 +26,11 @@ export function readCache<T>(path: string, ttlSeconds: number): Effect.Effect<T 
 	}).pipe(Effect.orElseSucceed(() => null));
 }
 
+/**
+ * Write `data` to a JSON cache file with a timestamp, creating its directory; a failed write is swallowed.
+ *
+ * @internal
+ */
 export function writeCache<T>(path: string, data: T, when: Date = new Date()): Effect.Effect<void> {
 	return Effect.tryPromise(async () => {
 		await mkdir(dirname(path), { recursive: true });

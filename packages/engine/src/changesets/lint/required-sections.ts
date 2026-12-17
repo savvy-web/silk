@@ -1,11 +1,6 @@
-/**
- * Lint rule: changeset-required-sections (CSH002).
- *
- * @remarks
- * Every h2 must match a known category heading (case-insensitive).
- *
- * @internal
- */
+// Lint rule: changeset-required-sections (CSH002).
+//
+// Every h2 must match a known category heading (case-insensitive).
 
 import { MarkdownVisitor, Mdast } from "@effected/markdown";
 import { LintRule } from "@effected/markdown-lint";

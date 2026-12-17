@@ -1,47 +1,43 @@
-/**
- * `BranchAnalyzer` service — combine a git diff against the base branch with
- * the per-file classification produced by {@link ConfigInspector}.
- *
- * @remarks
- * This is the single call that the changeset-manager agent uses during its
- * inventory step: one invocation returns the diff, the per-file package
- * attribution, the set of packages affected by the branch, and the list of
- * paths that did not map to any known release surface (so the agent can ask
- * the user about them rather than silently excluding).
- *
- * Base-branch resolution order (highest priority first):
- *
- * 1. Explicit `opts.baseBranch` passed to {@link BranchAnalyzerShape.analyzeBranch}.
- * 2. `baseBranch` from `.changeset/config.json` (surfaced via the inspector).
- * 3. The branch `origin/HEAD` points to (`git symbolic-ref refs/remotes/origin/HEAD`,
- *    via `@effected/git`'s `defaultBranch`).
- * 4. `"main"` as a final fallback.
- *
- * Diff resolution covers everything the user might commit before merging:
- *
- * 1. `git merge-base <base> HEAD` finds the common ancestor.
- * 2. `git diff --name-status <merge-base>` (working tree vs merge-base)
- *    returns every committed, staged, AND unstaged change since the
- *    branch diverged. The two-arg `<merge-base>...HEAD` form would miss
- *    work-in-progress — what the user has open in their editor right
- *    now is exactly the state the agent needs to document.
- * 3. `git ls-files --others --exclude-standard` adds untracked files
- *    (entirely new files not yet `git add`-ed). Each is reported with
- *    status `"added"`.
- *
- * The two results are deduped by path before classification. Renames
- * are reported as `"renamed"` with the new path; the old path is
- * discarded since the classifier needs a single canonical path per
- * file.
- *
- * All git plumbing runs through `@effected/git`'s `Git` service; its typed
- * failures are folded into this package's {@link GitError} so the public
- * error channel stays `ConfigurationError | GitError`.
- *
- * @see {@link BranchAnalyzer} for the service tag
- * @see {@link ConfigInspector} for the underlying classification service
- *
- */
+// `BranchAnalyzer` service — combine a git diff against the base branch with
+// the per-file classification produced by `ConfigInspector`.
+//
+// This is the single call that the changeset-manager agent uses during its
+// inventory step: one invocation returns the diff, the per-file package
+// attribution, the set of packages affected by the branch, and the list of
+// paths that did not map to any known release surface (so the agent can ask
+// the user about them rather than silently excluding).
+//
+// Base-branch resolution order (highest priority first):
+//
+// 1. Explicit `opts.baseBranch` passed to `BranchAnalyzerShape.analyzeBranch`.
+// 2. `baseBranch` from `.changeset/config.json` (surfaced via the inspector).
+// 3. The branch `origin/HEAD` points to (`git symbolic-ref refs/remotes/origin/HEAD`,
+//    via `@effected/git`'s `defaultBranch`).
+// 4. `"main"` as a final fallback.
+//
+// Diff resolution covers everything the user might commit before merging:
+//
+// 1. `git merge-base <base> HEAD` finds the common ancestor.
+// 2. `git diff --name-status <merge-base>` (working tree vs merge-base)
+//    returns every committed, staged, AND unstaged change since the
+//    branch diverged. The two-arg `<merge-base>...HEAD` form would miss
+//    work-in-progress — what the user has open in their editor right
+//    now is exactly the state the agent needs to document.
+// 3. `git ls-files --others --exclude-standard` adds untracked files
+//    (entirely new files not yet `git add`-ed). Each is reported with
+//    status `"added"`.
+//
+// The two results are deduped by path before classification. Renames
+// are reported as `"renamed"` with the new path; the old path is
+// discarded since the classifier needs a single canonical path per
+// file.
+//
+// All git plumbing runs through `@effected/git`'s `Git` service; its typed
+// failures are folded into this package's `GitError` so the public
+// error channel stays `ConfigurationError | GitError`.
+//
+// See `BranchAnalyzer` for the service tag
+// See `ConfigInspector` for the underlying classification service
 
 import type { GitCommandError, GitShape, NameStatusEntry, NotARepositoryError, UnknownRefError } from "@effected/git";
 import { Git } from "@effected/git";
@@ -106,8 +102,8 @@ export interface BranchAnalyzerShape {
 	 *
 	 * @param cwd - Absolute path to the project root
 	 * @param opts - Optional overrides
-	 * @returns An Effect that succeeds with {@link BranchAnalysis} or fails
-	 *   with {@link ConfigurationError} or {@link GitError}
+	 * @returns An Effect that succeeds with `BranchAnalysis` or fails
+	 *   with `ConfigurationError` or `GitError`
 	 */
 	readonly analyzeBranch: (
 		cwd: string,
@@ -116,7 +112,7 @@ export interface BranchAnalyzerShape {
 }
 
 /**
- * Effect service tag for {@link BranchAnalyzerShape}.
+ * Effect service tag for `BranchAnalyzerShape`.
  *
  * @example
  * ```typescript
@@ -142,9 +138,9 @@ export interface BranchAnalyzerShape {
  */
 export class BranchAnalyzer extends Context.Service<BranchAnalyzer, BranchAnalyzerShape>()("BranchAnalyzer") {
 	/**
-	 * Production layer for {@link BranchAnalyzer}.
+	 * Production layer for `BranchAnalyzer`.
 	 *
-	 * Requires {@link ConfigInspector} (which in turn requires
+	 * Requires `ConfigInspector` (which in turn requires
 	 * `ChangesetConfigReader` and `WorkspaceDiscovery`) and the
 	 * `ChildProcessSpawner`, `FileSystem` and `Path` the internally-composed
 	 * `@effected/git` layer resolves when it is built (all three satisfied by
@@ -174,7 +170,7 @@ export class BranchAnalyzer extends Context.Service<BranchAnalyzer, BranchAnalyz
 type GitFailure = GitCommandError | NotARepositoryError | UnknownRefError;
 
 /**
- * Fold a `@effected/git` typed failure into this package's {@link GitError},
+ * Fold a `@effected/git` typed failure into this package's `GitError`,
  * preserving the public `ConfigurationError | GitError` error channel.
  */
 const toGitError =
@@ -184,7 +180,7 @@ const toGitError =
 
 /**
  * Map `@effected/git`'s `NameStatusEntry` status vocabulary onto this
- * package's public {@link FileStatus} literals. The kit spells
+ * package's public `FileStatus` literals. The kit spells
  * `"typeChanged"` where the public schema (stable since 0.x) says
  * `"typechange"`, and adds `"broken"` (git's `B`), which the public schema
  * folds into `"unknown"`.
@@ -325,8 +321,8 @@ function makeShape(inspector: ConfigInspectorShape, git: GitReads): BranchAnalyz
 }
 
 /**
- * Test factory — build a {@link BranchAnalyzer} that returns a fixed
- * {@link BranchAnalysis} for any input.
+ * Test factory — build a `BranchAnalyzer` that returns a fixed
+ * `BranchAnalysis` for any input.
  *
  * @public
  */

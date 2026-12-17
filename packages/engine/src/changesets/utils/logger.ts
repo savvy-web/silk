@@ -1,16 +1,11 @@
-/**
- * Warning output for changelog generation, parameterised by a
- * {@link ChangesetLogMode} reference instead of an ambient environment read.
- *
- * @remarks
- * This module is engine code shared by every front end, so it must not read
- * `process` — a `process.env` read here would bake one host's environment
- * into every other. The mode is a `Context.Reference` with a default of
- * `"stderr"`; a front end that knows it runs under GitHub Actions or a test
- * runner provides `"github"` or `"silent"` from its own `process.env` read.
- *
- * @packageDocumentation
- */
+// Warning output for changelog generation, parameterised by a
+// `ChangesetLogMode` reference instead of an ambient environment read.
+//
+// This module is engine code shared by every front end, so it must not read
+// `process` — a `process.env` read here would bake one host's environment
+// into every other. The mode is a `Context.Reference` with a default of
+// `"stderr"`; a front end that knows it runs under GitHub Actions or a test
+// runner provides `"github"` or `"silent"` from its own `process.env` read.
 
 import { Context, Effect } from "effect";
 
@@ -27,7 +22,7 @@ import { Context, Effect } from "effect";
 export type ChangesetLogModeValue = "silent" | "github" | "stderr";
 
 /**
- * The reference that selects the {@link ChangesetLogModeValue}.
+ * The reference that selects the `ChangesetLogModeValue`.
  *
  * @remarks
  * Defaults to `"stderr"` when no front end provides it, so a program that
@@ -52,7 +47,7 @@ export const ChangesetLogMode: Context.Reference<ChangesetLogModeValue> = Contex
 );
 
 /**
- * Log a warning message according to the {@link ChangesetLogMode} in context.
+ * Log a warning message according to the `ChangesetLogMode` in context.
  *
  * @param message - The warning message
  * @param args - Additional arguments (concatenated with a space in `"github"` mode)

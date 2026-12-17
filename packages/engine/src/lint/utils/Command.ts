@@ -1,25 +1,23 @@
-/**
- * Utilities for shell command operations.
- *
- * @example
- * ```typescript
- * import { Command } from '@savvy-web/silk/lint';
- *
- * if (Command.isAvailable('yq')) {
- *   // yq is installed globally
- * }
- *
- * // Check for tool available globally OR via package manager
- * const biome = Command.findTool('biome');
- * if (biome.available) {
- *   console.log(`Using: ${biome.command}`); // 'biome' or 'pnpm exec biome'
- * }
- *
- * // Detect package manager from package.json
- * const pm = Command.detectPackageManager();
- * console.log(pm); // 'pnpm', 'npm', or 'bun'
- * ```
- */
+// Utilities for shell command operations.
+//
+// Example:
+// ```typescript
+// import { Command } from '@savvy-web/silk/lint';
+//
+// if (Command.isAvailable('yq')) {
+//   // yq is installed globally
+// }
+//
+// // Check for tool available globally OR via package manager
+// const biome = Command.findTool('biome');
+// if (biome.available) {
+//   console.log(`Using: ${biome.command}`); // 'biome' or 'pnpm exec biome'
+// }
+//
+// // Detect package manager from package.json
+// const pm = Command.detectPackageManager();
+// console.log(pm); // 'pnpm', 'npm', or 'bun'
+// ```
 
 import { execSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
@@ -34,11 +32,15 @@ import { Option, Result } from "effect";
 
 /**
  * Supported package managers.
+ *
+ * @public
  */
 export type PackageManager = "npm" | "pnpm" | "bun";
 
 /**
  * Result of a tool search.
+ *
+ * @public
  */
 export interface ToolSearchResult {
 	/** Whether the tool is available */
@@ -69,6 +71,8 @@ function validateCommandName(name: string): void {
 
 /**
  * Static utility class for shell command operations.
+ *
+ * @public
  */
 export class Command {
 	/** Cached package manager detection result */

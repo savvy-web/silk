@@ -1,15 +1,11 @@
-/**
- * Tagged errors for \@savvy-web/changesets.
- *
- * @remarks
- * All errors in this module extend Effect's `Data.TaggedError`, enabling
- * type-safe error handling via `Effect.catchTag`. Each error class carries
- * structured metadata (not just a string message) so that callers can
- * programmatically inspect failure details.
- *
- * @see {@link https://effect.website/docs/data-types/data#taggerror | Effect TaggedError documentation}
- *
- */
+// Tagged errors for @savvy-web/changesets.
+//
+// All errors in this module extend Effect's `Data.TaggedError`, enabling
+// type-safe error handling via `Effect.catchTag`. Each error class carries
+// structured metadata (not just a string message) so that callers can
+// programmatically inspect failure details.
+//
+// See Effect TaggedError documentation: https://effect.website/docs/data-types/data#taggerror
 
 import { Data } from "effect";
 
@@ -39,7 +35,7 @@ import { Data } from "effect";
  * );
  * ```
  *
- * @see {@link ChangesetSchema} for the schema that drives validation
+ * @see `ChangesetSchema` for the schema that drives validation
  *
  * @public
  */
@@ -67,7 +63,7 @@ export class ChangesetValidationError extends Data.TaggedError("ChangesetValidat
  * @remarks
  * Raised when a call to the GitHub API (via `\@effected/github`'s `ChangelogInfo`)
  * fails due to network issues, authentication errors, rate limiting, or
- * server errors. Use the {@link GitHubApiError.isRetryable | isRetryable}
+ * server errors. Use the `isRetryable`
  * property to determine whether a retry strategy should be applied.
  * Rate-limited responses (403/429) and server errors (5xx) are considered
  * retryable.
@@ -89,7 +85,7 @@ export class ChangesetValidationError extends Data.TaggedError("ChangesetValidat
  * );
  * ```
  *
- * @see {@link GitHubService} for the Effect service that may produce this error
+ * @see `GitHubService` for the Effect service that may produce this error
  *
  * @public
  */
@@ -121,7 +117,7 @@ export class GitHubApiError extends Data.TaggedError("GitHubApiError")<{
  * Markdown parsing failure.
  *
  * @remarks
- * Raised when a markdown file cannot be parsed into an AST by the @effected/markdown
+ * Raised when a markdown file cannot be parsed into an AST by the `@effected/markdown`
  * pipeline. Carries optional source file location information (line, column)
  * for diagnostic display.
  *
@@ -182,8 +178,8 @@ export class MarkdownParseError extends Data.TaggedError("MarkdownParseError")<{
  * );
  * ```
  *
- * @see {@link ChangesetOptionsSchema} for the expected configuration shape
- * @see {@link validateChangesetOptions} for the validation function that produces this error
+ * @see `ChangesetOptionsSchema` for the expected configuration shape
+ * @see `validateChangesetOptions` for the validation function that produces this error
  *
  * @public
  */
@@ -225,8 +221,8 @@ export class ConfigurationError extends Data.TaggedError("ConfigurationError")<{
  * );
  * ```
  *
- * @see {@link VersionFilesSchema} for the configuration that drives version file updates
- * @see {@link JsonPathSchema} for JSONPath expression validation
+ * @see `VersionFilesSchema` for the configuration that drives version file updates
+ * @see `JsonPathSchema` for JSONPath expression validation
  *
  * @public
  */
@@ -267,7 +263,7 @@ export class VersionFileError extends Data.TaggedError("VersionFileError")<{
  * );
  * ```
  *
- * @see {@link BranchAnalyzer} which produces these errors when computing
+ * @see `BranchAnalyzer` which produces these errors when computing
  *   merge bases or running `git diff`
  *
  * @public
@@ -289,9 +285,9 @@ export class GitError extends Data.TaggedError("GitError")<{
  * Changeset file I/O failure.
  *
  * @remarks
- * Raised by {@link DepsRegen} when reading, writing, listing, or deleting
+ * Raised by `DepsRegen` when reading, writing, listing, or deleting
  * `.changeset/*.md` files fails. Deletion failures during
- * {@link DepsRegenShape.execute} are tolerated (stale changesets are
+ * `DepsRegenShape.execute` are tolerated (stale changesets are
  * skip-and-continue, so an interrupted run stays safely re-runnable);
  * read, list, and write failures are loud.
  *
@@ -309,7 +305,7 @@ export class GitError extends Data.TaggedError("GitError")<{
  * );
  * ```
  *
- * @see {@link DepsRegen} which produces these errors during plan/execute
+ * @see `DepsRegen` which produces these errors during plan/execute
  *
  * @public
  */
@@ -331,7 +327,7 @@ export class ChangesetIOError extends Data.TaggedError("ChangesetIOError")<{
  * declares.
  *
  * @remarks
- * Raised by {@link DepsRegen} before diffing when a ref's
+ * Raised by `DepsRegen` before diffing when a ref's
  * `pnpm-workspace.yaml` declares `configDependencies` that the snapshot's
  * `hookReplays` record does not account for, or records at a different
  * version. Catalogs that exist only through a config-dependency hook

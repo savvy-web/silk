@@ -1,10 +1,6 @@
-/**
- * The CSH changeset lint rules, defined once as `@effected/markdown-lint`
- * rules and run by both hosts: {@link ChangesetLinter} (through
- * `ChangesetLint.lint`) and markdownlint (through `MarkdownlintAdapter`).
- *
- * @internal
- */
+// The CSH changeset lint rules, defined once as `@effected/markdown-lint`
+// rules and run by both hosts: `ChangesetLinter` (through
+// `ChangesetLint.lint`) and markdownlint (through `MarkdownlintAdapter`).
 
 import type { LintRule } from "@effected/markdown-lint";
 import { ContentStructureRule } from "./content-structure.js";

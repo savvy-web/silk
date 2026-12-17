@@ -1,15 +1,10 @@
-/**
- * Open-issue lookup via gh CLI, cached on disk.
- *
- * @remarks
- * The `gh` invocations run through `@effected/commands`' `Run`: the repo
- * lookup is `Run.text`, the issue list is `Run.json` decoded against
- * {@link OpenIssue}. Any failure (gh missing, not logged in, no repo, a
- * non-zero exit, output that is not JSON or not an issue list) degrades to
- * `null` and caches nothing, preserving the never-fails contract.
- *
- * @internal
- */
+// Open-issue lookup via gh CLI, cached on disk.
+//
+// The `gh` invocations run through `@effected/commands`' `Run`: the repo
+// lookup is `Run.text`, the issue list is `Run.json` decoded against
+// `OpenIssue`. Any failure (gh missing, not logged in, no repo, a
+// non-zero exit, output that is not JSON or not an issue list) degrades to
+// `null` and caches nothing, preserving the never-fails contract.
 import { resolve } from "node:path";
 import { Run } from "@effected/commands";
 import { Git } from "@effected/git";
@@ -18,17 +13,34 @@ import type { ChildProcessSpawner } from "effect/process";
 import { ChildProcess } from "effect/process";
 import { readCache, writeCache } from "./cache.js";
 
-/** One open issue as `gh issue list --json number,title` prints it. */
+/**
+ * One open issue as `gh issue list --json number,title` prints it.
+ *
+ * @public
+ */
 export const OpenIssue = Schema.Struct({ number: Schema.Number, title: Schema.String });
 
-/** The decoded {@link (OpenIssue:variable)}. */
+/**
+ * The decoded `(OpenIssue:variable)`.
+ *
+ * @public
+ */
 export type OpenIssue = typeof OpenIssue.Type;
 
 const OpenIssues = Schema.Array(OpenIssue);
 
+/**
+ * How long, in seconds, a cached open-issues list stays fresh.
+ *
+ * @public
+ */
 export const ISSUES_CACHE_TTL_SECONDS = 600;
 
-/** Relative path under the project root where the open-issues cache lives. */
+/**
+ * Relative path under the project root where the open-issues cache lives.
+ *
+ * @public
+ */
 export const ISSUES_CACHE_RELATIVE_PATH = ".claude/cache/issues.json";
 
 /**
@@ -39,6 +51,8 @@ export const ISSUES_CACHE_RELATIVE_PATH = ".claude/cache/issues.json";
  * root of `cwd`, and only outside any repository `cwd` itself. Falling back
  * straight to `cwd` left a stray cache under whichever package directory a
  * hook happened to run from (savvy-web/systems#762).
+ *
+ * @public
  */
 export function resolveIssuesCachePath(
 	options: { readonly cwd?: string; readonly projectDir?: string | undefined } = {},
@@ -53,6 +67,11 @@ export function resolveIssuesCachePath(
 	});
 }
 
+/**
+ * Read the cached open-issues list, or `null` when the cache is missing or stale.
+ *
+ * @public
+ */
 export function readOpenIssuesFromCache(
 	cachePath: string,
 	ttlSeconds: number = ISSUES_CACHE_TTL_SECONDS,
@@ -60,6 +79,11 @@ export function readOpenIssuesFromCache(
 	return readCache<OpenIssue[]>(cachePath, ttlSeconds);
 }
 
+/**
+ * List the repository's open issues with the `gh` CLI and cache them; any failure yields `null` and caches nothing.
+ *
+ * @internal
+ */
 export function fetchAndCacheOpenIssues(
 	cachePath: string,
 ): Effect.Effect<OpenIssue[] | null, never, ChildProcessSpawner.ChildProcessSpawner> {
@@ -90,6 +114,11 @@ export function fetchAndCacheOpenIssues(
 	}).pipe(Effect.orElseSucceed(() => null));
 }
 
+/**
+ * Read the open issues from the cache, falling back to `gh` and caching the result when the cache is cold.
+ *
+ * @public
+ */
 export function readOrFetchOpenIssues(
 	cachePath: string,
 ): Effect.Effect<OpenIssue[] | null, never, ChildProcessSpawner.ChildProcessSpawner> {

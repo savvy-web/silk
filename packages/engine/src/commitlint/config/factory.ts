@@ -1,8 +1,4 @@
-/**
- * Configuration factory implementation.
- *
- * @internal
- */
+// Configuration factory implementation.
 import { detectDCO } from "../detection/dco.js";
 import { createScopeEnumRule, silkPlugin } from "./plugins.js";
 import { COMMIT_TYPES } from "./rules.js";
@@ -13,7 +9,7 @@ import type { CommitlintPlugin, CommitlintUserConfig, RulesConfig } from "./type
  * Create a commitlint configuration with auto-detection.
  *
  * @remarks
- * This function is the internal implementation for {@link CommitlintConfig.silk}.
+ * This function is the internal implementation for `CommitlintConfig.silk`.
  * It receives already-validated options and performs the actual configuration
  * assembly with auto-detection of repository settings.
  *

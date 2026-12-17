@@ -1,28 +1,25 @@
-/**
- * \@savvy-web/silk/changesets/markdownlint
- *
- * markdownlint custom rules for validating changeset file structure.
- *
- * Each rule is the same `\@effected/markdown-lint` definition
- * {@link ChangesetLinter} runs, exported to markdownlint through
- * `MarkdownlintAdapter`, so markdownlint-cli2 and the VS Code markdownlint
- * extension report the same findings, on the same lines, as
- * `savvy changeset lint` and the `changeset_validate` MCP tool.
- *
- * Rules included:
- * - {@link HeadingHierarchyRule | changeset-heading-hierarchy} (CSH001): Enforce h2 start, no h1, no depth skips
- * - {@link RequiredSectionsRule | changeset-required-sections} (CSH002): Validate section headings match known categories
- * - {@link ContentStructureRule | changeset-content-structure} (CSH003): Content quality validation
- * - {@link UncategorizedContentRule | changeset-uncategorized-content} (CSH004): Reject content before first h2 heading
- * - {@link DependencyTableFormatRule | changeset-dependency-table-format} (CSH005): Validate dependency table structure
- *
- * @see {@link https://github.com/savvy-web/silk/blob/main/packages/engine/docs/rules/CSH001.md | CSH001 docs}
- * @see {@link https://github.com/savvy-web/silk/blob/main/packages/engine/docs/rules/CSH002.md | CSH002 docs}
- * @see {@link https://github.com/savvy-web/silk/blob/main/packages/engine/docs/rules/CSH003.md | CSH003 docs}
- * @see {@link https://github.com/savvy-web/silk/blob/main/packages/engine/docs/rules/CSH004.md | CSH004 docs}
- * @see {@link https://github.com/savvy-web/silk/blob/main/packages/engine/docs/rules/CSH005.md | CSH005 docs}
- *
- */
+// @savvy-web/silk/changesets/markdownlint
+//
+// markdownlint custom rules for validating changeset file structure.
+//
+// Each rule is the same `@effected/markdown-lint` definition
+// `ChangesetLinter` runs, exported to markdownlint through
+// `MarkdownlintAdapter`, so markdownlint-cli2 and the VS Code markdownlint
+// extension report the same findings, on the same lines, as
+// `savvy changeset lint` and the `changeset_validate` MCP tool.
+//
+// Rules included:
+// - `changeset-heading-hierarchy` (CSH001): Enforce h2 start, no h1, no depth skips
+// - `changeset-required-sections` (CSH002): Validate section headings match known categories
+// - `changeset-content-structure` (CSH003): Content quality validation
+// - `changeset-uncategorized-content` (CSH004): Reject content before first h2 heading
+// - `changeset-dependency-table-format` (CSH005): Validate dependency table structure
+//
+// See CSH001 docs: https://github.com/savvy-web/silk/blob/main/packages/engine/docs/rules/CSH001.md
+// See CSH002 docs: https://github.com/savvy-web/silk/blob/main/packages/engine/docs/rules/CSH002.md
+// See CSH003 docs: https://github.com/savvy-web/silk/blob/main/packages/engine/docs/rules/CSH003.md
+// See CSH004 docs: https://github.com/savvy-web/silk/blob/main/packages/engine/docs/rules/CSH004.md
+// See CSH005 docs: https://github.com/savvy-web/silk/blob/main/packages/engine/docs/rules/CSH005.md
 
 import type { MarkdownlintRule } from "@effected/markdown-lint";
 import { MarkdownlintAdapter } from "@effected/markdown-lint";

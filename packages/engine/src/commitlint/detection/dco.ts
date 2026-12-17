@@ -1,8 +1,4 @@
-/**
- * DCO (Developer Certificate of Origin) detection module.
- *
- * @internal
- */
+// DCO (Developer Certificate of Origin) detection module.
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { Walker } from "@effected/walker";

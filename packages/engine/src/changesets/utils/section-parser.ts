@@ -1,24 +1,19 @@
-/**
- * Section-aware changeset summary parser.
- *
- * @remarks
- * Parses changeset summaries that contain h2 headings into structured
- * sections mapped to {@link SectionCategory} values. This is the bridge
- * between raw changeset markdown and the category system: it walks the
- * MDAST tree to find h2 headings, resolves each heading to a category
- * via `fromHeading()`, and collects the content between headings.
- *
- * Supports two modes:
- * - **Sectioned mode**: when h2 headings are present, each heading becomes
- *   a section with its category and content
- * - **Flat-text mode**: when no h2 headings are found, the entire content
- *   is returned as the preamble (backward-compatible with plain changesets)
- *
- * @see {@link Changelog} for the public API that consumes parsed sections
- * @see {@link Categories} for the category resolution system
- *
- * @internal
- */
+// Section-aware changeset summary parser.
+//
+// Parses changeset summaries that contain h2 headings into structured
+// sections mapped to `SectionCategory` values. This is the bridge
+// between raw changeset markdown and the category system: it walks the
+// MDAST tree to find h2 headings, resolves each heading to a category
+// via `fromHeading()`, and collects the content between headings.
+//
+// Supports two modes:
+// - **Sectioned mode**: when h2 headings are present, each heading becomes
+//   a section with its category and content
+// - **Flat-text mode**: when no h2 headings are found, the entire content
+//   is returned as the preamble (backward-compatible with plain changesets)
+//
+// See `Changelog` for the public API that consumes parsed sections
+// See `Categories` for the category resolution system
 
 import type { FlowContent, Root } from "@effected/markdown";
 import { MarkdownTransform, Mdast, Root as RootNode } from "@effected/markdown";
@@ -32,7 +27,7 @@ import { emitKitMarkdown, parseKitMarkdown } from "./markdown-emit.js";
  *
  * @remarks
  * Represents a single h2-delimited section within a changeset summary,
- * with the heading text resolved to a {@link SectionCategory}.
+ * with the heading text resolved to a `SectionCategory`.
  *
  * @internal
  */
@@ -47,7 +42,7 @@ export interface ParsedSection {
 	 * The kit nodes under this heading.
 	 *
 	 * @remarks
-	 * The same content as {@link ParsedSection.content}, but as the parsed
+	 * The same content as `ParsedSection.content`, but as the parsed
 	 * tree slice. The changelog formatter renders from these nodes so that
 	 * emit decisions (bullet vs block) are made on node types rather than
 	 * string prefixes.
@@ -91,8 +86,8 @@ export interface ParsedChangeset {
  * @remarks
  * The algorithm works in three steps:
  * 1. Parse the summary markdown into `@effected/markdown` nodes via
- *    {@link parseKitMarkdown}
- * 2. Hand the tree to {@link sectionsOf}, which slices it at root-level h2
+ *    `parseKitMarkdown`
+ * 2. Hand the tree to `sectionsOf`, which slices it at root-level h2
  *    headings with `MarkdownTransform.sections`
  *
  * If the summary contains h2 (`##`) headings, they are mapped to categories
@@ -129,7 +124,7 @@ export function parseChangesetSections(summary: string): ParsedChangeset {
  * Slice an already-parsed changeset tree into categorized sections.
  *
  * @remarks
- * Split from {@link parseChangesetSections} so a caller can transform the
+ * Split from `parseChangesetSections` so a caller can transform the
  * tree (the renderer appends attribution with `MarkdownTransform.map`) and
  * re-slice it without re-parsing. A section runs from its h2 to the next
  * root-level h2 (or the end of the summary); a stray h1 inside a section stays

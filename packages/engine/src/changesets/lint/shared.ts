@@ -1,8 +1,4 @@
-/**
- * Shared helpers for the CSH changeset lint rules.
- *
- * @internal
- */
+// Shared helpers for the CSH changeset lint rules.
 
 import type { MarkdownNode, Root } from "@effected/markdown";
 import type { LintContext } from "@effected/markdown-lint";

@@ -1,15 +1,10 @@
-/**
- * Changelog transform: merge duplicate h3 section headings.
- *
- * @remarks
- * Kit transform. Groups h3 sections within each version
- * block by normalized heading text (via the category system's `fromHeading`)
- * and moves the content of duplicates under the first occurrence, then drops
- * the duplicate headings. Runs after dependency-table aggregation and before
- * section reordering.
- *
- * @internal
- */
+// Changelog transform: merge duplicate h3 section headings.
+//
+// Kit transform. Groups h3 sections within each version
+// block by normalized heading text (via the category system's `fromHeading`)
+// and moves the content of duplicates under the first occurrence, then drops
+// the duplicate headings. Runs after dependency-table aggregation and before
+// section reordering.
 
 import { Root } from "@effected/markdown";
 

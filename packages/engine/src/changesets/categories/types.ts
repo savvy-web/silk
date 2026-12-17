@@ -1,19 +1,15 @@
-/**
- * Section category schema and type definitions.
- *
- * @remarks
- * Section categories define how changes are grouped and ordered in release
- * notes and CHANGELOGs. Each category maps conventional commit types to a
- * display heading with a priority for ordering. Categories are used across
- * all three processing layers: kit lint-rule pre-validation (Layer 1),
- * changelog formatting (Layer 2), and kit transform post-processing
- * (Layer 3).
- *
- * @see {@link CATEGORIES} for the predefined list of 13 section categories
- * @see {@link resolveCommitType} for mapping commit types to categories
- * @see {@link https://effect.website/docs/schema/introduction | Effect Schema documentation}
- *
- */
+// Section category schema and type definitions.
+//
+// Section categories define how changes are grouped and ordered in release
+// notes and CHANGELOGs. Each category maps conventional commit types to a
+// display heading with a priority for ordering. Categories are used across
+// all three processing layers: kit lint-rule pre-validation (Layer 1),
+// changelog formatting (Layer 2), and kit transform post-processing
+// (Layer 3).
+//
+// See `CATEGORIES` for the predefined list of 13 section categories
+// See `resolveCommitType` for mapping commit types to categories
+// See Effect Schema documentation: https://effect.website/docs/schema/introduction
 
 import { Schema } from "effect";
 
@@ -45,8 +41,8 @@ import { Schema } from "effect";
  * });
  * ```
  *
- * @see {@link SectionCategory} for the inferred TypeScript type
- * @see {@link CATEGORIES} for all predefined categories
+ * @see `SectionCategory` for the inferred TypeScript type
+ * @see `CATEGORIES` for all predefined categories
  *
  * @public
  */
@@ -65,7 +61,7 @@ export const SectionCategorySchema = Schema.Struct({
  * A section category defines how changes are grouped in release notes.
  *
  * @remarks
- * Inferred from {@link SectionCategorySchema}. Use this type to annotate
+ * Inferred from `SectionCategorySchema`. Use this type to annotate
  * variables and parameters that hold category data.
  *
  * @public

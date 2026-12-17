@@ -1,23 +1,21 @@
-/**
- * Abstract base class for all lint-staged handlers.
- *
- * Provides the static class pattern for TSDoc-friendly documentation.
- *
- * @example
- * ```typescript
- * import { Biome } from '@savvy-web/silk/lint';
- *
- * // Use default handler
- * export default {
- *   [Biome.glob]: Biome.handler,
- * };
- *
- * // Use customized handler
- * export default {
- *   [Biome.glob]: Biome.create({ exclude: ['vendor/'] }),
- * };
- * ```
- */
+// Abstract base class for all lint-staged handlers.
+//
+// Provides the static class pattern for TSDoc-friendly documentation.
+//
+// Example:
+// ```typescript
+// import { Biome } from '@savvy-web/silk/lint';
+//
+// // Use default handler
+// export default {
+//   [Biome.glob]: Biome.handler,
+// };
+//
+// // Use customized handler
+// export default {
+//   [Biome.glob]: Biome.create({ exclude: ['vendor/'] }),
+// };
+// ```
 
 import type { BaseHandlerOptions, LintStagedHandler } from "./types.js"; // types.ts lives alongside Handler.ts in src/lint/
 
@@ -29,6 +27,8 @@ import type { BaseHandlerOptions, LintStagedHandler } from "./types.js"; // type
  * - `defaultExcludes` - Default patterns to exclude
  * - `handler` - Pre-configured handler with defaults
  * - `create()` - Factory method for custom configuration
+ *
+ * @public
  */
 export abstract class Handler {
 	/**

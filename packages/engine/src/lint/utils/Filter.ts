@@ -10,6 +10,8 @@
 
 /**
  * Static utility class for filtering file lists.
+ *
+ * @public
  */
 export class Filter {
 	/**

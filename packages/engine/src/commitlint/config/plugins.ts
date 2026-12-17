@@ -1,12 +1,7 @@
-/**
- * Custom commitlint plugin rules.
- *
- * @remarks
- * These rules help enforce plain-text commit messages by rejecting
- * common markdown formatting patterns that AI agents tend to add.
- *
- * @internal
- */
+// Custom commitlint plugin rules.
+//
+// These rules help enforce plain-text commit messages by rejecting
+// common markdown formatting patterns that AI agents tend to add.
 
 import { TDD_SCOPE_PATTERN } from "./rules.js";
 

@@ -1,14 +1,9 @@
-/**
- * Changelog transform: insert a Maintenance note into an empty version block.
- *
- * @remarks
- * When the targeted version block is empty
- * (or holds only the engine's empty-release placeholder sentence), inserts a
- * `### Maintenance` heading and a one-item list describing why the package
- * released. Idempotent: once the note exists the block is non-empty.
- *
- * @internal
- */
+// Changelog transform: insert a Maintenance note into an empty version block.
+//
+// When the targeted version block is empty
+// (or holds only the engine's empty-release placeholder sentence), inserts a
+// `### Maintenance` heading and a one-item list describing why the package
+// released. Idempotent: once the note exists the block is non-empty.
 
 import type { PhrasingContent } from "@effected/markdown";
 import { Heading, InlineCode, List, ListItem, Mdast, Paragraph, Root, Text } from "@effected/markdown";

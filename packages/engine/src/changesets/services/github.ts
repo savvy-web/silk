@@ -1,23 +1,20 @@
-/**
- * GitHub service for fetching commit metadata.
- *
- * Defines the {@link GitHubService} Effect service tag, its
- * `GitHubService.layer` production layer backed by `\@effected/github`'s
- * `ChangelogInfo`, and the {@link makeGitHubTest} helper for constructing deterministic test
- * layers.
- *
- * @remarks
- * The GitHub service is consumed by the changelog formatters to resolve
- * commit hashes into pull-request numbers, author usernames, and link URLs.
- * In production, `GitHubService.layer` calls the GitHub GraphQL API through
- * the kit's `ChangelogInfo`, whose `GitHubClient` (token and server) the host
- * supplies — the engine reads no environment. In tests, {@link makeGitHubTest}
- * returns canned responses from a `Map` keyed by commit hash.
- *
- * @see {@link GitHubService} for the Effect service tag
- * @see {@link GitHubServiceShape} for the service interface
- * @see {@link makeGitHubTest} for constructing test layers
- */
+// GitHub service for fetching commit metadata.
+//
+// Defines the `GitHubService` Effect service tag, its
+// `GitHubService.layer` production layer backed by `@effected/github`'s
+// `ChangelogInfo`, and the `makeGitHubTest` helper for constructing deterministic test
+// layers.
+//
+// The GitHub service is consumed by the changelog formatters to resolve
+// commit hashes into pull-request numbers, author usernames, and link URLs.
+// In production, `GitHubService.layer` calls the GitHub GraphQL API through
+// the kit's `ChangelogInfo`, whose `GitHubClient` (token and server) the host
+// supplies — the engine reads no environment. In tests, `makeGitHubTest`
+// returns canned responses from a `Map` keyed by commit hash.
+//
+// See `GitHubService` for the Effect service tag
+// See `GitHubServiceShape` for the service interface
+// See `makeGitHubTest` for constructing test layers
 
 import type { ChangelogInfo } from "@effected/github";
 import { Context, Effect, Layer } from "effect";
@@ -27,7 +24,7 @@ import type { GitHubCommitInfo } from "../vendor/github-info.js";
 import { getGitHubInfo } from "../vendor/github-info.js";
 
 /**
- * The `operation` of the {@link GitHubApiError} a lookup fails with when the
+ * The `operation` of the `GitHubApiError` a lookup fails with when the
  * changelog build was given no `changelogInfo`. The formatter recovers from it
  * silently, since the build has already warned once that attribution is off.
  *
@@ -42,7 +39,7 @@ export const GITHUB_UNCONFIGURED_OPERATION = "changelogInfo:unconfigured";
  * its associated GitHub metadata (pull-request number, author, and links).
  *
  * @remarks
- * The `getInfo` method may fail with a {@link GitHubApiError} when the
+ * The `getInfo` method may fail with a `GitHubApiError` when the
  * GitHub API is unreachable or the commit is not found. Callers should
  * handle this error channel — the changelog formatters recover gracefully
  * by omitting attribution when the call fails.
@@ -55,7 +52,7 @@ export interface GitHubServiceShape {
 	 *
 	 * @param params - The commit hash and repository identifier. Must include
 	 * `commit` (full SHA-1 hash) and `repo` (in `owner/repo` format).
-	 * @returns An `Effect` that resolves to {@link GitHubCommitInfo} or fails with {@link GitHubApiError}
+	 * @returns An `Effect` that resolves to `GitHubCommitInfo` or fails with `GitHubApiError`
 	 */
 	readonly getInfo: (params: { commit: string; repo: string }) => Effect.Effect<GitHubCommitInfo, GitHubApiError>;
 }
@@ -72,7 +69,7 @@ export interface GitHubServiceShape {
  * are provided out of the box:
  *
  * - `GitHubService.layer` — production layer over `\@effected/github`'s `ChangelogInfo`
- * - {@link makeGitHubTest} — factory for deterministic test layers
+ * - `makeGitHubTest` — factory for deterministic test layers
  *
  * @example
  * ```typescript
@@ -117,14 +114,14 @@ export interface GitHubServiceShape {
  * Effect.runPromise(program.pipe(Effect.provide(TestLayer)));
  * ```
  *
- * @see {@link GitHubServiceShape} for the service interface
- * @see {@link makeGitHubTest} for creating test layers
+ * @see `GitHubServiceShape` for the service interface
+ * @see `makeGitHubTest` for creating test layers
  *
  * @public
  */
 export class GitHubService extends Context.Service<GitHubService, GitHubServiceShape>()("GitHubService") {
 	/**
-	 * Production layer for {@link GitHubService}.
+	 * Production layer for `GitHubService`.
 	 *
 	 * Resolves commit metadata through `\@effected/github`'s `ChangelogInfo`,
 	 * captured once at build so lookups made through one built layer share its
@@ -159,19 +156,19 @@ export class GitHubService extends Context.Service<GitHubService, GitHubServiceS
 }
 
 /**
- * Create a test layer for {@link GitHubService} with pre-configured responses.
+ * Create a test layer for `GitHubService` with pre-configured responses.
  *
  * Returns a `Layer` that resolves commit hashes from the provided `Map`.
  * Lookups for commits not present in the map fail with a
- * {@link GitHubApiError}.
+ * `GitHubApiError`.
  *
  * @remarks
  * This helper is the recommended way to test code that depends on
  * `GitHubService` without making real API calls. Provide the layer
  * via `Effect.provide` in your test setup.
  *
- * @param responses - A `Map` of full commit hash to {@link GitHubCommitInfo} objects
- * @returns A `Layer` providing the {@link GitHubService} with deterministic responses
+ * @param responses - A `Map` of full commit hash to `GitHubCommitInfo` objects
+ * @returns A `Layer` providing the `GitHubService` with deterministic responses
  *
  * @example
  * ```typescript

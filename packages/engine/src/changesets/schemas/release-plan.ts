@@ -1,8 +1,5 @@
-/**
- * Result schemas for the {@link ReleasePlanner} service — the structured
- * preview of pending releases and the result of a native apply.
- *
- */
+// Result schemas for the `ReleasePlanner` service — the structured
+// preview of pending releases and the result of a native apply.
 
 import { Schema } from "effect";
 
@@ -61,7 +58,7 @@ export const VersionFileUpdateRecordSchema = Schema.Struct({
 /** A single versionFiles update applied (or planned, when dry). @public */
 export type VersionFileUpdateRecord = Schema.Schema.Type<typeof VersionFileUpdateRecordSchema>;
 
-/** Result of {@link ReleasePlanner.apply}. @public */
+/** Result of `ReleasePlanner.apply`. @public */
 export const AppliedReleaseSchema = Schema.Struct({
 	dryRun: Schema.Boolean,
 	touchedFiles: Schema.Array(Schema.String),

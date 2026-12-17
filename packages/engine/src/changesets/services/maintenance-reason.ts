@@ -1,21 +1,16 @@
-/**
- * Derive why a package is releasing with no changesets of its own.
- *
- * @remarks
- * A release whose `changesets` array is empty was forced by workspace
- * coupling — a `fixed` or `linked` version group in the changesets config —
- * or by an engine behavior we do not model. `\@effected/changesets` pins the
- * premise: an empty `PlannedRelease.changesets` always means the bump did not
- * come from a changeset of the package's own (a dependent ripple, a `fixed`
- * member, or an `exit`-mode completion). The derived reason feeds the
- * `maintenanceNote` transform so the generated CHANGELOG never ships an empty
- * version block.
- *
- * Pattern matching uses {@link ChangesetConfig.matches} (exact +
- * `"@scope/*"` prefix), the same semantics as changeset ignore patterns.
- *
- * @public
- */
+// Derive why a package is releasing with no changesets of its own.
+//
+// A release whose `changesets` array is empty was forced by workspace
+// coupling — a `fixed` or `linked` version group in the changesets config —
+// or by an engine behavior we do not model. `@effected/changesets` pins the
+// premise: an empty `PlannedRelease.changesets` always means the bump did not
+// come from a changeset of the package's own (a dependent ripple, a `fixed`
+// member, or an `exit`-mode completion). The derived reason feeds the
+// `maintenanceNote` transform so the generated CHANGELOG never ships an empty
+// version block.
+//
+// Pattern matching uses `ChangesetConfig.matches` (exact +
+// `"@scope/*"` prefix), the same semantics as changeset ignore patterns.
 
 import type { ChangesetConfig as KitChangesetConfig, PlannedRelease } from "@effected/changesets";
 import { Schema } from "effect";
@@ -61,7 +56,7 @@ export const MaintenanceReasonSchema = Schema.Struct({
 export type MaintenanceReason = typeof MaintenanceReasonSchema.Type;
 
 /**
- * Derive the {@link MaintenanceReason} for a release, or `undefined` when the
+ * Derive the `MaintenanceReason` for a release, or `undefined` when the
  * release has its own changesets (not a maintenance release).
  *
  * @param release - The release to classify.

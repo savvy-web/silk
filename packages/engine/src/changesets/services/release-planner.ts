@@ -1,16 +1,12 @@
-/**
- * `ReleasePlanner` service — compute a release plan, render a read-only
- * preview, or natively apply a release, over `\@effected/changesets`.
- *
- * @remarks
- * The kit plans and computes; this service does the IO. `ReleasePlan.readWithContext`
- * plans the workspace containing the given directory from its root's config,
- * pending changesets and `pre.json`; `ReleasePlan.edits` computes everything `changeset
- * version` writes as data; `Changelog.entry` renders each release's block
- * through the changelog module this service loads. `preview` computes and
- * renders without writing anything; `apply` computes, then writes.
- *
- */
+// `ReleasePlanner` service — compute a release plan, render a read-only
+// preview, or natively apply a release, over `@effected/changesets`.
+//
+// The kit plans and computes; this service does the IO. `ReleasePlan.readWithContext`
+// plans the workspace containing the given directory from its root's config,
+// pending changesets and `pre.json`; `ReleasePlan.edits` computes everything `changeset
+// version` writes as data; `Changelog.entry` renders each release's block
+// through the changelog module this service loads. `preview` computes and
+// renders without writing anything; `apply` computes, then writes.
 
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -68,8 +64,8 @@ const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(
  */
 export interface SnapshotOptions {
 	/**
-	 * The snapshot tag, e.g. `"next"` — like the bare `changeset version
-	 * --snapshot <tag>` argument. Omit it or pass `""` for the bare `--snapshot`
+	 * The snapshot tag, e.g. `"next"` — like the bare
+	 * `changeset version --snapshot <tag>` argument. Omit it or pass `""` for the bare `--snapshot`
 	 * flag (an empty tag is no tag, and dependents are still exact-pinned); no
 	 * boundary validation is performed here (a caller-side check for reserved
 	 * values like `"latest"` or `""` is the caller's responsibility).
@@ -88,8 +84,8 @@ export interface SnapshotOptions {
 }
 
 /**
- * One completed phase of a non-dry {@link ReleasePlannerShape.apply}, reported
- * to {@link ApplyOptions.onStep} as it lands.
+ * One completed phase of a non-dry `ReleasePlannerShape.apply`, reported
+ * to `ApplyOptions.onStep` as it lands.
  *
  * @remarks
  * `EngineApplied` fires once the release edits have landed: versions bumped,
@@ -114,7 +110,7 @@ export type ApplyStep = Data.TaggedEnum<{
 const ApplyStep = Data.taggedEnum<ApplyStep>();
 
 /**
- * Options for {@link ReleasePlannerShape.apply}.
+ * Options for `ReleasePlannerShape.apply`.
  *
  * @typeParam R - Services the `onStep` callback requires.
  *
@@ -131,7 +127,7 @@ export interface ApplyOptions<R = never> {
 	 * resolved. No formatter is ever run over the CHANGELOG either way.
 	 */
 	readonly changelogModules?: Readonly<Record<string, string>>;
-	/** `changeset version --snapshot` parity. See {@link SnapshotOptions}. */
+	/** `changeset version --snapshot` parity. See `SnapshotOptions`. */
 	readonly snapshot?: SnapshotOptions;
 	/**
 	 * Called after each completed phase, in order, before the next one starts —
@@ -166,11 +162,11 @@ export interface ReleasePlannerShape {
 			 * resolved. No formatter is ever run over the CHANGELOG either way.
 			 */
 			readonly changelogModules?: Readonly<Record<string, string>>;
-			/** `changeset version --snapshot` parity. See {@link SnapshotOptions}. */
+			/** `changeset version --snapshot` parity. See `SnapshotOptions`. */
 			readonly snapshot?: SnapshotOptions;
 		},
 	) => Effect.Effect<ChangesetPreview, ReleasePlanError>;
-	/** Natively apply the release (destructive unless `dryRun`). See {@link ApplyOptions}. */
+	/** Natively apply the release (destructive unless `dryRun`). See `ApplyOptions`. */
 	readonly apply: <R = never>(
 		root: string,
 		options?: ApplyOptions<R>,
@@ -180,7 +176,7 @@ export interface ReleasePlannerShape {
 /** Effect service tag for the release planner. @public */
 export class ReleasePlanner extends Context.Service<ReleasePlanner, ReleasePlannerShape>()("ReleasePlanner") {
 	/**
-	 * Production layer. Requires {@link ConfigInspector} (used by `apply`), the
+	 * Production layer. Requires `ConfigInspector` (used by `apply`), the
 	 * platform `FileSystem` and `Path`, `\@effected/workspaces`'
 	 * `WorkspaceDiscovery` (each call lists the packages of the workspace it is
 	 * given, refreshed first), and `\@effected/git`'s `Git` (the commit that
@@ -354,7 +350,7 @@ interface ReadPlan {
 	readonly plan: ReleasePlan;
 }
 
-/** The kit's snapshot input for a call's {@link SnapshotOptions}, timestamped from the `Clock`. */
+/** The kit's snapshot input for a call's `SnapshotOptions`, timestamped from the `Clock`. */
 function kitSnapshot(snapshot: SnapshotOptions): Effect.Effect<ReleaseSnapshot> {
 	return Effect.map(Clock.currentTimeMillis, (now) => ({
 		tag: snapshot.tag,
@@ -365,7 +361,7 @@ function kitSnapshot(snapshot: SnapshotOptions): Effect.Effect<ReleaseSnapshot> 
 	}));
 }
 
-/** Map a planning failure onto the phase's {@link ReleasePlanError}, keeping this service's pre-mode wording. */
+/** Map a planning failure onto the phase's `ReleasePlanError`, keeping this service's pre-mode wording. */
 const toPlanError =
 	(phase: Phase) =>
 	(error: unknown): ReleasePlanError => {
@@ -538,7 +534,7 @@ function jsonFormatting(content: string): JsoncFormattingOptions {
 }
 
 /**
- * Apply one {@link ManifestEdit} to a `package.json`'s text, format-preserving:
+ * Apply one `ManifestEdit` to a `package.json`'s text, format-preserving:
  * each value is replaced in place by `\@effected/jsonc`'s `modify`, never a
  * `JSON.parse`/`JSON.stringify` round-trip.
  */

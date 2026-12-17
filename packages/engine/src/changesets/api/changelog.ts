@@ -1,11 +1,7 @@
-/**
- * Class-based API wrapper for changelog formatting.
- *
- * Provides a static class interface that delegates to the underlying
- * Changesets API-compatible factory, `makeChangelogFunctions`.
- *
- * @internal
- */
+// Class-based API wrapper for changelog formatting.
+//
+// Provides a static class interface that delegates to the underlying
+// Changesets API-compatible factory, `makeChangelogFunctions`.
 
 import type { ChangelogInfo } from "@effected/github";
 import type { Layer } from "effect";
@@ -55,8 +51,8 @@ const functionsFor = (options: MakeChangelogFunctionsOptions): ChangelogFunction
  *
  * Delegates to the Changesets-compatible `getReleaseLine` and
  * `getDependencyReleaseLine` functions. Internally, these use the
- * {@link ChangelogService} Effect service layer, which coordinates
- * the {@link GitHubService} (for commit/PR metadata) to produce
+ * `ChangelogService` Effect service layer, which coordinates
+ * the `GitHubService` (for commit/PR metadata) to produce
  * structured changelog entries.
  *
  * @remarks
@@ -65,12 +61,12 @@ const functionsFor = (options: MakeChangelogFunctionsOptions): ChangelogFunction
  * class-based API rather than the Changesets default-export convention.
  * The underlying formatter parses conventional commit prefixes from the
  * changeset summary to determine the section category (via
- * {@link Categories}), resolves GitHub metadata (authors, PR links,
+ * `Categories`), resolves GitHub metadata (authors, PR links,
  * commit hashes), and produces markdown output grouped by category.
  *
  * The `options` parameter must include a `repo` field in `"owner/repo"`
  * format (e.g., `"savvy-web/changesets"`) so that GitHub links can be
- * constructed. Additional options are defined by {@link ChangesetOptionsSchema}.
+ * constructed. Additional options are defined by `ChangesetOptionsSchema`.
  *
  * @example Formatting a single changeset release line
  * ```typescript
@@ -121,9 +117,9 @@ const functionsFor = (options: MakeChangelogFunctionsOptions): ChangelogFunction
  * // depLines contains a markdown table of dependency changes
  * ```
  *
- * @see {@link ChangelogService} for the underlying Effect service
- * @see {@link Categories} for how commit types map to section headings
- * @see {@link ChangesetOptionsSchema} for the full options schema
+ * @see `ChangelogService` for the underlying Effect service
+ * @see `Categories` for how commit types map to section headings
+ * @see `ChangesetOptionsSchema` for the full options schema
  *
  * @public
  */
@@ -137,7 +133,7 @@ export class Changelog {
 	 * @remarks
 	 * Parses the changeset summary for a conventional commit prefix
 	 * (e.g., `"feat: ..."`, `"fix!: ..."`), resolves the corresponding
-	 * {@link SectionCategory}, and produces a markdown bullet item with
+	 * `SectionCategory`, and produces a markdown bullet item with
 	 * optional GitHub metadata (author, PR link, commit hash).
 	 *
 	 * @param changeset - The changeset to format, including its `id`, `summary`,
@@ -146,7 +142,7 @@ export class Changelog {
 	 * @param options - Configuration object; must include `repo` in `"owner/repo"` format.
 	 *   Pass `null` to use defaults (no GitHub link resolution).
 	 * @param functions - The `changelogInfo` commit metadata comes from and the
-	 *   `logMode` warnings use, as {@link makeChangelogFunctions} takes them. The host
+	 *   `logMode` warnings use, as `makeChangelogFunctions` takes them. The host
 	 *   builds both from its own environment (see `changelogInfoFromEnv`) — this engine
 	 *   never reads it. Without `changelogInfo` attribution is off, with one warning.
 	 *   Calls with the same `changelogInfo` layer (or none) and `logMode` share one
@@ -176,7 +172,7 @@ export class Changelog {
 	 *   old/new versions and package metadata
 	 * @param options - Configuration object; must include `repo` in `"owner/repo"` format.
 	 *   Pass `null` to use defaults.
-	 * @param functions - The `changelogInfo` and `logMode`; see {@link Changelog.formatReleaseLine}.
+	 * @param functions - The `changelogInfo` and `logMode`; see `Changelog.formatReleaseLine`.
 	 * @returns A promise resolving to the formatted markdown string containing
 	 *   the dependency update table
 	 */

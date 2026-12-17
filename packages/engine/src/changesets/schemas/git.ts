@@ -1,9 +1,6 @@
-/**
- * Git-related Effect schemas for commit hashes and version bump types.
- *
- * @see {@link https://effect.website/docs/schema/introduction | Effect Schema documentation}
- *
- */
+// Git-related Effect schemas for commit hashes and version bump types.
+//
+// See Effect Schema documentation: https://effect.website/docs/schema/introduction
 
 import { Schema } from "effect";
 
@@ -36,7 +33,7 @@ import { Schema } from "effect";
  * Schema.decodeUnknownSync(CommitHashSchema)("A1B2C3D");
  * ```
  *
- * @see {@link ChangesetSchema} which uses this for the optional `commit` field
+ * @see `ChangesetSchema` which uses this for the optional `commit` field
  *
  * @public
  */
@@ -71,7 +68,7 @@ export const CommitHashSchema = Schema.String.check(
 export const VersionTypeSchema = Schema.Literals(["major", "minor", "patch", "none"]);
 
 /**
- * Inferred type for {@link VersionTypeSchema}.
+ * Inferred type for `VersionTypeSchema`.
  *
  * @remarks
  * One of `"major"`, `"minor"`, `"patch"`, or `"none"`.

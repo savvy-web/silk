@@ -1,23 +1,20 @@
-/**
- * Changelog service tag definition.
- *
- * Defines the {@link ChangelogService} Effect service tag and its
- * {@link ChangelogServiceShape | shape interface} for dependency injection.
- * The actual formatting logic lives in `changelog/getReleaseLine.ts` and
- * `changelog/getDependencyReleaseLine.ts`; this module provides the
- * `Context.Service` that wires those implementations into the Effect runtime.
- *
- * @remarks
- * Unlike {@link GitHubService}, the
- * `ChangelogService` does not ship a default `Layer` — it is an abstract
- * service whose concrete implementation is the Changesets API entry point
- * (`\@savvy-web/changesets/changelog`). Consumer code should depend on
- * this tag when it needs to format release lines, then provide a layer
- * at the edge of the program.
- *
- * @see {@link ChangelogService} for the Effect service tag
- * @see {@link ChangelogServiceShape} for the service interface
- */
+// Changelog service tag definition.
+//
+// Defines the `ChangelogService` Effect service tag and its
+// `shape interface` for dependency injection.
+// The actual formatting logic lives in `changelog/getReleaseLine.ts` and
+// `changelog/getDependencyReleaseLine.ts`; this module provides the
+// `Context.Service` that wires those implementations into the Effect runtime.
+//
+// Unlike `GitHubService`, the
+// `ChangelogService` does not ship a default `Layer` — it is an abstract
+// service whose concrete implementation is the Changesets API entry point
+// (`@savvy-web/changesets/changelog`). Consumer code should depend on
+// this tag when it needs to format release lines, then provide a layer
+// at the edge of the program.
+//
+// See `ChangelogService` for the Effect service tag
+// See `ChangelogServiceShape` for the service interface
 
 import type { Effect } from "effect";
 import { Context } from "effect";
@@ -36,9 +33,9 @@ import type { GitHubService } from "./github.js";
  * @remarks
  * Both methods return `Effect.Effect` values that require additional
  * services in their environment (`R` channel). `formatReleaseLine` needs
- * {@link GitHubService} (for commit metadata)
+ * `GitHubService` (for commit metadata)
  * (for markdown parsing), while `formatDependencyReleaseLine` only needs
- * {@link GitHubService}.
+ * `GitHubService`.
  *
  * @public
  */
@@ -98,7 +95,7 @@ export interface ChangelogServiceShape {
  * });
  * ```
  *
- * @see {@link ChangelogServiceShape} for the service interface
+ * @see `ChangelogServiceShape` for the service interface
  *
  * @public
  */

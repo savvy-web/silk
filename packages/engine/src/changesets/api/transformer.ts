@@ -1,12 +1,8 @@
-/**
- * Class-based API wrapper for changelog transformation.
- *
- * Provides a static class interface that runs the `@effected/markdown`
- * kit-node changelog transforms against CHANGELOG markdown content as the
- * post-processing layer of the three-layer pipeline.
- *
- * @internal
- */
+// Class-based API wrapper for changelog transformation.
+//
+// Provides a static class interface that runs the `@effected/markdown`
+// kit-node changelog transforms against CHANGELOG markdown content as the
+// post-processing layer of the three-layer pipeline.
 
 import { readFileSync, writeFileSync } from "node:fs";
 
@@ -23,7 +19,7 @@ import type { ChangelogTransform } from "../transforms/types.js";
 import { emitKitMarkdown, parseKitMarkdown } from "../utils/markdown-emit.js";
 
 /**
- * Optional per-file behavior for {@link ChangelogTransformer}.
+ * Optional per-file behavior for `ChangelogTransformer`.
  *
  * @public
  */
@@ -99,9 +95,9 @@ export interface TransformOptions {
  * }
  * ```
  *
- * @see {@link Categories} for the priority order used when reordering sections
- * @see {@link ChangesetLinter} for the pre-validation layer (layer 1)
- * @see {@link Changelog} for the formatter layer (layer 2)
+ * @see `Categories` for the priority order used when reordering sections
+ * @see `ChangesetLinter` for the pre-validation layer (layer 1)
+ * @see `Changelog` for the formatter layer (layer 2)
  *
  * @public
  */
@@ -146,7 +142,7 @@ export class ChangelogTransformer {
 	 *
 	 * @remarks
 	 * Reads the file synchronously, runs all transforms via
-	 * {@link ChangelogTransformer.transformContent}, and writes the result
+	 * `ChangelogTransformer.transformContent`, and writes the result
 	 * back to the same path. The file is overwritten atomically (single
 	 * `writeFileSync` call).
 	 *

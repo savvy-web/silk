@@ -6,7 +6,7 @@ import { Region } from "./region.js";
 const FENCE = "```";
 
 /**
- * The inputs to {@link ManagedPrBody.build}.
+ * The inputs to `ManagedPrBody.build`.
  *
  * @public
  */
@@ -28,7 +28,7 @@ export interface ManagedPrBodyOptions {
 	readonly signoff: string;
 	/**
 	 * The summary region's current content, from
-	 * {@link ManagedPrBody.extractSummary}.
+	 * `ManagedPrBody.extractSummary`.
 	 *
 	 * @remarks
 	 * Passed in rather than read from `priorBody` so `build` stays explicit
@@ -122,7 +122,7 @@ export class ManagedPrBody {
 	 *
 	 * @remarks
 	 * Delimited by `Markers.MANAGED_START` / `Markers.MANAGED_END` so
-	 * {@link ManagedPrBody.upsert} can regenerate it without touching
+	 * `ManagedPrBody.upsert` can regenerate it without touching
 	 * anything a human wrote around it. Layout, in order: the reserved
 	 * summary region (nothing may sit above it — a reader meets the prose
 	 * before the machinery), the proposed-squash-commit fence, and the
@@ -166,7 +166,7 @@ export class ManagedPrBody {
 	}
 
 	/**
-	 * Put `managed` (a full {@link ManagedPrBody.build} result) into
+	 * Put `managed` (a full `ManagedPrBody.build` result) into
 	 * `existing`, replacing a previous managed region and leaving everything
 	 * else alone.
 	 *
@@ -190,7 +190,7 @@ export class ManagedPrBody {
 	 * run. Re-emitting the region empty would delete a summary the moment
 	 * any commit landed — destructive and silent, with no signal back to the
 	 * summariser whose work was discarded. Feed the result to
-	 * {@link ManagedPrBody.build}'s `summary` option.
+	 * `ManagedPrBody.build`'s `summary` option.
 	 *
 	 * @public
 	 */
@@ -206,7 +206,7 @@ export class ManagedPrBody {
 	 * absent.
 	 *
 	 * @remarks
-	 * Symmetric to {@link ManagedPrBody.extractSummary}, and for the same
+	 * Symmetric to `ManagedPrBody.extractSummary`, and for the same
 	 * reason. Located by `Markers.REFERENCES_START_PREFIX` — never the plain
 	 * opening constant — because a generating run emits the attributed form.
 	 *

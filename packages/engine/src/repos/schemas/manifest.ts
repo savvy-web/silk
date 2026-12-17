@@ -53,7 +53,7 @@ export const RepoEntry = Schema.Struct({
 export type RepoEntry = typeof RepoEntry.Type;
 
 /**
- * Bad-key guard for {@link ReposManifestFile}.
+ * Bad-key guard for `ReposManifestFile`.
  *
  * @remarks
  * `Schema.Record`'s key schema has "pick matching keys" semantics: a key
@@ -63,7 +63,7 @@ export type RepoEntry = typeof RepoEntry.Type;
  * of a wider object). That is the opposite of what a manifest guard needs —
  * a bad key must REJECT the whole decode, not vanish. So `repos` decodes
  * with a permissive `Schema.String` key (nothing is dropped) and this
- * filter walks every key against {@link RepoName} itself, failing loudly
+ * filter walks every key against `RepoName` itself, failing loudly
  * and naming the offending key.
  */
 const isRepoName = Schema.is(RepoName);

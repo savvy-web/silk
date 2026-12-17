@@ -1,19 +1,16 @@
-/**
- * The vanilla changesets changelog renderer, matching
- * `\@changesets/changelog-git` byte for byte.
- *
- * @remarks
- * Some consumers (notably `silk-release-action`) need the STOCK changesets
- * rendering — plain summary lines with commit hashes, no sections, no
- * attribution, no dependency tables — as a fallback or comparison path
- * alongside the silk formatter. This module is that renderer written over the
- * kit's `ChangelogFunctions` contract, so those consumers depend only on this
- * package. `__test__/changesets/changelog__vanilla.test.ts` holds its output
- * equal to `\@changesets/changelog-git`'s.
- *
- * @see {@link makeChangelogFunctions} in `./index.ts` for the silk formatter
- *   this is the vanilla alternative to
- */
+// The vanilla changesets changelog renderer, matching
+// `@changesets/changelog-git` byte for byte.
+//
+// Some consumers (notably `silk-release-action`) need the STOCK changesets
+// rendering — plain summary lines with commit hashes, no sections, no
+// attribution, no dependency tables — as a fallback or comparison path
+// alongside the silk formatter. This module is that renderer written over the
+// kit's `ChangelogFunctions` contract, so those consumers depend only on this
+// package. `__test__/changesets/changelog__vanilla.test.ts` holds its output
+// equal to `@changesets/changelog-git`'s.
+//
+// See `makeChangelogFunctions` in `./index.ts` for the silk formatter
+//   this is the vanilla alternative to
 
 import type { ChangelogFunctions } from "../vendor/types.js";
 

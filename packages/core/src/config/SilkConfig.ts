@@ -1,22 +1,21 @@
-/**
- * The schema of `.config/silk.toml`, a repository's Silk configuration.
- *
- * @remarks
- * Plain Effect Schema with no Node import, so the bot (a Worker) and the CLI
- * decode the same file the same way. The published JSON Schema document,
- * `schemas/<version>/config.json`, is generated from {@link SilkConfig}; its
- * hosted identity lives beside the action's in `action/src/contract/identity.ts`.
- *
- * Objects are closed: an unknown key is a decode error, so a typo in the file
- * fails loudly instead of falling back to a default.
- *
- * @module config/SilkConfig
- */
+// The schema of `.config/silk.toml`, a repository's Silk configuration.
+//
+// Plain Effect Schema with no Node import, so the bot (a Worker) and the CLI
+// decode the same file the same way. The published JSON Schema document,
+// `schemas/<version>/config.json`, is generated from `SilkConfig`; its
+// hosted identity lives beside the action's in `action/src/contract/identity.ts`.
+//
+// Objects are closed: an unknown key is a decode error, so a typo in the file
+// fails loudly instead of falling back to a default.
 
 import type { Effect } from "effect";
 import { Schema } from "effect";
 
-/** The `[commit]` table: how commit messages are checked. Each key is the {@link SilkCommitRules} option of the same name. */
+/**
+ * The `[commit]` table: how commit messages are checked. Each key is the {@link SilkCommitRules} option of the same name.
+ *
+ * @public
+ */
 export class SilkCommitConfig extends Schema.Class<SilkCommitConfig>("SilkCommitConfig")(
 	Schema.Struct({
 		dco: Schema.optionalKey(Schema.Boolean).annotateKey({
@@ -37,7 +36,11 @@ export class SilkCommitConfig extends Schema.Class<SilkCommitConfig>("SilkCommit
 	}).annotate({ description: "How commit messages are checked." }),
 ) {}
 
-/** A repository's `.config/silk.toml`. Every table is optional. */
+/**
+ * A repository's `.config/silk.toml`. Every table is optional.
+ *
+ * @public
+ */
 export class SilkConfig extends Schema.Class<SilkConfig>("SilkConfig")(
 	Schema.Struct({
 		$schema: Schema.optionalKey(Schema.String).annotateKey({
@@ -60,6 +63,8 @@ export class SilkConfig extends Schema.Class<SilkConfig>("SilkConfig")(
  * Closedness is a decode option in Effect v4, not part of the schema, so every
  * reader goes through this function: it fails on a key the schema does not
  * declare, matching the published JSON Schema, which is closed.
+ *
+ * @public
  */
 export const decodeSilkConfig: (input: unknown) => Effect.Effect<SilkConfig, Schema.SchemaError> =
 	Schema.decodeUnknownEffect(SilkConfig, { onExcessProperty: "error" });

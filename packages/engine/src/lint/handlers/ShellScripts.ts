@@ -1,8 +1,6 @@
-/**
- * Handler for shell script files.
- *
- * Manages executable permissions on shell scripts.
- */
+// Handler for shell script files.
+//
+// Manages executable permissions on shell scripts.
 
 import type { LintStagedHandler, ShellScriptsOptions } from "../types.js";
 import { Filter } from "../utils/Filter.js";
@@ -31,6 +29,8 @@ import { Filter } from "../utils/Filter.js";
  *   }),
  * };
  * ```
+ *
+ * @public
  */
 export class ShellScripts {
 	/**

@@ -1,8 +1,4 @@
-/**
- * Workspace scope detection module.
- *
- * @internal
- */
+// Workspace scope detection module.
 import type { WorkspaceDiscoveryFailure } from "@effected/workspaces";
 import { WorkspaceDiscovery } from "@effected/workspaces";
 import { Effect } from "effect";

@@ -1,13 +1,8 @@
-/**
- * Changelog transform: reorder h3 sections by category priority.
- *
- * @remarks
- * Kit transform. Sorts sections within each version
- * block so Breaking Changes come first and Other last; unknown headings sort
- * after every category and a `Thanks` section is pinned to the very end.
- *
- * @internal
- */
+// Changelog transform: reorder h3 sections by category priority.
+//
+// Kit transform. Sorts sections within each version
+// block so Breaking Changes come first and Other last; unknown headings sort
+// after every category and a `Thanks` section is pinned to the very end.
 
 import { Root } from "@effected/markdown";
 

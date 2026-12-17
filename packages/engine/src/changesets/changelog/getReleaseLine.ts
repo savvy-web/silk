@@ -1,34 +1,29 @@
-/**
- * Core formatter: getReleaseLine.
- *
- * Formats a single changeset into a changelog entry. This is the primary
- * formatting function in the changelog pipeline, responsible for transforming
- * a `NewChangesetWithCommit` into structured markdown output.
- *
- * @remarks
- * The formatter supports two distinct input modes:
- *
- * 1. **Section-aware changesets** — When the changeset summary contains h2
- *    headings (e.g., `## Features`, `## Bug Fixes`), each section is rendered
- *    as an h3 heading with list items beneath it. This mode
- *    produces multi-line output suitable for rich changelogs.
- *
- * 2. **Flat-text changesets** — When the summary is plain text without section
- *    headings, the formatter falls back to backward-compatible single-line
- *    output. The conventional commit type is resolved via `resolveCommitType`
- *    to determine the changelog category.
- *
- * In both modes, the formatter:
- * - Fetches GitHub metadata (PR number, author) via {@link GitHubService}
- * - Extracts and renders issue references (Closes, Fixes, Refs)
- * - Appends PR and user attribution when available
- *
- * @see {@link formatChangelogEntry} for the low-level entry formatting
- * @see {@link formatPRAndUserAttribution} for attribution suffix generation
- * @see {@link getDependencyReleaseLine} for the companion dependency formatter
- *
- * @internal
- */
+// Core formatter: getReleaseLine.
+//
+// Formats a single changeset into a changelog entry. This is the primary
+// formatting function in the changelog pipeline, responsible for transforming
+// a `NewChangesetWithCommit` into structured markdown output.
+//
+// The formatter supports two distinct input modes:
+//
+// 1. **Section-aware changesets** — When the changeset summary contains h2
+//    headings (e.g., `## Features`, `## Bug Fixes`), each section is rendered
+//    as an h3 heading with list items beneath it. This mode
+//    produces multi-line output suitable for rich changelogs.
+//
+// 2. **Flat-text changesets** — When the summary is plain text without section
+//    headings, the formatter falls back to backward-compatible single-line
+//    output. The conventional commit type is resolved via `resolveCommitType`
+//    to determine the changelog category.
+//
+// In both modes, the formatter:
+// - Fetches GitHub metadata (PR number, author) via `GitHubService`
+// - Extracts and renders issue references (Closes, Fixes, Refs)
+// - Appends PR and user attribution when available
+//
+// See `formatChangelogEntry` for the low-level entry formatting
+// See `formatPRAndUserAttribution` for attribution suffix generation
+// See `getDependencyReleaseLine` for the companion dependency formatter
 
 import type { FlowContent, List, PhrasingContent } from "@effected/markdown";
 import { Markdown, MarkdownTransform, Paragraph, Text } from "@effected/markdown";
@@ -130,7 +125,7 @@ function lastRenderedBulletParagraph(list: List): Paragraph | undefined {
 /**
  * Find the paragraph the attribution should be appended to: the LAST
  * top-level paragraph, or the deepest trailing bullet's paragraph of the
- * LAST top-level list (see {@link lastRenderedBulletParagraph}), across all
+ * LAST top-level list (see `lastRenderedBulletParagraph`), across all
  * section content nodes. Tables, headings, code fences and blockquotes are
  * never targets — attribution must not land inside them.
  *
@@ -155,14 +150,14 @@ function findAttributionTarget(sections: readonly { contentNodes: FlowContent[] 
  * Format a single changeset into a markdown release line.
  *
  * This is the core Effect program that implements the `getReleaseLine` contract
- * from the Changesets API. It requires {@link GitHubService} in its environment
+ * from the Changesets API. It requires `GitHubService` in its environment
  * for resolving commit metadata.
  *
  * @remarks
  * The formatting pipeline proceeds in seven steps:
  *
  * 1. **Fetch GitHub info** — If the changeset has a commit hash, query
- *    the {@link GitHubService} for PR number, author, and links. Failures
+ *    the `GitHubService` for PR number, author, and links. Failures
  *    are caught and logged as warnings (attribution is simply omitted).
  * 2. **Parse sections** — Attempt to split the summary into h2-delimited
  *    sections using `parseChangesetSections`.

@@ -1,21 +1,17 @@
-/**
- * Changeset configuration option schemas and validation.
- *
- * @remarks
- * Defines the schema for the options object passed to the
- * \@savvy-web/changesets changelog formatter in `.changeset/config.json`.
- * The options are specified as the second element of the changelog array:
- *
- * ```json
- * {
- *   "changelog": ["@savvy-web/changesets/changelog", { "repo": "owner/repo" }]
- * }
- * ```
- *
- * @see {@link https://github.com/changesets/changesets/blob/main/docs/config-file-options.md | Changesets config docs}
- * @see {@link https://effect.website/docs/schema/introduction | Effect Schema documentation}
- *
- */
+// Changeset configuration option schemas and validation.
+//
+// Defines the schema for the options object passed to the
+// @savvy-web/changesets changelog formatter in `.changeset/config.json`.
+// The options are specified as the second element of the changelog array:
+//
+// ```json
+// {
+//   "changelog": ["@savvy-web/changesets/changelog", { "repo": "owner/repo" }]
+// }
+// ```
+//
+// See Changesets config docs: https://github.com/changesets/changesets/blob/main/docs/config-file-options.md
+// See Effect Schema documentation: https://effect.website/docs/schema/introduction
 
 import { Effect, Schema } from "effect";
 
@@ -46,7 +42,7 @@ const REPO_PATTERN = /^[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+$/u;
  * Schema.decodeUnknownSync(RepoSchema)("vscode");
  * ```
  *
- * @see {@link ChangesetOptionsSchema} which uses this for the `repo` field
+ * @see `ChangesetOptionsSchema` which uses this for the `repo` field
  *
  * @public
  */
@@ -94,10 +90,10 @@ export const RepoSchema = Schema.String.check(
  * });
  * ```
  *
- * @see {@link ChangesetOptions} for the inferred TypeScript type
- * @see {@link validateChangesetOptions} for Effect-idiomatic validation with detailed error messages
- * @see {@link PackagesRecordSchema} for the new `packages` shape
- * @see {@link LegacyVersionFilesSchema} for the deprecated `versionFiles` shape
+ * @see `ChangesetOptions` for the inferred TypeScript type
+ * @see `validateChangesetOptions` for Effect-idiomatic validation with detailed error messages
+ * @see `PackagesRecordSchema` for the new `packages` shape
+ * @see `LegacyVersionFilesSchema` for the deprecated `versionFiles` shape
  *
  * @public
  */
@@ -147,7 +143,7 @@ export const ChangesetOptionsSchema = Schema.Struct({
 );
 
 /**
- * Inferred type for {@link ChangesetOptionsSchema}.
+ * Inferred type for `ChangesetOptionsSchema`.
  *
  * @remarks
  * The `repo` field is always present; all other fields are optional.
@@ -182,10 +178,10 @@ export interface ChangesetOptions extends Schema.Schema.Type<typeof ChangesetOpt
  * ```
  *
  * @param input - Raw configuration input (typically from `.changeset/config.json`)
- * @returns An Effect that succeeds with decoded {@link ChangesetOptions} or fails with a {@link ConfigurationError}
+ * @returns An Effect that succeeds with decoded `ChangesetOptions` or fails with a `ConfigurationError`
  *
- * @see {@link ChangesetOptionsSchema} for the expected configuration shape
- * @see {@link ConfigurationError} for the error type produced on validation failure
+ * @see `ChangesetOptionsSchema` for the expected configuration shape
+ * @see `ConfigurationError` for the error type produced on validation failure
  *
  * @public
  */

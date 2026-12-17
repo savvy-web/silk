@@ -1,14 +1,10 @@
-/**
- * GitHub-related Effect schemas for usernames, issue numbers, and API responses.
- *
- * @remarks
- * These schemas validate data returned by the `\@changesets/get-github-info`
- * vendor module and enforce GitHub's naming conventions for usernames and
- * issue references.
- *
- * @see {@link https://effect.website/docs/schema/introduction | Effect Schema documentation}
- *
- */
+// GitHub-related Effect schemas for usernames, issue numbers, and API responses.
+//
+// These schemas validate data returned by the `@changesets/get-github-info`
+// vendor module and enforce GitHub's naming conventions for usernames and
+// issue references.
+//
+// See Effect Schema documentation: https://effect.website/docs/schema/introduction
 
 import { Schema } from "effect";
 
@@ -50,7 +46,7 @@ function isValidUrl(value: string): boolean {
  * Schema.decodeUnknownSync(UsernameSchema)("-invalid");
  * ```
  *
- * @see {@link GitHubInfoSchema} which uses this for the `user` field
+ * @see `GitHubInfoSchema` which uses this for the `user` field
  *
  * @public
  */
@@ -65,7 +61,7 @@ export const UsernameSchema = Schema.String.check(
  * Schema for a GitHub issue or PR number (positive integer).
  *
  * @remarks
- * Built on {@link PositiveInteger}, this schema adds GitHub-specific
+ * Built on `PositiveInteger`, this schema adds GitHub-specific
  * annotations for documentation tooling. Issue and PR numbers in GitHub
  * are always positive integers starting from 1.
  *
@@ -81,7 +77,7 @@ export const UsernameSchema = Schema.String.check(
  * Schema.decodeUnknownSync(IssueNumberSchema)(0);
  * ```
  *
- * @see {@link GitHubInfoSchema} which uses this for the `pull` field
+ * @see `GitHubInfoSchema` which uses this for the `pull` field
  *
  * @public
  */
@@ -119,7 +115,7 @@ export const IssueNumberSchema = PositiveInteger.annotate({
  * Schema.decodeUnknownSync(UrlOrMarkdownLinkSchema)("not-a-url");
  * ```
  *
- * @see {@link GitHubInfoSchema} which uses this for commit, pull, and user links
+ * @see `GitHubInfoSchema` which uses this for commit, pull, and user links
  *
  * @public
  */
@@ -168,8 +164,8 @@ export const UrlOrMarkdownLinkSchema = Schema.String.check(
  * });
  * ```
  *
- * @see {@link GitHubInfo} for the inferred TypeScript type
- * @see {@link GitHubService} for the Effect service that produces these values
+ * @see `GitHubInfo` for the inferred TypeScript type
+ * @see `GitHubService` for the Effect service that produces these values
  *
  * @public
  */
@@ -190,7 +186,7 @@ export const GitHubInfoSchema = Schema.Struct({
 });
 
 /**
- * Inferred type for {@link GitHubInfoSchema}.
+ * Inferred type for `GitHubInfoSchema`.
  *
  * @remarks
  * Contains optional `user` (GitHub username), optional `pull` (PR number),

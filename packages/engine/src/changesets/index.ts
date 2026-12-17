@@ -1,16 +1,12 @@
-/**
- * Changesets namespace — changeset business logic extracted from \@savvy-web/changesets.
- *
- * @remarks
- * This barrel re-exports the complete changeset public surface (minus CLI/bin) from
- * the silk-engine package. Downstream consumers import via the Changesets namespace:
- *
- * ```typescript
- * import { Changesets } from "@savvy-web/silk-engine";
- * const { Categories, ChangelogTransformer, ChangesetLinter } = Changesets;
- * ```
- *
- */
+// Changesets namespace — changeset business logic extracted from @savvy-web/changesets.
+//
+// This barrel re-exports the complete changeset public surface (minus CLI/bin) from
+// the silk-engine package. Downstream consumers import via the Changesets namespace:
+//
+// ```typescript
+// import { Changesets } from "@savvy-web/silk-engine";
+// const { Categories, ChangelogTransformer, ChangesetLinter } = Changesets;
+// ```
 
 // =============================================================================
 // STEP 1 — SERVICE RECONCILIATION DECISIONS

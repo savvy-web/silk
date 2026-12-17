@@ -1,16 +1,12 @@
-/**
- * Lint namespace — lint-staged business logic extracted from \@savvy-web/lint-staged.
- *
- * @remarks
- * This barrel re-exports the complete lint-staged public surface (minus CLI/bin) from
- * the silk-engine package. Downstream consumers import via the Lint namespace:
- *
- * ```typescript
- * import { Lint } from "@savvy-web/silk-engine";
- * const config = Lint.Preset.silk();
- * ```
- *
- */
+// Lint namespace — lint-staged business logic extracted from @savvy-web/lint-staged.
+//
+// This barrel re-exports the complete lint-staged public surface (minus CLI/bin) from
+// the silk-engine package. Downstream consumers import via the Lint namespace:
+//
+// ```typescript
+// import { Lint } from "@savvy-web/silk-engine";
+// const config = Lint.Preset.silk();
+// ```
 
 // =============================================================================
 // STEP 1 — SERVICE RECONCILIATION DECISIONS
@@ -104,7 +100,6 @@ export type { TextFileStagedCheck } from "./handlers/TextFiles.js";
 export {
 	TextFileFinding,
 	TextFileStagedReadError,
-	TextFileStagedReadErrorBase,
 	TextFileViolation,
 	TextFileViolationReason,
 	TextFiles,

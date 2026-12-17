@@ -1,8 +1,6 @@
-/**
- * Handler for package.json files.
- *
- * Sorts fields with @effected/package-json and formats with Biome.
- */
+// Handler for package.json files.
+//
+// Sorts fields with `@effected/package-json` and formats with Biome.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { PackageJsonFormat } from "@effected/package-json";
@@ -15,7 +13,7 @@ import { isWorkspacePackagePath } from "../utils/Workspace.js";
 /**
  * Handler for package.json files.
  *
- * Sorts fields with @effected/package-json and formats with Biome.
+ * Sorts fields with `@effected/package-json` and formats with Biome.
  *
  * @example
  * ```typescript
@@ -32,6 +30,8 @@ import { isWorkspacePackagePath } from "../utils/Workspace.js";
  *   }),
  * };
  * ```
+ *
+ * @public
  */
 export class PackageJson {
 	/**
@@ -78,7 +78,7 @@ export class PackageJson {
 	 * Create a handler that returns a CLI command to sort package.json files.
 	 *
 	 * @remarks
-	 * Unlike {@link create}, this does not modify files in the handler function
+	 * Unlike `create`, this does not modify files in the handler function
 	 * body. Instead it returns a `savvy-lint fmt package-json` command so
 	 * lint-staged can detect the modification and auto-stage it.
 	 * Use this in lint-staged array syntax for sequential execution.

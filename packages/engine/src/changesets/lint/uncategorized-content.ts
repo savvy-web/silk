@@ -1,12 +1,7 @@
-/**
- * Lint rule: changeset-uncategorized-content (CSH004).
- *
- * @remarks
- * Flags substantive content before the first h2; html nodes (comments) and
- * the front matter block are ignored.
- *
- * @internal
- */
+// Lint rule: changeset-uncategorized-content (CSH004).
+//
+// Flags substantive content before the first h2; html nodes (comments) and
+// the front matter block are ignored.
 
 import { LintRule } from "@effected/markdown-lint";
 import { RULE_DOCS } from "../constants.js";

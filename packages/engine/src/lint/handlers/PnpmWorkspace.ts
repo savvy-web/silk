@@ -1,8 +1,6 @@
-/**
- * Handler for pnpm-workspace.yaml.
- *
- * Sorts, formats, and validates pnpm-workspace.yaml using bundled libraries.
- */
+// Handler for pnpm-workspace.yaml.
+//
+// Sorts, formats, and validates pnpm-workspace.yaml using bundled libraries.
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import type { YamlStringifyError } from "@effected/yaml";
@@ -13,6 +11,8 @@ import { Command } from "../utils/Command.js";
 
 /**
  * Shape of pnpm-workspace.yaml content.
+ *
+ * @public
  */
 export interface PnpmWorkspaceContent {
 	packages?: string[];
@@ -65,6 +65,8 @@ const DEFAULT_STRINGIFY_OPTIONS = new YamlStringifyOptions({
  *   }),
  * };
  * ```
+ *
+ * @public
  */
 export class PnpmWorkspace {
 	/**
@@ -127,9 +129,9 @@ export class PnpmWorkspace {
 	 *
 	 * @remarks
 	 * The single source of truth for pnpm-workspace.yaml formatting, together
-	 * with {@link PnpmWorkspace.formatContentResult} and
-	 * {@link PnpmWorkspace.formatContentSync}: all three stringify with the same
-	 * options, so {@link PnpmWorkspace.create}, the
+	 * with `PnpmWorkspace.formatContentResult` and
+	 * `PnpmWorkspace.formatContentSync`: all three stringify with the same
+	 * options, so `PnpmWorkspace.create`, the
 	 * `savvy lint fmt pnpm-workspace` CLI subcommand and any external caller
 	 * produce identical bytes. The options indent block sequences one level
 	 * under their key, double-quote scalars that need quoting and disable line
@@ -150,7 +152,7 @@ export class PnpmWorkspace {
 	 *
 	 * @remarks
 	 * The synchronous, non-throwing form of
-	 * {@link PnpmWorkspace.formatContentEffect}; it produces the same bytes.
+	 * `PnpmWorkspace.formatContentEffect`; it produces the same bytes.
 	 *
 	 * @param content - Sorted pnpm-workspace.yaml content
 	 * @returns A success holding the formatted YAML source, or a failure
@@ -166,8 +168,8 @@ export class PnpmWorkspace {
 	 *
 	 * @remarks
 	 * The synchronous, throwing form of
-	 * {@link PnpmWorkspace.formatContentEffect}; it produces the same bytes.
-	 * Use it after {@link PnpmWorkspace.sortContent} to reproduce exactly what
+	 * `PnpmWorkspace.formatContentEffect`; it produces the same bytes.
+	 * Use it after `PnpmWorkspace.sortContent` to reproduce exactly what
 	 * the lint handler writes.
 	 *
 	 * @param content - Sorted pnpm-workspace.yaml content
@@ -186,12 +188,12 @@ export class PnpmWorkspace {
 	 * Stringify sorted workspace content to the repo's canonical YAML byte format.
 	 *
 	 * @remarks
-	 * Delegates to {@link PnpmWorkspace.formatContentSync}, so its bytes cannot
+	 * Delegates to `PnpmWorkspace.formatContentSync`, so its bytes cannot
 	 * drift from the sync and Effect forms. It performs no asynchronous work and
 	 * is kept `async` only for source compatibility.
 	 *
-	 * @deprecated Use {@link PnpmWorkspace.formatContentSync} or
-	 *   {@link PnpmWorkspace.formatContentEffect}. This Promise form will be
+	 * @deprecated Use `PnpmWorkspace.formatContentSync` or
+	 *   `PnpmWorkspace.formatContentEffect`. This Promise form will be
 	 *   removed in the next major.
 	 *
 	 * @param content - Sorted pnpm-workspace.yaml content
@@ -205,7 +207,7 @@ export class PnpmWorkspace {
 	 * Create a handler that returns a CLI command to sort/format pnpm-workspace.yaml.
 	 *
 	 * @remarks
-	 * Unlike {@link create}, this does not modify files in the handler function
+	 * Unlike `create`, this does not modify files in the handler function
 	 * body. Instead it returns a `savvy-lint fmt pnpm-workspace` command so
 	 * lint-staged can detect the modification and auto-stage it.
 	 * Use this in lint-staged array syntax for sequential execution.

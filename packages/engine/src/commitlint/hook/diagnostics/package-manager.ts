@@ -1,22 +1,23 @@
-/**
- * Package manager detection for the commit-time hooks.
- *
- * Delegates to `@effected/workspaces`' `detectPackageManagerSync` — the same
- * detector `Lint`'s `Command.detectPackageManager` runs — so silk-engine has
- * one answer to "which manager owns this root". The kit refuses to guess when
- * no evidence matches (and fails on an unreadable root `package.json`); the
- * hook hints still need a command to print, so those cases fall back to `npm`.
- *
- * The kit no longer acts on yarn roots and fails them with
- * `UnsupportedPackageManagerError`. The commit hooks still run in yarn
- * repositories, so that failure maps back to `yarn` here.
- *
- * @internal
- */
+// Package manager detection for the commit-time hooks.
+//
+// Delegates to `@effected/workspaces`' `detectPackageManagerSync` — the same
+// detector `Lint`'s `Command.detectPackageManager` runs — so silk-engine has
+// one answer to "which manager owns this root". The kit refuses to guess when
+// no evidence matches (and fails on an unreadable root `package.json`); the
+// hook hints still need a command to print, so those cases fall back to `npm`.
+//
+// The kit no longer acts on yarn roots and fails them with
+// `UnsupportedPackageManagerError`. The commit hooks still run in yarn
+// repositories, so that failure maps back to `yarn` here.
 import { detectPackageManagerSync } from "@effected/workspaces";
 import { nodeSyncOps } from "@effected/workspaces/node-sync";
 import { Result } from "effect";
 
+/**
+ * A package manager the commit hooks can name in a hint.
+ *
+ * @public
+ */
 export type PackageManager = "pnpm" | "yarn" | "bun" | "npm";
 
 /**
@@ -31,6 +32,8 @@ export type PackageManager = "pnpm" | "yarn" | "bun" | "npm";
  *
  * @param root - The directory to probe
  * @returns The detected manager, or `"npm"` when none can be attributed
+ *
+ * @public
  */
 export async function detectPackageManager(root: string): Promise<PackageManager> {
 	const detected = detectPackageManagerSync(root, nodeSyncOps);

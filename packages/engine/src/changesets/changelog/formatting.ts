@@ -1,22 +1,17 @@
-/**
- * Changelog entry formatting helpers.
- *
- * Provides the low-level string-formatting functions used by
- * {@link getReleaseLine} and {@link getDependencyReleaseLine} to produce
- * markdown changelog entries. These helpers handle issue reference
- * formatting and pull-request/user attribution.
- *
- * @remarks
- * This module is the final stage of the release-line formatting pipeline.
- * After the changelog formatters have resolved GitHub metadata and parsed
- * the changeset summary, they delegate to {@link formatChangelogEntry} and
- * {@link formatPRAndUserAttribution} to produce the actual markdown output.
- *
- * The functions in this module are pure (no side effects, no Effect context)
- * and operate on already-validated data.
- *
- * @internal
- */
+// Changelog entry formatting helpers.
+//
+// Provides the low-level string-formatting functions used by
+// `getReleaseLine` and `getDependencyReleaseLine` to produce
+// markdown changelog entries. These helpers handle issue reference
+// formatting and pull-request/user attribution.
+//
+// This module is the final stage of the release-line formatting pipeline.
+// After the changelog formatters have resolved GitHub metadata and parsed
+// the changeset summary, they delegate to `formatChangelogEntry` and
+// `formatPRAndUserAttribution` to produce the actual markdown output.
+//
+// The functions in this module are pure (no side effects, no Effect context)
+// and operate on already-validated data.
 
 import type { IssueReferences } from "../utils/issue-refs.js";
 import { extractUrlFromMarkdown } from "../utils/markdown-link.js";
@@ -42,7 +37,7 @@ export interface ChangelogEntry {
 /**
  * Issue reference categories and their display labels.
  *
- * Used by {@link formatChangelogEntry} to render issue links grouped
+ * Used by `formatChangelogEntry` to render issue links grouped
  * by their relationship to the change (Closes, Fixes, Refs).
  *
  * @internal
@@ -108,7 +103,7 @@ export function formatChangelogEntry(entry: ChangelogEntry, options: { repo: str
  * @remarks
  * The `links` parameter may contain either plain URLs or markdown-formatted
  * links (e.g., `[#42](https://...)`). This function handles both formats
- * via {@link extractUrlFromMarkdown}, which strips the markdown link syntax
+ * via `extractUrlFromMarkdown`, which strips the markdown link syntax
  * and extracts the raw URL.
  *
  * Output format examples:

@@ -4,6 +4,8 @@ import { Data } from "effect";
  * Raised when the turbo CLI cannot be resolved or executed.
  *
  * @since 0.7.0
+ *
+ * @public
  */
 export class TurboNotInstalledError extends Data.TaggedError("TurboNotInstalledError")<{
 	readonly reason: string;
@@ -17,6 +19,8 @@ export class TurboNotInstalledError extends Data.TaggedError("TurboNotInstalledE
  * Raised when the resolved working directory is not a Turborepo (no turbo.json).
  *
  * @since 0.7.0
+ *
+ * @public
  */
 export class NotATurboRepoError extends Data.TaggedError("NotATurboRepoError")<{
 	readonly cwd: string;
@@ -30,6 +34,8 @@ export class NotATurboRepoError extends Data.TaggedError("NotATurboRepoError")<{
  * Raised when `turbo run <task> --dry=json` output cannot be parsed/decoded.
  *
  * @since 0.7.0
+ *
+ * @public
  */
 export class DryRunParseError extends Data.TaggedError("DryRunParseError")<{
 	readonly task: string;
@@ -42,10 +48,12 @@ export class DryRunParseError extends Data.TaggedError("DryRunParseError")<{
 
 /**
  * Raised when an invocation of the turbo CLI exits non-zero (e.g. an unknown
- * task name or a corrupt `turbo.json`). Distinct from {@link TurboNotInstalledError},
+ * task name or a corrupt `turbo.json`). Distinct from `TurboNotInstalledError`,
  * which signals that the binary itself could not be resolved.
  *
  * @since 0.7.0
+ *
+ * @public
  */
 export class TurboExecError extends Data.TaggedError("TurboExecError")<{
 	readonly args: ReadonlyArray<string>;
@@ -60,5 +68,7 @@ export class TurboExecError extends Data.TaggedError("TurboExecError")<{
  * Union of all errors the Turbo namespace can fail with.
  *
  * @since 0.7.0
+ *
+ * @public
  */
 export type TurboError = TurboNotInstalledError | NotATurboRepoError | DryRunParseError | TurboExecError;

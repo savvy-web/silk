@@ -1,24 +1,19 @@
-/**
- * The commit-info lookup behind {@link GitHubService}, over
- * `\@effected/github`'s `ChangelogInfo`.
- *
- * @remarks
- * `ChangelogInfo.commit(sha)` is the kit's `\@changesets/get-github-info`: the
- * same GraphQL query and the same markdown links, with the token and server
- * taken from the `GitHubClient` its layer is built over and the repository
- * from `Repo`. Nothing here reads the environment — the host that runs the
- * engine supplies the client. {@link getGitHubInfo} provides the `Repo` per
- * call from the changelog options' `owner/repo` and adapts the kit's
- * `Option`-valued result to the legacy {@link GitHubCommitInfo} shape.
- *
- * The {@link GitHubCommitInfo} type is the only item from this module
- * that is part of the public API (re-exported from the package root).
- *
- * @see {@link GitHubService} for the Effect service layer that uses
- *   this function
- *
- * @internal
- */
+// The commit-info lookup behind `GitHubService`, over
+// `@effected/github`'s `ChangelogInfo`.
+//
+// `ChangelogInfo.commit(sha)` is the kit's `@changesets/get-github-info`: the
+// same GraphQL query and the same markdown links, with the token and server
+// taken from the `GitHubClient` its layer is built over and the repository
+// from `Repo`. Nothing here reads the environment — the host that runs the
+// engine supplies the client. `getGitHubInfo` provides the `Repo` per
+// call from the changelog options' `owner/repo` and adapts the kit's
+// `Option`-valued result to the legacy `GitHubCommitInfo` shape.
+//
+// The `GitHubCommitInfo` type is the only item from this module
+// that is part of the public API (re-exported from the package root).
+//
+// See `GitHubService` for the Effect service layer that uses
+//   this function
 
 import type { GitHubGraphQLError, InvalidChangelogRefError } from "@effected/github";
 import { ChangelogInfo, Repo, RepoRef } from "@effected/github";
@@ -95,14 +90,14 @@ const apiError = (reason: string, statusCode?: number): GitHubApiError =>
  * @remarks
  * Looks the commit up through `ChangelogInfo.commit` against the `owner/repo`
  * in `params.repo` and adapts the result to the legacy
- * {@link GitHubCommitInfo} shape. A commit the repository does not have
+ * `GitHubCommitInfo` shape. A commit the repository does not have
  * (`Option.none()`), a malformed repo slug or sha, and every API failure all
- * land on the same {@link GitHubApiError} channel with `operation` set to
+ * land on the same `GitHubApiError` channel with `operation` set to
  * `"getCommitInfo"`, so callers keep one recovery path.
  *
  * @param params - The commit hash and repo in `owner/repo` format
- * @returns An Effect that resolves to {@link GitHubCommitInfo} or fails
- *   with {@link GitHubApiError}
+ * @returns An Effect that resolves to `GitHubCommitInfo` or fails
+ *   with `GitHubApiError`
  *
  * @internal
  */

@@ -1,36 +1,41 @@
-/**
- * Parse a Bash command string to extract the commit message and flags
- * for `git commit` / `gh pr create` / `gh pr edit` invocations.
- *
- * @remarks
- * Only enough Bash is parsed to handle the shapes Claude actually emits.
- * Heredocs surface as already-substituted strings inside Claude's tool
- * envelope, so we don't need full shell semantics — just argv tokenization.
- *
- * `shell-quote` returns control operators (`&&`, `||`, `;`, `|`, `&`, and
- * the subshell parentheses) as `{ op }` objects. The command is split on them
- * into simple commands, leading `NAME=value` assignments are dropped from each,
- * and the FIRST simple command that is a `git commit` or `gh pr create`/`edit`
- * is classified. Splitting is what keeps attribution exact: a chained
- * `git add -A && git commit …` is still checked, and a later command's flags
- * (`… && git push --no-verify`) never leak into the commit's. An operator
- * inside quotes is part of a word, never a split point (#856).
- *
- * `shell-quote` reads an unquoted newline as plain whitespace, but to the shell
- * it ends a command just like `;`. {@link separateLines} therefore rewrites
- * each unquoted, unescaped newline outside a `$(…)` to `;` first, joins
- * backslash-continued lines, and drops heredoc bodies, which are input text
- * and never commands.
- *
- * Interim: spencerbeggs/effected#1204 proposes a kit shell-syntax segmenter
- * that would replace `shell-quote` here.
- *
- * @internal
- */
+// Parse a Bash command string to extract the commit message and flags
+// for `git commit` / `gh pr create` / `gh pr edit` invocations.
+//
+// Only enough Bash is parsed to handle the shapes Claude actually emits.
+// Heredocs surface as already-substituted strings inside Claude's tool
+// envelope, so we don't need full shell semantics — just argv tokenization.
+//
+// `shell-quote` returns control operators (`&&`, `||`, `;`, `|`, `&`, and
+// the subshell parentheses) as `{ op }` objects. The command is split on them
+// into simple commands, leading `NAME=value` assignments are dropped from each,
+// and the FIRST simple command that is a `git commit` or `gh pr create`/`edit`
+// is classified. Splitting is what keeps attribution exact: a chained
+// `git add -A && git commit …` is still checked, and a later command's flags
+// (`… && git push --no-verify`) never leak into the commit's. An operator
+// inside quotes is part of a word, never a split point (#856).
+//
+// `shell-quote` reads an unquoted newline as plain whitespace, but to the shell
+// it ends a command just like `;`. `separateLines` therefore rewrites
+// each unquoted, unescaped newline outside a `$(…)` to `;` first, joins
+// backslash-continued lines, and drops heredoc bodies, which are input text
+// and never commands.
+//
+// Interim: spencerbeggs/effected#1204 proposes a kit shell-syntax segmenter
+// that would replace `shell-quote` here.
 import { parse as shellParse } from "shell-quote";
 
+/**
+ * The kind of command a Bash string was classified as.
+ *
+ * @public
+ */
 export type ParsedKind = "git-commit" | "git-commit-amend" | "gh-pr-create" | "gh-pr-edit" | "unknown";
 
+/**
+ * A classified `git commit` or `gh pr` command: its kind, its message, its flags and where the message came from.
+ *
+ * @public
+ */
 export interface ParsedCommit {
 	kind: ParsedKind;
 	message: string | null;
@@ -186,6 +191,11 @@ function simpleCommands(command: string): ReadonlyArray<ReadonlyArray<string>> {
 	});
 }
 
+/**
+ * Classify a Bash command string and extract its commit message and flags, looking at the first `git commit` or `gh pr create`/`edit` it contains.
+ *
+ * @public
+ */
 export function parseBashCommand(command: string): ParsedCommit {
 	for (const tokens of simpleCommands(command)) {
 		const parsed = classify(tokens);

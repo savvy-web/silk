@@ -1,42 +1,38 @@
-/**
- * Schemas for the per-package release-surface configuration introduced in
- * \@savvy-web/changesets 0.9.0.
- *
- * @remarks
- * A `PackageScope` is the value side of the `packages` record on the
- * \@savvy-web/changesets changelog options. It tells the formatter which
- * non-workspace paths belong to a package's release surface (via
- * `additionalScopes`) and which files have their version fields bumped in
- * lockstep with the package (via `versionFiles`).
- *
- * ```jsonc
- * "changelog": [
- *   "@savvy-web/changesets/changelog",
- *   {
- *     "repo": "savvy-web/changesets",
- *     "packages": {
- *       "@savvy-web/changesets": {
- *         "additionalScopes": ["plugin/**"],
- *         "versionFiles": [
- *           { "glob": "plugin/.claude-plugin/plugin.json",
- *             "paths": ["$.version"] }
- *         ]
- *       }
- *     }
- *   }
- * ]
- * ```
- *
- * Validation contracts that span multiple packages (no-overlap rules for
- * `additionalScopes`, no glob+path conflicts in `versionFiles`, unknown
- * package keys) are enforced by `ConfigInspector` at load time, not at the
- * schema level — schemas only validate per-entry shape.
- *
- * @see {@link ChangesetOptionsSchema} for the consuming options shape
- * @see {@link VersionFileConfigSchema} for the version-file entry shape
- * @see {@link https://effect.website/docs/schema/introduction | Effect Schema documentation}
- *
- */
+// Schemas for the per-package release-surface configuration introduced in
+// @savvy-web/changesets 0.9.0.
+//
+// A `PackageScope` is the value side of the `packages` record on the
+// @savvy-web/changesets changelog options. It tells the formatter which
+// non-workspace paths belong to a package's release surface (via
+// `additionalScopes`) and which files have their version fields bumped in
+// lockstep with the package (via `versionFiles`).
+//
+// ```jsonc
+// "changelog": [
+//   "@savvy-web/changesets/changelog",
+//   {
+//     "repo": "savvy-web/changesets",
+//     "packages": {
+//       "@savvy-web/changesets": {
+//         "additionalScopes": ["plugin/**"],
+//         "versionFiles": [
+//           { "glob": "plugin/.claude-plugin/plugin.json",
+//             "paths": ["$.version"] }
+//         ]
+//       }
+//     }
+//   }
+// ]
+// ```
+//
+// Validation contracts that span multiple packages (no-overlap rules for
+// `additionalScopes`, no glob+path conflicts in `versionFiles`, unknown
+// package keys) are enforced by `ConfigInspector` at load time, not at the
+// schema level — schemas only validate per-entry shape.
+//
+// See `ChangesetOptionsSchema` for the consuming options shape
+// See `VersionFileConfigSchema` for the version-file entry shape
+// See Effect Schema documentation: https://effect.website/docs/schema/introduction
 
 import { Schema } from "effect";
 
@@ -86,7 +82,7 @@ export const GlobSchema = Schema.String.check(
  *   two packages declare overlapping additionalScopes, the config is
  *   rejected by `ConfigInspector`.
  * - `versionFiles` — files whose JSON fields are bumped in lockstep with
- *   this package's version. Each entry uses the new {@link VersionFileConfigSchema}
+ *   this package's version. Each entry uses the new `VersionFileConfigSchema`
  *   shape (no `package` field; the parent record key names the owner).
  *
  * @example
@@ -102,9 +98,9 @@ export const GlobSchema = Schema.String.check(
  * });
  * ```
  *
- * @see {@link PackageScope} for the inferred TypeScript type
- * @see {@link GlobSchema} for individual glob validation rules
- * @see {@link VersionFileConfigSchema} for the version-file entry shape
+ * @see `PackageScope` for the inferred TypeScript type
+ * @see `GlobSchema` for individual glob validation rules
+ * @see `VersionFileConfigSchema` for the version-file entry shape
  *
  * @public
  */
@@ -116,7 +112,7 @@ export const PackageScopeSchema = Schema.Struct({
 });
 
 /**
- * Inferred type for {@link PackageScopeSchema}.
+ * Inferred type for `PackageScopeSchema`.
  *
  * @public
  */

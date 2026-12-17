@@ -1,12 +1,7 @@
-/**
- * Version-block helpers over `@effected/markdown` trees.
- *
- * @remarks
- * An h2 opens a version block, an h3 opens a section inside it. Functions take a `children` array rather than a `Root`
- * so a transform can pass its mutable working copy of `root.children`.
- *
- * @internal
- */
+// Version-block helpers over `@effected/markdown` trees.
+//
+// An h2 opens a version block, an h3 opens a section inside it. Functions take a `children` array rather than a `Root`
+// so a transform can pass its mutable working copy of `root.children`.
 
 import type { Heading, HeadingDepth, Root } from "@effected/markdown";
 import { Mdast } from "@effected/markdown";

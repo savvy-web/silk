@@ -1,8 +1,4 @@
-/**
- * Effect Schemas for commitlint configuration options.
- *
- * @internal
- */
+// Effect Schemas for commitlint configuration options.
 import { Effect, Schema } from "effect";
 
 /**
@@ -19,18 +15,18 @@ import { Effect, Schema } from "effect";
 export type ReleaseFormat = "semver" | "packages" | "scoped";
 
 /**
- * Effect Schema for {@link ReleaseFormat}.
+ * Effect Schema for `ReleaseFormat`.
  *
  * @internal
  */
 export const ReleaseFormatSchema = Schema.Literals(["semver", "packages", "scoped"]);
 
 /**
- * Effect Schema for validating {@link ConfigOptions}.
+ * Effect Schema for validating `ConfigOptions`.
  *
  * @remarks
  * This schema validates and applies defaults to user-provided configuration.
- * Used internally by {@link CommitlintConfig.silk} via {@link decodeConfigOptions}.
+ * Used internally by `CommitlintConfig.silk` via `decodeConfigOptions`.
  *
  * @internal
  */
@@ -47,18 +43,18 @@ export const ConfigOptionsSchema = Schema.Struct({
 });
 
 /**
- * Decode unknown input into {@link ResolvedConfigOptions}, applying defaults.
+ * Decode unknown input into `ResolvedConfigOptions`, applying defaults.
  *
  * @remarks
  * Synchronous decoder that throws a `ParseError` on invalid input, mirroring
- * the previous Zod `.parse()` contract used by {@link CommitlintConfig.silk}.
+ * the previous Zod `.parse()` contract used by `CommitlintConfig.silk`.
  *
  * @internal
  */
 export const decodeConfigOptions = Schema.decodeUnknownSync(ConfigOptionsSchema);
 
 /**
- * Configuration options for {@link CommitlintConfig.silk}.
+ * Configuration options for `CommitlintConfig.silk`.
  *
  * @remarks
  * All properties are optional. When omitted, values are auto-detected

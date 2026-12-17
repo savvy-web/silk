@@ -1,15 +1,11 @@
-/**
- * Primitive reusable schemas for common constrained types.
- *
- * @remarks
- * These schemas serve as building blocks for more complex schemas throughout
- * the \@savvy-web/changesets package. They encode common constraints
- * (non-empty strings, positive integers) as Effect Schemas so that validation
- * is enforced at system boundaries.
- *
- * @see {@link https://effect.website/docs/schema/introduction | Effect Schema documentation}
- *
- */
+// Primitive reusable schemas for common constrained types.
+//
+// These schemas serve as building blocks for more complex schemas throughout
+// the @savvy-web/changesets package. They encode common constraints
+// (non-empty strings, positive integers) as Effect Schemas so that validation
+// is enforced at system boundaries.
+//
+// See Effect Schema documentation: https://effect.website/docs/schema/introduction
 
 import { Schema } from "effect";
 
@@ -33,7 +29,7 @@ import { Schema } from "effect";
  * Schema.decodeUnknownSync(NonEmptyString)("");
  * ```
  *
- * @see {@link ChangesetSummarySchema} for a length-bounded variant used for changeset summaries
+ * @see `ChangesetSummarySchema` for a length-bounded variant used for changeset summaries
  *
  * @public
  */
@@ -62,7 +58,7 @@ export const NonEmptyString = Schema.String.check(Schema.isMinLength(1));
  * Schema.decodeUnknownSync(PositiveInteger)(3.14);
  * ```
  *
- * @see {@link IssueNumberSchema} which builds on this for GitHub issue/PR numbers
+ * @see `IssueNumberSchema` which builds on this for GitHub issue/PR numbers
  *
  * @public
  */

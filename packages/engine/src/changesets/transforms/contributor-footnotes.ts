@@ -1,30 +1,25 @@
-/**
- * Changelog transform: aggregate contributor attributions into a Thanks section.
- *
- * @remarks
- * Kit transform. Inline `Thanks [@user](url)!` and
- * `Thanks @user!` attributions are stripped from list items and standalone
- * paragraphs and collected into a deduplicated `### Thanks` section placed at
- * the end of each version block (before trailing reference definitions).
- *
- * An existing `### Thanks` section is harvested conservatively: only PURE
- * attribution shapes (attribution-only paragraphs, lists of attribution-only
- * bullets, and the transform's own merged summary paragraph) are absorbed and
- * removed. Any other body content is preserved untouched and never mined for
- * mentions; when such content survives, the heading stays in place and the
- * merged paragraph is appended after it, so there is only ever one Thanks
- * section and no input node is lost unless its content is reproduced.
- *
- * Kit nodes are immutable, so every helper is pure: a stripped paragraph or a
- * pruned list is rebuilt, and section-level edits go through a copy of the
- * root's children.
- *
- * With `thanks: false`, attributions and the pure attribution shapes are still
- * stripped but no section is emitted; preserved hand-authored Thanks content
- * (and its heading) stays in place.
- *
- * @internal
- */
+// Changelog transform: aggregate contributor attributions into a Thanks section.
+//
+// Kit transform. Inline `Thanks [@user](url)!` and
+// `Thanks @user!` attributions are stripped from list items and standalone
+// paragraphs and collected into a deduplicated `### Thanks` section placed at
+// the end of each version block (before trailing reference definitions).
+//
+// An existing `### Thanks` section is harvested conservatively: only PURE
+// attribution shapes (attribution-only paragraphs, lists of attribution-only
+// bullets, and the transform's own merged summary paragraph) are absorbed and
+// removed. Any other body content is preserved untouched and never mined for
+// mentions; when such content survives, the heading stays in place and the
+// merged paragraph is appended after it, so there is only ever one Thanks
+// section and no input node is lost unless its content is reproduced.
+//
+// Kit nodes are immutable, so every helper is pure: a stripped paragraph or a
+// pruned list is rebuilt, and section-level edits go through a copy of the
+// root's children.
+//
+// With `thanks: false`, attributions and the pure attribution shapes are still
+// stripped but no section is emitted; preserved hand-authored Thanks content
+// (and its heading) stays in place.
 
 import type { FlowContent, PhrasingContent } from "@effected/markdown";
 import {
@@ -44,7 +39,7 @@ import { getVersionBlocks, isHeadingOfDepth } from "../utils/blocks.js";
 import type { ChangelogTransform } from "./types.js";
 
 /**
- * Options for {@link contributorFootnotes}.
+ * Options for `contributorFootnotes`.
  *
  * @internal
  */

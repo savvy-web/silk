@@ -1,12 +1,7 @@
-/**
- * Lint rule: changeset-content-structure (CSH003).
- *
- * @remarks
- * Flags empty h2 sections, code fences without a language, and empty list
- * items. Findings are reported in three passes (headings, code, list items).
- *
- * @internal
- */
+// Lint rule: changeset-content-structure (CSH003).
+//
+// Flags empty h2 sections, code fences without a language, and empty list
+// items. Findings are reported in three passes (headings, code, list items).
 
 import type { MarkdownNode } from "@effected/markdown";
 import { MarkdownVisitor, Mdast } from "@effected/markdown";

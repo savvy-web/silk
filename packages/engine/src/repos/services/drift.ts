@@ -24,7 +24,7 @@ import { resolveModuleDir, resolveSuperprojectGitDir } from "./lockdown.js";
  * a registration name the exact same way this check does — two parsers here
  * would let the report and the remedy disagree about what a section is named.
  *
- * @internal
+ * @public
  */
 export const submoduleNameFromKey = (key: string): string | undefined => {
 	if (!key.startsWith("submodule.")) {
@@ -46,13 +46,13 @@ export const submoduleNameFromKey = (key: string): string | undefined => {
  * outside `.repos/` belongs to something else (okfit mounts a knowledge repo
  * at `bundles/shared`, a host repo may carry its own submodules): it is never
  * drift, never listed in `.repos/config.json`, and never touched by a
- * `ReposManager` action. The root is the fixed {@link REPOS_DIR} — the
+ * `ReposManager` action. The root is the fixed `REPOS_DIR` — the
  * manifest has no configurable root.
  *
  * Shared by `ReposDrift.check` and `ReposManager.deregister` so the report
  * and the refusal agree on what is out of scope.
  *
- * @internal
+ * @public
  */
 export const isVendoredPath = (relPath: string): boolean => {
 	if (!relPath.startsWith(`${REPOS_DIR}/`)) {
@@ -69,7 +69,7 @@ export const isVendoredPath = (relPath: string): boolean => {
  * the section's `path` field (a diverged, re-slugged section name) rather than
  * by its canonical name.
  *
- * @internal
+ * @public
  */
 export interface PairedSection {
 	readonly section: GitmodulesEntry;
@@ -96,7 +96,7 @@ export interface PairedSection {
  * the refusal must agree on which section an entry owns, or the refusal names
  * a remedy for a section the report calls an orphan.
  *
- * @internal
+ * @public
  */
 export const pairManifestSections = (
 	manifestNames: ReadonlyArray<string>,
@@ -127,7 +127,7 @@ export const pairManifestSections = (
 };
 
 /**
- * The {@link ReposDrift} service shape.
+ * The `ReposDrift` service shape.
  * @public
  */
 export interface ReposDriftShape {
@@ -151,7 +151,7 @@ export interface ReposDriftShape {
  */
 export class ReposDrift extends Context.Service<ReposDrift, ReposDriftShape>()("@savvy-web/silk-engine/ReposDrift") {
 	/**
-	 * Production implementation of {@link ReposDrift}.
+	 * Production implementation of `ReposDrift`.
 	 * @public
 	 */
 	static readonly layer: Layer.Layer<ReposDrift, never, ReposConfigStore | Git | FileSystem.FileSystem | Path.Path> =

@@ -1,16 +1,17 @@
-/**
- * soft-wrap rule — advises when a bullet point appears to have an
- * artificial mid-bullet line wrap.
- *
- * Heuristic: a bullet line shorter than 80 chars, immediately followed
- * by an indented continuation line (not a new bullet), suggests the
- * agent wrapped at ~80 chars unnecessarily.
- *
- * @internal
- */
+// soft-wrap rule — advises when a bullet point appears to have an
+// artificial mid-bullet line wrap.
+//
+// Heuristic: a bullet line shorter than 80 chars, immediately followed
+// by an indented continuation line (not a new bullet), suggests the
+// agent wrapped at ~80 chars unnecessarily.
 import { Effect } from "effect";
 import type { Rule } from "./types.js";
 
+/**
+ * The input of the soft-wrap rule: the commit message.
+ *
+ * @public
+ */
 export interface SoftWrapInput {
 	message: string;
 }
@@ -18,6 +19,11 @@ export interface SoftWrapInput {
 const BULLET = /^([ \t]*)[-*]\s/;
 const CONTINUATION = /^[ \t]+\S/;
 
+/**
+ * Advises when a short bullet is followed by an indented continuation line, which suggests an artificial wrap.
+ *
+ * @public
+ */
 export const softWrapRule: Rule<SoftWrapInput, never> = {
 	id: "soft-wrap",
 	severity: "advise",

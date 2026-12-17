@@ -1,13 +1,14 @@
-/**
- * plan-leakage rule — advises when commit bodies reference plan files
- * (`.claude/plans/`, `.claude/design/`, or the `okf/` knowledge bundle)
- * or contain planning-narrative language.
- *
- * @internal
- */
+// plan-leakage rule — advises when commit bodies reference plan files
+// (`.claude/plans/`, `.claude/design/`, or the `okf/` knowledge bundle)
+// or contain planning-narrative language.
 import { Effect } from "effect";
 import type { Rule } from "./types.js";
 
+/**
+ * The input of the plan-leakage rule: the commit message.
+ *
+ * @public
+ */
 export interface PlanLeakageInput {
 	message: string;
 }
@@ -23,6 +24,11 @@ const PHRASE_PATTERNS = [
 	/\bper the (plan|design doc|spec)\b/i,
 ];
 
+/**
+ * Advises when a commit body references plan files or reads like planning narrative.
+ *
+ * @public
+ */
 export const planLeakageRule: Rule<PlanLeakageInput, never> = {
 	id: "plan-leakage",
 	severity: "advise",

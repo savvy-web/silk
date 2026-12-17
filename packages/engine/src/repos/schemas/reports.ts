@@ -165,7 +165,7 @@ export type ReposRenameResult = typeof ReposRenameResult.Type;
  * @remarks
  * `restored` lists every repo actually reset, paired with the commit it was
  * reset to. `skippedClean` is populated ONLY by the names-omitted form of
- * {@link ReposManagerShape.restore} — repos left untouched because `status`
+ * `ReposManagerShape.restore` — repos left untouched because `status`
  * reported them clean; an explicit-names call never skips anything (an
  * explicit ask is always honored), so it always reports an empty array.
  *

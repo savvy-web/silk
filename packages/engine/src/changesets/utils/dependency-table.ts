@@ -1,23 +1,18 @@
-/**
- * Dependency table utilities for parsing, serializing, collapsing, and sorting
- * dependency table rows between `@effected/markdown` `Table` nodes and typed
- * representations.
- *
- * @remarks
- * This module provides the low-level functional primitives that the
- * {@link DependencyTable} class wraps with a stateful, fluent API.
- * It operates on arrays of `DependencyTableRow` objects and kit `Table`
- * nodes, converting between the two representations.
- *
- * The collapse algorithm merges rows sharing the same `dependency + type`
- * key, applying semantic rules (e.g., added then removed = net zero).
- * Sorting follows a stable order: removed, updated, added, then
- * alphabetically by type and dependency name.
- *
- * @see {@link DependencyTable} for the public class-based API
- *
- * @internal
- */
+// Dependency table utilities for parsing, serializing, collapsing, and sorting
+// dependency table rows between `@effected/markdown` `Table` nodes and typed
+// representations.
+//
+// This module provides the low-level functional primitives that the
+// `DependencyTable` class wraps with a stateful, fluent API.
+// It operates on arrays of `DependencyTableRow` objects and kit `Table`
+// nodes, converting between the two representations.
+//
+// The collapse algorithm merges rows sharing the same `dependency + type`
+// key, applying semantic rules (e.g., added then removed = net zero).
+// Sorting follows a stable order: removed, updated, added, then
+// alphabetically by type and dependency name.
+//
+// See `DependencyTable` for the public class-based API
 
 import { Mdast, Root, Table, TableCell, TableRow, Text } from "@effected/markdown";
 import { Schema } from "effect";
@@ -41,8 +36,8 @@ import { emitKitMarkdown } from "./markdown-emit.js";
 const COLUMN_HEADERS = ["Dependency", "Type", "Action", "From", "To"] as const;
 
 /**
- * Property keys on {@link DependencyTableRow} corresponding to each column
- * in {@link COLUMN_HEADERS}.
+ * Property keys on `DependencyTableRow` corresponding to each column
+ * in `COLUMN_HEADERS`.
  *
  * Used to map between positional table cells and typed object fields.
  *
@@ -85,7 +80,7 @@ function rowProblem(raw: Readonly<Record<string, string>>, cellCount: number): s
  * Parse a kit table node into validated dependency table rows.
  *
  * @remarks
- * Validates the header row against {@link COLUMN_HEADERS} (case-insensitive),
+ * Validates the header row against `COLUMN_HEADERS` (case-insensitive),
  * then decodes each data row through the `DependencyTableRowSchema` for
  * type-safe validation of action values, version strings, and dependency types.
  *
@@ -182,8 +177,8 @@ function makeRow(texts: string[]): TableRow {
  *
  * @remarks
  * Creates a well-formed GFM table with the canonical header row
- * ({@link COLUMN_HEADERS}) followed by one data row per entry.
- * The inverse of {@link parseDependencyTable}.
+ * (`COLUMN_HEADERS`) followed by one data row per entry.
+ * The inverse of `parseDependencyTable`.
  *
  * @param rows - Array of `DependencyTableRow` objects
  * @returns A kit `Table` node ready for insertion into a kit tree
@@ -214,7 +209,7 @@ export function serializeDependencyTable(rows: DependencyTableRow[]): Table {
  * Serialize dependency table rows to a markdown table string.
  *
  * @remarks
- * Combines {@link serializeDependencyTable} with the canonical
+ * Combines `serializeDependencyTable` with the canonical
  * `@effected/markdown` emit boundary to produce a ready-to-use GFM markdown
  * table string. The result is trimmed of leading/trailing whitespace.
  *
@@ -233,7 +228,7 @@ export function serializeDependencyTable(rows: DependencyTableRow[]): Table {
  * // "| Dependency | Type | Action | From | To |\n| --- | --- | ..."
  * ```
  *
- * @internal
+ * @public
  */
 export function serializeDependencyTableToMarkdown(rows: DependencyTableRow[]): string {
 	const table = serializeDependencyTable(rows);
@@ -244,7 +239,7 @@ export function serializeDependencyTableToMarkdown(rows: DependencyTableRow[]): 
  * Sort priority for dependency actions: removed first, then updated, then added.
  *
  * @remarks
- * Used by {@link sortDependencyRows} for primary sort ordering. The numeric
+ * Used by `sortDependencyRows` for primary sort ordering. The numeric
  * values define the sort position (lower = earlier in the sorted output).
  *
  * @internal
@@ -259,7 +254,7 @@ const ACTION_ORDER: Record<string, number> = { removed: 0, updated: 1, added: 2 
  * merges them into a single row using semantic collapse rules. Rows are
  * grouped by a composite key of `dependency\0type` (null-byte separated).
  *
- * The collapse rules applied by {@link collapseTwo} are:
+ * The collapse rules applied by `collapseTwo` are:
  *
  * | First action | Second action | Result |
  * |---|---|---|
@@ -286,7 +281,7 @@ const ACTION_ORDER: Record<string, number> = { removed: 0, updated: 1, added: 2 
  * // collapsed[0].from === "3.17.0", collapsed[0].to === "3.19.0"
  * ```
  *
- * @see {@link DependencyTable} for the public API that wraps this function
+ * @see `DependencyTable` for the public API that wraps this function
  *
  * @internal
  */
@@ -318,9 +313,9 @@ export function collapseDependencyRows(rows: DependencyTableRow[]): DependencyTa
  * or return `null` if they cancel out (net zero).
  *
  * @remarks
- * This is the core merge function called by {@link collapseDependencyRows}.
+ * This is the core merge function called by `collapseDependencyRows`.
  * It applies the semantic collapse rules based on the action pair.
- * See {@link collapseDependencyRows} for the full rule table.
+ * See `collapseDependencyRows` for the full rule table.
  *
  * @param first - The earlier (existing) row
  * @param second - The later (incoming) row
@@ -368,14 +363,14 @@ const EM_DASH = "\u2014";
  * `removed`, anything else is `updated`, and a row whose From equals its To
  * (moved and moved back, or added and then removed) is dropped.
  *
- * Unlike {@link collapseDependencyRows}, which works action by action for
+ * Unlike `collapseDependencyRows`, which works action by action for
  * the changelog aggregator, this composes the two endpoint states, so a
  * contradictory pair (a pending `updated` followed by an `added`) still
  * yields the honest last-release to now row.
  *
  * @param pending - Rows of the earlier, still-unreleased changeset
  * @param next - Rows of the later diff
- * @returns The composed rows, in {@link sortDependencyRows} order
+ * @returns The composed rows, in `sortDependencyRows` order
  *
  * @internal
  */
@@ -410,7 +405,7 @@ export function composeDependencyRows(
  * @remarks
  * Applies a three-level stable sort:
  * 1. **Action** — `removed` first, then `updated`, then `added`
- *    (per {@link ACTION_ORDER})
+ *    (per `ACTION_ORDER`)
  * 2. **Type** — alphabetically (e.g., `config` before `dependency`)
  * 3. **Dependency name** — alphabetically within each action+type group
  *
@@ -432,7 +427,7 @@ export function composeDependencyRows(
  * // sorted[0].dependency === "effect" (removed comes first)
  * ```
  *
- * @see {@link DependencyTable} for the public API that wraps this function
+ * @see `DependencyTable` for the public API that wraps this function
  *
  * @internal
  */

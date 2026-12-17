@@ -40,7 +40,7 @@ export type Segment =
  * @remarks
  * Strips the leading `$.` prefix, then splits on `.` boundaries while
  * preserving bracket expressions (`[*]`, `[0]`). Each token is converted
- * to the corresponding {@link Segment} discriminated union variant.
+ * to the corresponding `Segment` discriminated union variant.
  *
  * @param path - JSONPath string (e.g., `"$.foo[*].bar"`)
  * @returns Array of path segments
@@ -122,8 +122,8 @@ export function jsonPathGet(obj: unknown, path: string): unknown[] {
 }
 
 /**
- * Shared breadth-first traversal behind {@link jsonPathGet} and
- * {@link jsonPathResolve}: each segment fans out the current set of matched
+ * Shared breadth-first traversal behind `jsonPathGet` and
+ * `jsonPathResolve`: each segment fans out the current set of matched
  * entries, carrying both the node and the concrete path taken to reach it.
  * The two public functions differ only in which half of the entry they keep.
  */
@@ -174,7 +174,7 @@ function walkJsonPath(obj: unknown, path: string): Array<{ node: unknown; path: 
  * Resolve a JSONPath expression to the concrete paths of every existing match.
  *
  * @remarks
- * Uses the same breadth-first expansion as {@link jsonPathGet}, but instead of
+ * Uses the same breadth-first expansion as `jsonPathGet`, but instead of
  * collecting the matched *values* it records the concrete `(string | number)[]`
  * path taken to reach each one. Wildcards and indices are materialized into the
  * numeric array index actually traversed, so the returned paths are directly

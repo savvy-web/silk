@@ -1,11 +1,6 @@
-/**
- * Lint rule: changeset-heading-hierarchy (CSH001).
- *
- * @remarks
- * Forbids h1 headings and sequential depth skips.
- *
- * @internal
- */
+// Lint rule: changeset-heading-hierarchy (CSH001).
+//
+// Forbids h1 headings and sequential depth skips.
 
 import { MarkdownVisitor } from "@effected/markdown";
 import { LintRule } from "@effected/markdown-lint";

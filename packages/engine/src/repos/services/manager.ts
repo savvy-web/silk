@@ -35,7 +35,7 @@ const STALE_LOCKS = ["index.lock", "shallow.lock"] as const;
  * `/` and one trailing `.git` dropped). Every remote form git accepts is
  * covered, scp without a slash included — `git@host:repo.git` is `repo`.
  *
- * @internal
+ * @public
  */
 export const repoSlug = (url: string): string => {
 	const trimmed = url.trim();
@@ -66,8 +66,8 @@ export const repoSlug = (url: string): string => {
 export const STALE_LOCK_MAX_AGE_MS = 10 * 60_000;
 
 /**
- * One piece of work {@link ReposManagerShape.sync} did for a single repo, as
- * reported in a {@link ReposSyncStep} `RepoSynced` step. Each action matches
+ * One piece of work `ReposManagerShape.sync` did for a single repo, as
+ * reported in a `ReposSyncStep` `RepoSynced` step. Each action matches
  * the `ReposSyncReport` bucket of the same meaning: `clearedLock` is
  * `clearedLocks`, and `initialized`, `registered`, `urlSynced`, `advanced`,
  * `skippedDirty`, `sparseApplied` and `upToDate` are the buckets of the same
@@ -88,8 +88,8 @@ export type ReposSyncAction =
 	| "upToDate";
 
 /**
- * One progress step of {@link ReposManagerShape.sync}, reported to
- * {@link ReposSyncOptions.onStep}.
+ * One progress step of `ReposManagerShape.sync`, reported to
+ * `ReposSyncOptions.onStep`.
  *
  * @remarks
  * `Started` fires once, before the first repo, naming every manifest entry
@@ -111,7 +111,7 @@ export type ReposSyncStep = Data.TaggedEnum<{
 const ReposSyncStep = Data.taggedEnum<ReposSyncStep>();
 
 /**
- * Options for {@link ReposManagerShape.sync}.
+ * Options for `ReposManagerShape.sync`.
  *
  * @typeParam R - Services the `onStep` callback requires.
  *
@@ -127,18 +127,18 @@ export interface ReposSyncOptions<R = never> {
 }
 
 /**
- * The full contractual surface of {@link ReposManager}. All five methods are
+ * The full contractual surface of `ReposManager`. All five methods are
  * implemented against real git plumbing and the manifest store: `status`
  * reports drift, `sync` reconciles the working tree with the manifest,
  * `add` vendors a new repo, `pin` re-pins an existing entry to a new ref,
  * and `note` adds, removes, or promotes an agent note.
- * @internal
+ * @public
  */
 export interface ReposManagerShape {
 	readonly status: (root: string) => Effect.Effect<ReposStatusReport, ReposConfigError | GitSubmoduleError>;
 	/**
 	 * Reconciles the working tree with the manifest. `options.onStep` (see
-	 * {@link ReposSyncOptions}) reports per-repo progress as each repo lands;
+	 * `ReposSyncOptions`) reports per-repo progress as each repo lands;
 	 * the returned report is the same with or without it.
 	 */
 	readonly sync: <R = never>(
@@ -155,7 +155,7 @@ export interface ReposManagerShape {
 	 * where to look in the tree, and the part no report mentions is gone.
 	 * Notes are ephemeral by policy and are NOT carried across a re-vendor;
 	 * orientation is, when the caller passes it back (see
-	 * {@link ReposRemoveResult.removedEntry}, which hands it to them).
+	 * `ReposRemoveResult.removedEntry`, which hands it to them).
 	 */
 	readonly add: (
 		root: string,
@@ -186,7 +186,7 @@ export interface ReposManagerShape {
 		name: string,
 	) => Effect.Effect<ReposRemoveResult, ReposConfigError | GitSubmoduleError | RepoNotFoundError | ReposLockdownError>;
 	/**
-	 * Crash contract: unlike {@link add}, `rename` has no compensating
+	 * Crash contract: unlike `add`, `rename` has no compensating
 	 * rollback. `Effect.uninterruptibleMask` guards fiber interruption, not a
 	 * hard process kill, so a `kill -9` between `git mv` and the manifest
 	 * write can leave the tree renamed in git, the manifest still holding
@@ -265,14 +265,14 @@ export class ReposManager extends Context.Service<ReposManager, ReposManagerShap
 	"@savvy-web/silk-engine/ReposManager",
 ) {
 	/**
-	 * Production implementation of {@link ReposManager}.
+	 * Production implementation of `ReposManager`.
 	 *
 	 * @remarks
 	 * All git plumbing runs through `@effected/git`'s `Git` service (captured once
 	 * at layer construction; `Git.layer` requires `ChildProcessSpawner`,
 	 * `FileSystem` and `Path` at the app edge), so the public method effects stay at `R = never`. The kit classifies
 	 * git's exit-code/stderr taxonomy into typed failures, which are mapped onto
-	 * this module's {@link GitSubmoduleError} to keep the declared error unions.
+	 * this module's `GitSubmoduleError` to keep the declared error unions.
 	 * @public
 	 */
 	static readonly layer: Layer.Layer<

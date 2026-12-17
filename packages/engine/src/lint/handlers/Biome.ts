@@ -1,8 +1,6 @@
-/**
- * Handler for JavaScript/TypeScript/JSON files.
- *
- * Formats and lints with Biome.
- */
+// Handler for JavaScript/TypeScript/JSON files.
+//
+// Formats and lints with Biome.
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -42,6 +40,8 @@ import { getWorkspacePackagePaths, getWorkspaceRoot } from "../utils/Workspace.j
  *   }),
  * };
  * ```
+ *
+ * @public
  */
 export class Biome {
 	/**

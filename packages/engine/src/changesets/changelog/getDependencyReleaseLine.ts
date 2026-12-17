@@ -1,41 +1,36 @@
-/**
- * Core formatter: getDependencyReleaseLine.
- *
- * Formats dependency update entries as a structured markdown table showing
- * each updated dependency's name, type, action, and version range.
- *
- * @remarks
- * This formatter is the companion to {@link getReleaseLine}. While
- * `getReleaseLine` handles individual changeset entries, this module
- * handles the "Updated dependencies" section that Changesets appends
- * when a package's dependencies are bumped as part of a release.
- *
- * The output is a `### Dependencies` h3 heading followed by a GFM
- * (GitHub Flavored Markdown) table with columns: `Dependency`, `Type`,
- * `Action`, `From`, `To`. The dependency type is inferred from the
- * consuming package's `package.json` fields (`dependencies`,
- * `devDependencies`, `peerDependencies`, `optionalDependencies`) via
- * the {@link inferDependencyType} helper. Downstream, the heading is
- * consumed by the aggregate-dependency-tables transform, which locates and
- * merges per-package dependency tables during changelog assembly.
- *
- * ### Dependency type inference
- *
- * The {@link FIELD_MAP} constant defines the precedence order for
- * inferring the dependency type. The first matching field wins:
- *
- * 1. `dependencies` maps to `"dependency"`
- * 2. `devDependencies` maps to `"devDependency"`
- * 3. `peerDependencies` maps to `"peerDependency"`
- * 4. `optionalDependencies` maps to `"optionalDependency"`
- *
- * If the dependency is not found in any field, it defaults to `"dependency"`.
- *
- * @see {@link getReleaseLine} for the companion individual changeset formatter
- * @see {@link serializeDependencyTableToMarkdown} for the table serialization utility
- *
- * @internal
- */
+// Core formatter: getDependencyReleaseLine.
+//
+// Formats dependency update entries as a structured markdown table showing
+// each updated dependency's name, type, action, and version range.
+//
+// This formatter is the companion to `getReleaseLine`. While
+// `getReleaseLine` handles individual changeset entries, this module
+// handles the "Updated dependencies" section that Changesets appends
+// when a package's dependencies are bumped as part of a release.
+//
+// The output is a `### Dependencies` h3 heading followed by a GFM
+// (GitHub Flavored Markdown) table with columns: `Dependency`, `Type`,
+// `Action`, `From`, `To`. The dependency type is inferred from the
+// consuming package's `package.json` fields (`dependencies`,
+// `devDependencies`, `peerDependencies`, `optionalDependencies`) via
+// the `inferDependencyType` helper. Downstream, the heading is
+// consumed by the aggregate-dependency-tables transform, which locates and
+// merges per-package dependency tables during changelog assembly.
+//
+// ### Dependency type inference
+//
+// The `FIELD_MAP` constant defines the precedence order for
+// inferring the dependency type. The first matching field wins:
+//
+// 1. `dependencies` maps to `"dependency"`
+// 2. `devDependencies` maps to `"devDependency"`
+// 3. `peerDependencies` maps to `"peerDependency"`
+// 4. `optionalDependencies` maps to `"optionalDependency"`
+//
+// If the dependency is not found in any field, it defaults to `"dependency"`.
+//
+// See `getReleaseLine` for the companion individual changeset formatter
+// See `serializeDependencyTableToMarkdown` for the table serialization utility
 
 import { Effect } from "effect";
 
@@ -113,7 +108,7 @@ function isVersioned(dep: ModCompWithPackage): dep is VersionedDependency {
  * Format dependency release lines as a structured markdown table.
  *
  * This is the core Effect program that implements the `getDependencyReleaseLine`
- * contract from the Changesets API. It requires {@link GitHubService} in its
+ * contract from the Changesets API. It requires `GitHubService` in its
  * environment (currently unused but kept for API contract stability).
  *
  * @remarks
@@ -121,7 +116,7 @@ function isVersioned(dep: ModCompWithPackage): dep is VersionedDependency {
  * inferring the dependency type from the consuming package's `package.json`,
  * then delegates to `serializeDependencyTableToMarkdown` for GFM table
  * rendering, prefixed with a `### Dependencies` heading. Entries missing
- * either version endpoint are dropped by {@link isVersioned}; the function
+ * either version endpoint are dropped by `isVersioned`; the function
  * returns an empty string when no rows survive.
  *
  * The `_changesets` and `_options` parameters are part of the Changesets API

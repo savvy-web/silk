@@ -31,7 +31,7 @@ export class Markers {
 	 * Opening marker of the whole managed region.
 	 *
 	 * @remarks
-	 * Everything between this and {@link Markers.MANAGED_END} that is not
+	 * Everything between this and `Markers.MANAGED_END` that is not
 	 * inside the summary or references region is regenerated wholesale on
 	 * every run; everything outside the pair is human territory and survives
 	 * every regeneration.
@@ -72,7 +72,7 @@ export class Markers {
 	 * @remarks
 	 * A generating run emits the ATTRIBUTED form instead (the plain prefix
 	 * plus an `owned="…"` attribute). Never locate the region by matching
-	 * this constant — match {@link Markers.REFERENCES_START_PREFIX}, or a
+	 * this constant — match `Markers.REFERENCES_START_PREFIX`, or a
 	 * region a run wrote will not be found.
 	 *
 	 * @public

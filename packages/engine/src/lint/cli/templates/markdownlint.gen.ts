@@ -4,7 +4,11 @@
 // the generator does not live in this repo, so this file is maintained by hand.
 // Edit the `MARKDOWNLINT_TEMPLATE` / `MARKDOWNLINT_CONFIG` objects directly.
 
-/** Full markdownlint-cli2 config template. */
+/**
+ * Full markdownlint-cli2 config template.
+ *
+ * @public
+ */
 export const MARKDOWNLINT_TEMPLATE = {
 	$schema:
 		"https://raw.githubusercontent.com/DavidAnson/markdownlint-cli2/v0.22.0/schema/markdownlint-cli2-config-schema.json",
@@ -105,11 +109,19 @@ export const MARKDOWNLINT_TEMPLATE = {
 	},
 } as const;
 
-/** The `$schema` URL from the template. */
+/**
+ * The `$schema` URL from the template.
+ *
+ * @public
+ */
 export const MARKDOWNLINT_SCHEMA =
 	"https://raw.githubusercontent.com/DavidAnson/markdownlint-cli2/v0.22.0/schema/markdownlint-cli2-config-schema.json" as const;
 
-/** The `config` rules object from the template. */
+/**
+ * The `config` rules object from the template.
+ *
+ * @public
+ */
 export const MARKDOWNLINT_CONFIG = {
 	default: true,
 	MD001: true,

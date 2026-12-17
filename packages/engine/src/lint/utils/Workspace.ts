@@ -1,15 +1,12 @@
-/**
- * Workspace-aware discovery utilities.
- *
- * @remarks
- * Wraps the synchronous APIs from `@effected/workspaces` with caching.
- * The kit's sync entry points never import `node:*` themselves — the
- * Node binding is the kit's own `@effected/workspaces/node-sync` preset
- * (`nodeSyncOps`), which replaced this module's hand-wired ops in kit
- * round 3. Workspace layout does not change during a lint-staged run,
- * so results are cached on first access. Use `resetWorkspaceCache()`
- * in tests to clear state between runs.
- */
+// Workspace-aware discovery utilities.
+//
+// Wraps the synchronous APIs from `@effected/workspaces` with caching.
+// The kit's sync entry points never import `node:*` themselves — the
+// Node binding is the kit's own `@effected/workspaces/node-sync` preset
+// (`nodeSyncOps`), which replaced this module's hand-wired ops in kit
+// round 3. Workspace layout does not change during a lint-staged run,
+// so results are cached on first access. Use `resetWorkspaceCache()`
+// in tests to clear state between runs.
 
 import { dirname } from "node:path";
 import {
@@ -26,6 +23,8 @@ import { nodeSyncOps } from "@effected/workspaces/node-sync";
  * @remarks
  * Avoids importing the full WorkspacePackage Schema.Class from
  * `@effected/workspaces`, keeping the sync boundary clean.
+ *
+ * @public
  */
 export interface WorkspacePackageInfo {
 	readonly name: string;
@@ -43,6 +42,8 @@ let cachedPaths: string[] | typeof UNRESOLVED = UNRESOLVED;
  * Get the workspace root directory.
  *
  * @returns Absolute path to workspace root, or null if not in a workspace
+ *
+ * @public
  */
 export function getWorkspaceRoot(): string | null {
 	if (cachedRoot !== UNRESOLVED) return cachedRoot;
@@ -54,6 +55,8 @@ export function getWorkspaceRoot(): string | null {
  * Get all leaf workspace packages (excludes root).
  *
  * @returns Array of workspace packages, or null if not in a workspace
+ *
+ * @public
  */
 export function getWorkspacePackages(): WorkspacePackageInfo[] | null {
 	if (cachedPackages !== UNRESOLVED) return cachedPackages;
@@ -91,6 +94,8 @@ function readLeafPackages(root: string): WorkspacePackageInfo[] {
  * Get absolute paths of all leaf workspace package directories.
  *
  * @returns Array of absolute paths, empty if not in a workspace
+ *
+ * @public
  */
 export function getWorkspacePackagePaths(): string[] {
 	if (cachedPaths !== UNRESOLVED) return cachedPaths;
@@ -111,6 +116,8 @@ export function getWorkspacePackagePaths(): string[] {
  *
  * @param filePath - Absolute path to the file
  * @returns true if the file is at a workspace or leaf root
+ *
+ * @public
  */
 export function isWorkspacePackagePath(filePath: string): boolean {
 	const root = getWorkspaceRoot();
@@ -128,6 +135,8 @@ export function isWorkspacePackagePath(filePath: string): boolean {
  *
  * @remarks
  * Call this in test teardown to ensure clean state between tests.
+ *
+ * @public
  */
 export function resetWorkspaceCache(): void {
 	cachedRoot = UNRESOLVED;

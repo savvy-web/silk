@@ -1,8 +1,4 @@
-/**
- * Shared type for the kit-node changelog transforms.
- *
- * @internal
- */
+// Shared type for the kit-node changelog transforms.
 
 import type { Root } from "@effected/markdown";
 

@@ -1,8 +1,4 @@
-/**
- * Custom formatter implementation for commitlint.
- *
- * @internal
- */
+// Custom formatter implementation for commitlint.
 import { getExplanation, getSuggestion } from "./messages.js";
 
 /** Unicode symbol for error indicator. */

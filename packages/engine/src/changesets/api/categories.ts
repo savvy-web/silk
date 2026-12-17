@@ -1,11 +1,7 @@
-/**
- * Class-based API wrapper for section categories.
- *
- * Provides a static class interface that bridges to the underlying
- * Effect-native category functions for higher-level consumers.
- *
- * @internal
- */
+// Class-based API wrapper for section categories.
+//
+// Provides a static class interface that bridges to the underlying
+// Effect-native category functions for higher-level consumers.
 
 import {
 	BREAKING_CHANGES,
@@ -38,8 +34,8 @@ import type { SectionCategory } from "../categories/types.js";
  *
  * @remarks
  * This class wraps the pure functions and constants from the internal
- * `categories/` module. Each {@link SectionCategory} is defined by the
- * {@link SectionCategorySchema} Effect Schema, which provides runtime
+ * `categories/` module. Each `SectionCategory` is defined by the
+ * `SectionCategorySchema` Effect Schema, which provides runtime
  * validation at system boundaries. The class itself is stateless; all
  * methods and properties are `static`.
  *
@@ -94,8 +90,8 @@ import type { SectionCategory } from "../categories/types.js";
  * }
  * ```
  *
- * @see {@link SectionCategory} for the category shape (heading, priority, commitTypes, description)
- * @see {@link SectionCategorySchema} for the Effect Schema that validates category data
+ * @see `SectionCategory` for the category shape (heading, priority, commitTypes, description)
+ * @see `SectionCategorySchema` for the Effect Schema that validates category data
  *
  * @public
  */
@@ -223,15 +219,15 @@ export class Categories {
 	 * @remarks
 	 * Resolution follows a precedence chain:
 	 *
-	 * 1. If `breaking` is `true`, always returns {@link Categories.BREAKING_CHANGES}
-	 * 2. If `type` is `"chore"` and `scope` is `"deps"`, returns {@link Categories.DEPENDENCIES}
+	 * 1. If `breaking` is `true`, always returns `Categories.BREAKING_CHANGES`
+	 * 2. If `type` is `"chore"` and `scope` is `"deps"`, returns `Categories.DEPENDENCIES`
 	 * 3. Otherwise, looks up `type` in the `commitTypes` arrays of all categories
-	 * 4. Falls back to {@link Categories.OTHER} for unrecognized types
+	 * 4. Falls back to `Categories.OTHER` for unrecognized types
 	 *
 	 * @param type - The conventional commit type (e.g., `"feat"`, `"fix"`, `"chore"`)
 	 * @param scope - Optional commit scope (e.g., `"deps"` from `chore(deps):`)
 	 * @param breaking - Whether the commit includes a breaking change indicator (`!`)
-	 * @returns The resolved {@link SectionCategory}
+	 * @returns The resolved `SectionCategory`
 	 */
 	static fromCommitType(type: string, scope?: string, breaking?: boolean): SectionCategory {
 		return resolveCommitType(type, scope, breaking);
@@ -242,10 +238,10 @@ export class Categories {
 	 *
 	 * @remarks
 	 * Comparison is case-insensitive. For example, both `"Bug Fixes"` and
-	 * `"bug fixes"` will match {@link Categories.BUG_FIXES}.
+	 * `"bug fixes"` will match `Categories.BUG_FIXES`.
 	 *
 	 * @param heading - The heading text (e.g., `"Features"`, `"Bug Fixes"`)
-	 * @returns The matching {@link SectionCategory}, or `undefined` if the heading
+	 * @returns The matching `SectionCategory`, or `undefined` if the heading
 	 *   does not correspond to any known category
 	 */
 	static fromHeading(heading: string): SectionCategory | undefined {
@@ -256,7 +252,7 @@ export class Categories {
 	 * Get all valid section heading strings in priority order.
 	 *
 	 * @remarks
-	 * Returns the `heading` field from each category in {@link Categories.ALL},
+	 * Returns the `heading` field from each category in `Categories.ALL`,
 	 * preserving priority order. Useful for building validation sets or
 	 * rendering category pickers.
 	 *

@@ -1,12 +1,8 @@
-/**
- * Class-based API for dependency table operations.
- *
- * Provides static methods for parsing, serializing, collapsing, sorting,
- * and aggregating dependency table data used in changelog "Dependencies"
- * sections.
- *
- * @internal
- */
+// Class-based API for dependency table operations.
+//
+// Provides static methods for parsing, serializing, collapsing, sorting,
+// and aggregating dependency table data used in changelog "Dependencies"
+// sections.
 
 import type { Table } from "@effected/markdown";
 
@@ -30,15 +26,15 @@ import {
  * @remarks
  * The typical workflow for processing dependency tables is:
  *
- * 1. **Parse** an `@effected/markdown` `Table` node into typed {@link DependencyTableRow} objects
+ * 1. **Parse** an `@effected/markdown` `Table` node into typed `DependencyTableRow` objects
  * 2. **Collapse** duplicate rows (same package updated multiple times) into single entries
  * 3. **Sort** rows by dependency type, then alphabetically by package name
  * 4. **Serialize** back to an `@effected/markdown` `Table` node or directly to a markdown string
  *
- * The {@link DependencyTable.aggregate} method combines the collapse and sort
+ * The `DependencyTable.aggregate` method combines the collapse and sort
  * steps into a single call, which is the most common usage pattern.
  *
- * Each {@link DependencyTableRow} is validated by the {@link DependencyTableRowSchema}
+ * Each `DependencyTableRow` is validated by the `DependencyTableRowSchema`
  * Effect Schema at system boundaries, ensuring that dependency names, types,
  * actions, and version strings conform to expected formats.
  *
@@ -78,9 +74,9 @@ import {
  * const sorted: DependencyTableRow[] = DependencyTable.sort(collapsed);
  * ```
  *
- * @see {@link DependencyTableRow} for the row shape (dependency, type, action, from, to)
- * @see {@link DependencyTableRowSchema} for the Effect Schema that validates row data
- * @see {@link DependencyTableSchema} for the non-empty array schema
+ * @see `DependencyTableRow` for the row shape (dependency, type, action, from, to)
+ * @see `DependencyTableRowSchema` for the Effect Schema that validates row data
+ * @see `DependencyTableSchema` for the non-empty array schema
  *
  * @public
  */
@@ -93,12 +89,12 @@ export class DependencyTable {
 	 *
 	 * @remarks
 	 * Extracts the text content from each table cell and maps it to the
-	 * corresponding {@link DependencyTableRow} fields. The first row is
+	 * corresponding `DependencyTableRow` fields. The first row is
 	 * treated as the header and skipped. Rows that do not have the expected
 	 * number of columns are ignored.
 	 *
 	 * @param tableNode - An `@effected/markdown` `Table` node from a parsed markdown tree
-	 * @returns Array of {@link DependencyTableRow} objects, one per data row
+	 * @returns Array of `DependencyTableRow` objects, one per data row
 	 */
 	static parse(tableNode: Table): DependencyTableRow[] {
 		return parseDependencyTable(tableNode);
@@ -113,7 +109,7 @@ export class DependencyTable {
 	 * per input entry. The resulting node can be inserted into a kit tree
 	 * for further processing or stringification.
 	 *
-	 * @param rows - Array of {@link DependencyTableRow} objects to serialize
+	 * @param rows - Array of `DependencyTableRow` objects to serialize
 	 * @returns An `@effected/markdown` `Table` node ready for tree insertion
 	 */
 	static serialize(rows: DependencyTableRow[]): Table {
@@ -124,10 +120,10 @@ export class DependencyTable {
 	 * Serialize typed dependency table rows directly to a markdown string.
 	 *
 	 * @remarks
-	 * Convenience method that combines {@link DependencyTable.serialize} with
+	 * Convenience method that combines `DependencyTable.serialize` with
 	 * the canonical `@effected/markdown` emitter. Produces a GFM-compatible markdown table string.
 	 *
-	 * @param rows - Array of {@link DependencyTableRow} objects to render
+	 * @param rows - Array of `DependencyTableRow` objects to render
 	 * @returns A markdown string containing the formatted table
 	 */
 	static toMarkdown(rows: DependencyTableRow[]): string {
@@ -143,7 +139,7 @@ export class DependencyTable {
 	 * version and the latest `to` version, producing a single row that
 	 * represents the net change.
 	 *
-	 * @param rows - Array of {@link DependencyTableRow} objects, possibly with duplicates
+	 * @param rows - Array of `DependencyTableRow` objects, possibly with duplicates
 	 * @returns A new array with duplicate packages collapsed into single rows
 	 */
 	static collapse(rows: DependencyTableRow[]): DependencyTableRow[] {
@@ -159,7 +155,7 @@ export class DependencyTable {
 	 * 2. **Type** — alphabetically (e.g., `config` before `dependency`)
 	 * 3. **Dependency name** — alphabetically within each action+type group
 	 *
-	 * @param rows - Array of {@link DependencyTableRow} objects to sort
+	 * @param rows - Array of `DependencyTableRow` objects to sort
 	 * @returns A new array sorted by action, type, then name
 	 */
 	static sort(rows: DependencyTableRow[]): DependencyTableRow[] {
@@ -170,12 +166,12 @@ export class DependencyTable {
 	 * Collapse duplicate rows and then sort the result.
 	 *
 	 * @remarks
-	 * Equivalent to calling {@link DependencyTable.collapse} followed by
-	 * {@link DependencyTable.sort}. This is the recommended method for
+	 * Equivalent to calling `DependencyTable.collapse` followed by
+	 * `DependencyTable.sort`. This is the recommended method for
 	 * preparing dependency table data for final output, as it produces
 	 * a clean, deduplicated, and consistently ordered table.
 	 *
-	 * @param rows - Array of {@link DependencyTableRow} objects to aggregate
+	 * @param rows - Array of `DependencyTableRow` objects to aggregate
 	 * @returns A new array with duplicates collapsed and rows sorted
 	 */
 	static aggregate(rows: DependencyTableRow[]): DependencyTableRow[] {

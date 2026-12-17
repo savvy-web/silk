@@ -1,29 +1,49 @@
-/**
- * Shared managed section definitions and constants for CLI commands.
- *
- * @internal
- */
+// Shared managed section definitions and constants for CLI commands.
 
 import type { Section } from "@effected/templates";
 import { CommentStyle, SectionId } from "@effected/templates";
 import { savvyToolSection } from "@savvy-web/silk-core";
 
-/** Path for the husky pre-commit hook. */
+/**
+ * Path for the husky pre-commit hook.
+ *
+ * @public
+ */
 export const HUSKY_HOOK_PATH = ".husky/pre-commit";
 
-/** Path for the husky post-checkout hook. */
+/**
+ * Path for the husky post-checkout hook.
+ *
+ * @public
+ */
 export const POST_CHECKOUT_HOOK_PATH = ".husky/post-checkout";
 
-/** Path for the husky post-merge hook. */
+/**
+ * Path for the husky post-merge hook.
+ *
+ * @public
+ */
 export const POST_MERGE_HOOK_PATH = ".husky/post-merge";
 
-/** Path for the husky post-commit hook. */
+/**
+ * Path for the husky post-commit hook.
+ *
+ * @public
+ */
 export const POST_COMMIT_HOOK_PATH = ".husky/post-commit";
 
-/** Default path for the lint-staged config file. */
+/**
+ * Default path for the lint-staged config file.
+ *
+ * @public
+ */
 export const DEFAULT_CONFIG_PATH = "lib/configs/lint-staged.config.ts";
 
-/** Path for the markdownlint-cli2 config file. */
+/**
+ * Path for the markdownlint-cli2 config file.
+ *
+ * @public
+ */
 export const MARKDOWNLINT_CONFIG_PATH = "lib/configs/.markdownlint-cli2.jsonc";
 
 // The kit renders a section key VERBATIM into its markers, so these keys are
@@ -31,7 +51,11 @@ export const MARKDOWNLINT_CONFIG_PATH = "lib/configs/.markdownlint-cli2.jsonc";
 // already present in consumer repos. See the note on `shellSection` in
 // `schemas/SavvySections.ts`.
 
-/** Identity definition for the savvy-lint tool section (read / check / remove). */
+/**
+ * Identity definition for the savvy-lint tool section (read / check / remove).
+ *
+ * @public
+ */
 export const SavvyLintSectionDef: SectionId = SectionId.make({ key: "SAVVY-LINT", commentStyle: CommentStyle.hash });
 
 /**
@@ -44,6 +68,8 @@ export const SavvyLintSectionDef: SectionId = SectionId.make({ key: "SAVVY-LINT"
  * delete the leftover block from those hooks. The marker matched is identical to
  * `SavvyLintSectionDef`'s; the two definitions are split only by intent (live tool
  * section vs. legacy hygiene block that lives in a different hook).
+ *
+ * @public
  */
 export const LegacySavvyLintHygieneDef: SectionId = SectionId.make({
 	key: "SAVVY-LINT",
@@ -64,6 +90,8 @@ function lintStagedCommand(configPath: string): string {
  *
  * @remarks
  * Depends on the savvy-base preamble (`in_ci`, `pm_exec`) preceding it in the hook.
+ *
+ * @public
  */
 export function savvyLintBlock(configPath: string): Section {
 	return savvyToolSection("savvy-lint", lintStagedCommand(configPath));
@@ -77,6 +105,8 @@ export function savvyLintBlock(configPath: string): Section {
  * and tests.
  *
  * @param configPath - Path to the lint-staged config file
+ *
+ * @public
  */
 export function generateManagedContent(configPath: string): string {
 	return savvyLintBlock(configPath).content;

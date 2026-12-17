@@ -1,21 +1,32 @@
-/**
- * signing-flag-conflict rule — denies when the command explicitly opts out
- * of signing while the project is configured to require signing.
- *
- * @internal
- */
+// signing-flag-conflict rule — denies when the command explicitly opts out
+// of signing while the project is configured to require signing.
 import { Effect } from "effect";
 import type { ParsedCommit } from "../parse-bash-command.js";
 import type { Rule } from "./types.js";
 
+/**
+ * The input of the signing-flag-conflict rule: the parsed command flags.
+ *
+ * @public
+ */
 export interface SigningFlagInput {
 	flags: ParsedCommit["flags"];
 }
 
+/**
+ * The context of the signing-flag-conflict rule: whether commits are signed automatically.
+ *
+ * @public
+ */
 export interface SigningFlagCtx {
 	autoSignEnabled: boolean;
 }
 
+/**
+ * Denies a command that opts out of signing while the repository signs commits automatically.
+ *
+ * @public
+ */
 export const signingFlagConflictRule: Rule<SigningFlagInput, SigningFlagCtx> = {
 	id: "signing-flag-conflict",
 	severity: "deny",

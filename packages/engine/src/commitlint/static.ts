@@ -1,33 +1,30 @@
-/**
- * Static commitlint configuration (no auto-detection).
- *
- * @remarks
- * Use this export when you don't need auto-detection features
- * and want a simple, static configuration. This is useful for:
- * - Projects that don't use workspaces
- * - CI environments where detection overhead is unwanted
- * - Cases where you want deterministic, unchanging configuration
- *
- * @example
- * ```typescript
- * // commitlint.config.ts
- * export { default } from "@savvy-web/commitlint/static";
- * ```
- *
- * @example
- * ```typescript
- * // With overrides
- * import config from "@savvy-web/commitlint/static";
- *
- * export default {
- *   ...config,
- *   rules: {
- *     ...config.rules,
- *     "scope-enum": [2, "always", ["api", "cli", "core"]],
- *   },
- * };
- * ```
- */
+// Static commitlint configuration (no auto-detection).
+//
+// Use this export when you don't need auto-detection features
+// and want a simple, static configuration. This is useful for:
+// - Projects that don't use workspaces
+// - CI environments where detection overhead is unwanted
+// - Cases where you want deterministic, unchanging configuration
+//
+// Example:
+// ```typescript
+// // commitlint.config.ts
+// export { default } from "@savvy-web/commitlint/static";
+// ```
+//
+// Example:
+// ```typescript
+// // With overrides
+// import config from "@savvy-web/commitlint/static";
+//
+// export default {
+//   ...config,
+//   rules: {
+//     ...config.rules,
+//     "scope-enum": [2, "always", ["api", "cli", "core"]],
+//   },
+// };
+// ```
 import { silkPlugin } from "./config/plugins.js";
 import { COMMIT_TYPES, DEFAULT_BODY_MAX_LINE_LENGTH } from "./config/rules.js";
 import type { CommitlintUserConfig } from "./config/types.js";

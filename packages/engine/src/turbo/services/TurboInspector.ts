@@ -10,7 +10,7 @@ import { TurboDryRun } from "../schemas/DryRun.js";
 import type { AffectedResultType, CacheDiagnosisType, TaskGraphResultType } from "../schemas/results.js";
 
 /**
- * The {@link TurboInspector} service shape.
+ * The `TurboInspector` service shape.
  *
  * @since 3.2.0
  * @public
@@ -50,16 +50,18 @@ export interface TurboInspectorShape {
  *
  * @remarks
  * Methods take an explicit `cwd` (the MCP tool handler resolves the workspace root
- * and passes it). Output is decoded with {@link TurboDryRun} and digested by
- * {@link TurboDigest}.
+ * and passes it). Output is decoded with `TurboDryRun` and digested by
+ * `TurboDigest`.
  *
  * @since 0.7.0
+ *
+ * @public
  */
 export class TurboInspector extends Context.Service<TurboInspector, TurboInspectorShape>()(
 	"@savvy-web/silk-engine/TurboInspector",
 ) {
 	/**
-	 * Production implementation of {@link TurboInspector}.
+	 * Production implementation of `TurboInspector`.
 	 *
 	 * @remarks
 	 * Requires `ToolDiscovery` from `@effected/commands` to resolve the `turbo`
@@ -176,7 +178,7 @@ export class TurboInspector extends Context.Service<TurboInspector, TurboInspect
 
 const TURBO = Tool.named("turbo");
 
-/** Default task used by {@link TurboInspector.taskGraph} and {@link TurboInspector.affected}. */
+/** Default task used by `TurboInspector.taskGraph` and `TurboInspector.affected`. */
 const DEFAULT_BUILD_TASK = "build";
 
 /** Default git ref `affected` compares against — matches Turborepo's own `--affected` default. */

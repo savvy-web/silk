@@ -3,7 +3,7 @@ import { Markers } from "./markers.js";
 import { Region } from "./region.js";
 
 /**
- * The problems {@link PrBodyDiagnostic.scan} can report about a body's
+ * The problems `PrBodyDiagnostic.scan` can report about a body's
  * markers.
  *
  * @public
@@ -11,7 +11,7 @@ import { Region } from "./region.js";
 export const PrBodyDiagnosticCode = Schema.Literals(["unpairedMarker", "duplicateMarker"]);
 
 /**
- * The problems {@link PrBodyDiagnostic.scan} can report about a body's
+ * The problems `PrBodyDiagnostic.scan` can report about a body's
  * markers.
  *
  * @public

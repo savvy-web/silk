@@ -1,42 +1,38 @@
-/**
- * `Changesets.DepsRegen` service — lift the `deps regen` / `deps detect`
- * orchestration out of the CLI into a `Context.Service` with a
- * `plan()` / `execute()` split.
- *
- * @remarks
- * `plan()` computes the cumulative dependency diff (merge-base → working
- * tree by default, or between two explicit refs) by snapshotting both
- * sides through `@effected/workspaces`' `WorkspaceSnapshots`, which
- * resolves `catalog:` / `workspace:` specifiers against each ref's own
- * catalogs and package versions before diffing. It drops `devDependency`
- * rows (unless `includeDevDeps`), and returns a complete {@link RegenPlan}
- * (target filenames + stale-changeset deletes) WITHOUT touching the
- * filesystem. `execute()` applies a plan — writing the fresh changesets
- * first, then deleting the stale pure-dependency ones (so an interrupted
- * run loses nothing and is safely re-runnable).
- *
- * A pure dependency changeset is only ever a delete candidate when BOTH:
- * its package is in scope AND actually produced a fresh diff this run
- * (present in {@link RegenPlan.toWrite}), and the file was authored on
- * this branch rather than already committed at the merge-base ref. Either
- * gap silently destroyed a still-relevant release note before this was
- * fixed (#258) — a devDependency-only diff drops all its rows and was
- * never rewritten, and a changeset an earlier, already-merged PR
- * committed was swept away by an unrelated branch's regen run. The one
- * merge-base file a run ever deletes is a pending pure changeset it merged
- * into whose composed table came out empty.
- *
- * A package with a pending pure dependency changeset committed at the merge
- * base under its stable name gets ONE file, not a `-2` sibling: the run
- * merges into it, keeping the pending From (what the last release depended
- * on) and taking this branch's To (#932). See {@link RegenMerge}.
- *
- * This is the single source of truth for regen/detect: the CLI commands
- * and MCP tools are thin adapters over this service.
- *
- * @see {@link DepsRegen} for the service tag
- *
- */
+// `Changesets.DepsRegen` service — lift the `deps regen` / `deps detect`
+// orchestration out of the CLI into a `Context.Service` with a
+// `plan()` / `execute()` split.
+//
+// `plan()` computes the cumulative dependency diff (merge-base → working
+// tree by default, or between two explicit refs) by snapshotting both
+// sides through `@effected/workspaces`' `WorkspaceSnapshots`, which
+// resolves `catalog:` / `workspace:` specifiers against each ref's own
+// catalogs and package versions before diffing. It drops `devDependency`
+// rows (unless `includeDevDeps`), and returns a complete `RegenPlan`
+// (target filenames + stale-changeset deletes) WITHOUT touching the
+// filesystem. `execute()` applies a plan — writing the fresh changesets
+// first, then deleting the stale pure-dependency ones (so an interrupted
+// run loses nothing and is safely re-runnable).
+//
+// A pure dependency changeset is only ever a delete candidate when BOTH:
+// its package is in scope AND actually produced a fresh diff this run
+// (present in `RegenPlan.toWrite`), and the file was authored on
+// this branch rather than already committed at the merge-base ref. Either
+// gap silently destroyed a still-relevant release note before this was
+// fixed (#258) — a devDependency-only diff drops all its rows and was
+// never rewritten, and a changeset an earlier, already-merged PR
+// committed was swept away by an unrelated branch's regen run. The one
+// merge-base file a run ever deletes is a pending pure changeset it merged
+// into whose composed table came out empty.
+//
+// A package with a pending pure dependency changeset committed at the merge
+// base under its stable name gets ONE file, not a `-2` sibling: the run
+// merges into it, keeping the pending From (what the last release depended
+// on) and taking this branch's To (#932). See `RegenMerge`.
+//
+// This is the single source of truth for regen/detect: the CLI commands
+// and MCP tools are thin adapters over this service.
+//
+// See `DepsRegen` for the service tag
 
 import { basename, join, resolve } from "node:path";
 import type { ChangesetRenderError, ReleaseType } from "@effected/changesets";
@@ -146,7 +142,7 @@ const declaredConfigDependencies = (text: Option.Option<string>): Effect.Effect<
 	});
 
 /**
- * Fail with {@link HookReplayError} unless every config dependency `declared`
+ * Fail with `HookReplayError` unless every config dependency `declared`
  * at `ref` is recorded in `snapshot.hookReplays` at the declared version.
  *
  * @remarks
@@ -220,7 +216,7 @@ export function isPureDependencyChangeset(content: string): { isPure: boolean; p
  * List `.changeset/*.md` files (excluding `README.md`) in `changesetDir`.
  * A missing directory is today's behavior for "no changesets yet" and
  * resolves to an empty list; any OTHER failure (e.g. a directory that
- * exists but cannot be read) is a loud {@link ChangesetIOError} — an
+ * exists but cannot be read) is a loud `ChangesetIOError` — an
  * unreadable `.changeset` dir must not silently masquerade as "no
  * changesets".
  */
@@ -245,7 +241,7 @@ const listChangesetFiles = (
  * Pure-dependency changesets found in `changesetDir`. An individual file
  * that cannot be read (e.g. removed mid-scan, permission race) is skipped —
  * today's semantics — while a failure to list the directory itself
- * propagates as a loud {@link ChangesetIOError}.
+ * propagates as a loud `ChangesetIOError`.
  */
 const findPureDependencyChangesets = (
 	fs: FileSystem.FileSystem,
@@ -267,7 +263,7 @@ const findPureDependencyChangesets = (
 
 /**
  * Every package name a changeset's YAML frontmatter releases, parsed with the
- * same lenient `"@pkg": bump` line grammar {@link isPureDependencyChangeset}
+ * same lenient `"@pkg": bump` line grammar `isPureDependencyChangeset`
  * uses. A file with no frontmatter, or one whose lines all fail the grammar,
  * yields an empty list — this feeds an informational surface, so lenient
  * degradation beats a typed failure.
@@ -327,7 +323,7 @@ function containsDependenciesHeading(content: string): boolean {
  * the files a regen run never touches — surfaced so the result can account
  * for them instead of leaving them invisible (#279). Same
  * skip-unreadable-file / loud-list-failure semantics as
- * {@link findPureDependencyChangesets}.
+ * `findPureDependencyChangesets`.
  */
 const findProseChangesets = (
 	fs: FileSystem.FileSystem,
@@ -355,7 +351,7 @@ const findProseChangesets = (
  * Mixed dependency changesets (have a `## Dependencies` heading but fail
  * the strict pure-changeset test) found in `changesetDir`. Same
  * skip-unreadable-file / loud-list-failure semantics as
- * {@link findPureDependencyChangesets}.
+ * `findPureDependencyChangesets`.
  */
 const findMixedDependencyChangesets = (
 	fs: FileSystem.FileSystem,
@@ -380,7 +376,7 @@ const findMixedDependencyChangesets = (
  * Render a single-package dependency changeset: the branch diff at `patch`,
  * or, for an entry merging into a pending changeset, its composed rows at
  * the merged bump. Rows are already resolved (per-side, inside
- * {@link computeWorkspaceDependencyDiffs}) and devDep-filtered.
+ * `computeWorkspaceDependencyDiffs`) and devDep-filtered.
  */
 function renderChangesetContent(
 	diff: WorkspaceDependencyDiff,
@@ -441,7 +437,7 @@ export function readPendingDependencyChangeset(
 }
 
 /**
- * Options for {@link DepsRegenShape.plan}.
+ * Options for `DepsRegenShape.plan`.
  *
  * @public
  */
@@ -450,7 +446,7 @@ export interface DepsRegenOptions {
 	readonly cwd: string;
 	/** Override the base branch used to compute the merge-base when `from` is omitted. */
 	readonly base?: string;
-	/** Restrict regeneration to a single workspace package. Unioned with {@link DepsRegenOptions.packages}. */
+	/** Restrict regeneration to a single workspace package. Unioned with `DepsRegenOptions.packages`. */
 	readonly package?: string;
 	/**
 	 * Restrict regeneration to these workspace packages. Like `package`, an
@@ -482,8 +478,8 @@ export interface DepsRegenOptions {
 }
 
 /**
- * Every failure {@link DepsRegenShape.plan} can surface: this package's
- * {@link GitError} (merge-base resolution) and {@link ChangesetIOError}
+ * Every failure `DepsRegenShape.plan` can surface: this package's
+ * `GitError` (merge-base resolution) and `ChangesetIOError`
  * (an unreadable `.changeset` directory), plus `@effected/workspaces`'
  * typed discovery and snapshot failures (a snapshot read failing for
  * either ref, a catalog-assembly failure, or an unfindable root).
@@ -499,8 +495,8 @@ export type DepsRegenPlanError =
 	| WorkspaceSnapshotWorktreeFailure;
 
 /**
- * One completed filesystem step of {@link DepsRegenShape.execute}, reported to
- * {@link DepsRegenExecuteOptions.onStep} as it lands.
+ * One completed filesystem step of `DepsRegenShape.execute`, reported to
+ * `DepsRegenExecuteOptions.onStep` as it lands.
  *
  * @remarks
  * `Written` fires right after a fresh changeset is written; `Deleted` right
@@ -519,7 +515,7 @@ export type RegenStep = Data.TaggedEnum<{
 const RegenStep = Data.taggedEnum<RegenStep>();
 
 /**
- * Options for {@link DepsRegenShape.execute}.
+ * Options for `DepsRegenShape.execute`.
  *
  * @typeParam R - Services the `onStep` callback requires.
  *
@@ -540,25 +536,25 @@ export interface DepsRegenExecuteOptions<R = never> {
  */
 export interface DepsRegenShape {
 	/**
-	 * Compute a complete {@link RegenPlan}. Read-only against the filesystem:
+	 * Compute a complete `RegenPlan`. Read-only against the filesystem:
 	 * only inspects the existing `.changeset/*.md` files to detect
 	 * stale/mixed changesets.
 	 *
-	 * @param options - See {@link DepsRegenOptions}.
+	 * @param options - See `DepsRegenOptions`.
 	 * @returns An Effect yielding the plan, or failing with
-	 *   {@link DepsRegenPlanError}.
+	 *   `DepsRegenPlanError`.
 	 */
 	readonly plan: (options: DepsRegenOptions) => Effect.Effect<RegenPlan, DepsRegenPlanError, never>;
 	/**
-	 * Apply a {@link RegenPlan}: write fresh changesets first, then delete
-	 * stale ones. Writes fail loudly with {@link ChangesetIOError}; deletion
+	 * Apply a `RegenPlan`: write fresh changesets first, then delete
+	 * stale ones. Writes fail loudly with `ChangesetIOError`; deletion
 	 * failures are tolerated (skip-and-continue) so an interrupted run stays
 	 * safely re-runnable.
 	 *
-	 * @param plan - The plan produced by {@link DepsRegenShape.plan}.
-	 * @param options - See {@link DepsRegenExecuteOptions}; `onStep` reports
+	 * @param plan - The plan produced by `DepsRegenShape.plan`.
+	 * @param options - See `DepsRegenExecuteOptions`; `onStep` reports
 	 *   each write and successful delete as it lands.
-	 * @returns An Effect yielding a {@link RegenResult}.
+	 * @returns An Effect yielding a `RegenResult`.
 	 */
 	readonly execute: <R = never>(
 		plan: RegenPlan,
@@ -567,7 +563,7 @@ export interface DepsRegenShape {
 }
 
 /**
- * Effect service tag for {@link DepsRegenShape}.
+ * Effect service tag for `DepsRegenShape`.
  *
  * @example
  * ```typescript
@@ -585,12 +581,12 @@ export interface DepsRegenShape {
  */
 export class DepsRegen extends Context.Service<DepsRegen, DepsRegenShape>()("Changesets/DepsRegen") {
 	/**
-	 * Production layer for {@link DepsRegen}.
+	 * Production layer for `DepsRegen`.
 	 *
 	 * Requires `WorkspaceSnapshots`, `WorkspaceDiscovery`, `WorkspaceCatalogs`,
 	 * `LockfileReader`, `PublishabilityDetector` (all from `@effected/workspaces`),
 	 * `Git` (from `@effected/git`, backing merge-base resolution),
-	 * {@link ConfigInspector}, {@link ChangesetConfig}, and
+	 * `ConfigInspector`, {@link ChangesetConfig}, and
 	 * `FileSystem.FileSystem` (resolved once at construction and closed over by
 	 * the shape, keeping `plan`/`execute` themselves requirement-free).
 	 *
@@ -645,7 +641,7 @@ export class DepsRegen extends Context.Service<DepsRegen, DepsRegenShape>()("Cha
  * ----------------------------------------------------------------- */
 
 /**
- * Build a {@link DepsRegenShape} that closes over already-resolved service
+ * Build a `DepsRegenShape` that closes over already-resolved service
  * implementations, keeping the public `plan`/`execute` signatures
  * requirement-free (`R = never`).
  */
@@ -1006,13 +1002,13 @@ function makeShape(
 const ConfigGraph = ChangesetConfig.layer.pipe(Layer.provide(ChangesetConfigReader.layer));
 
 /**
- * Build the batteries-included {@link DepsRegen} layer over a
+ * Build the batteries-included `DepsRegen` layer over a
  * `@effected/workspaces` kit graph bound to `options.cwd`.
  *
  * @remarks
  * The kit's root-consuming services (`WorkspaceDiscovery`,
  * `WorkspaceSnapshots`, `WorkspaceRoot`) resolve their workspace root from
- * the layer they were built with — single-root by design. {@link DepsRegenDefault}
+ * the layer they were built with — single-root by design. `DepsRegenDefault`
  * is this builder bound with no options (root from `process.cwd()`, read
  * lazily); pass an explicit `cwd` when planning against a different root
  * (fixtures, multi-repo hosts).
@@ -1043,9 +1039,9 @@ export function makeDepsRegenDefault(
 }
 
 /**
- * Batteries-included {@link DepsRegen} layer: silk's opinionated default
+ * Batteries-included `DepsRegen` layer: silk's opinionated default
  * composition of the full dependency graph, root-bound to `process.cwd()`
- * (see {@link makeDepsRegenDefault} for an explicit root). Only the platform
+ * (see `makeDepsRegenDefault` for an explicit root). Only the platform
  * services remain — note that `WorkspaceSnapshots` reads git history, so
  * this layer genuinely requires `ChildProcessSpawner` in addition to
  * `FileSystem`/`Path`: provide a git-capable platform layer
@@ -1055,7 +1051,7 @@ export function makeDepsRegenDefault(
  * (`SilkPublishability.layerAdaptive`), so the default semantics
  * are "versionable minus ignored" — identical to the savvy CLI and MCP
  * runtimes. Consumers who need to swap any dependency (test detectors,
- * alternate config sources) should keep composing {@link DepsRegen.layer}
+ * alternate config sources) should keep composing `DepsRegen.layer`
  * directly; this layer is purely additive.
  *
  * @example

@@ -1,15 +1,10 @@
-/**
- * Git helpers for the changesets deps regen/detect orchestration.
- *
- * @remarks
- * `WorkspaceSnapshots` (from `@effected/workspaces`) reads both sides of a
- * dependency diff. The one git operation it does not cover is resolving the
- * default `--from` ref — the merge-base with the base branch — which is
- * delegated to `@effected/git`'s `Git` service (spawning through
- * `ChildProcessSpawner`, provided at the app edge).
- *
- * @internal
- */
+// Git helpers for the changesets deps regen/detect orchestration.
+//
+// `WorkspaceSnapshots` (from `@effected/workspaces`) reads both sides of a
+// dependency diff. The one git operation it does not cover is resolving the
+// default `--from` ref — the merge-base with the base branch — which is
+// delegated to `@effected/git`'s `Git` service (spawning through
+// `ChildProcessSpawner`, provided at the app edge).
 
 import { basename } from "node:path";
 import { Git } from "@effected/git";
@@ -19,7 +14,7 @@ import { GitError } from "../errors.js";
 
 /**
  * Run `git merge-base <base> HEAD`, returning the SHA. Errors propagate
- * as {@link GitError}.
+ * as `GitError`.
  *
  * @internal
  */
@@ -70,12 +65,12 @@ export function gitResolveRef(cwd: string, ref: string): Effect.Effect<string, n
  * an unrelated branch's regen run (#258).
  *
  * @remarks
- * Deliberately tolerant, unlike {@link gitMergeBase}: `cwd` may not be a git
+ * Deliberately tolerant, unlike `gitMergeBase`: `cwd` may not be a git
  * repository at all (many `DepsRegen` unit tests pass synthetic refs like
  * `"BEFORE"`/`"AFTER"` against a bare tmpdir), and an unresolvable ref is a
  * plausible caller mistake rather than a fatal condition. Either failure mode
  * resolves to an empty set — "nothing protected" — rather than propagating a
- * {@link GitError}, so a missing/invalid git context degrades the
+ * `GitError`, so a missing/invalid git context degrades the
  * authorship filter to a no-op instead of blocking the whole plan.
  *
  * @internal
@@ -97,11 +92,11 @@ export function gitListChangesetFilesAtRef(cwd: string, ref: string): Effect.Eff
  *
  * @remarks
  * Tolerant of exactly the three "nothing to read" shapes, for the same
- * reason as {@link gitListChangesetFilesAtRef}: the consumer
+ * reason as `gitListChangesetFilesAtRef`: the consumer
  * (`DepsRegen.plan()`'s hook-replay guard) treats them as "nothing
  * declared", and a synthetic ref against a bare tmpdir must not turn a unit
  * test into a git failure. Any OTHER failure — git itself erroring — is a
- * {@link GitError}: swallowing it would let an operational fault read as an
+ * `GitError`: swallowing it would let an operational fault read as an
  * empty declaration and silently bypass the guard.
  *
  * @internal

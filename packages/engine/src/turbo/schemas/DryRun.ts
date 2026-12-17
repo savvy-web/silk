@@ -1,6 +1,10 @@
 import { Schema } from "effect";
 
-/** turbo's per-target cache descriptor in `--dry=json`. */
+/**
+ * turbo's per-target cache descriptor in `--dry=json`.
+ *
+ * @public
+ */
 export const TurboCache = Schema.Struct({
 	local: Schema.Boolean,
 	remote: Schema.Boolean,
@@ -8,7 +12,11 @@ export const TurboCache = Schema.Struct({
 	timeSaved: Schema.Number,
 }).annotate({ identifier: "TurboCache" });
 
-/** turbo's environment-variable contribution block (per-task and global). */
+/**
+ * turbo's environment-variable contribution block (per-task and global).
+ *
+ * @public
+ */
 export const TurboEnvVars = Schema.Struct({
 	specified: Schema.Struct({
 		env: Schema.Array(Schema.String),
@@ -19,7 +27,11 @@ export const TurboEnvVars = Schema.Struct({
 	passthrough: Schema.NullOr(Schema.Array(Schema.String)),
 }).annotate({ identifier: "TurboEnvVars" });
 
-/** A single task entry from `turbo run <task> --dry=json`. */
+/**
+ * A single task entry from `turbo run <task> --dry=json`.
+ *
+ * @public
+ */
 export const TurboDryTask = Schema.Struct({
 	taskId: Schema.String,
 	task: Schema.String,
@@ -34,7 +46,11 @@ export const TurboDryTask = Schema.Struct({
 	environmentVariables: TurboEnvVars,
 }).annotate({ identifier: "TurboDryTask" });
 
-/** The `globalCacheInputs` block — the components of the global hash. */
+/**
+ * The `globalCacheInputs` block — the components of the global hash.
+ *
+ * @public
+ */
 export const TurboGlobalCacheInputs = Schema.Struct({
 	rootKey: Schema.String,
 	files: Schema.Record(Schema.String, Schema.String),
@@ -43,12 +59,26 @@ export const TurboGlobalCacheInputs = Schema.Struct({
 	environmentVariables: TurboEnvVars,
 }).annotate({ identifier: "TurboGlobalCacheInputs" });
 
-/** The subset of `turbo run <task> --dry=json` the Turbo namespace reads. */
+/**
+ * The subset of `turbo run <task> --dry=json` the Turbo namespace reads.
+ *
+ * @public
+ */
 export const TurboDryRun = Schema.Struct({
 	turboVersion: Schema.String,
 	globalCacheInputs: TurboGlobalCacheInputs,
 	tasks: Schema.Array(TurboDryTask),
 }).annotate({ identifier: "TurboDryRun" });
 
+/**
+ * The decoded type of `TurboDryRun`.
+ *
+ * @public
+ */
 export type TurboDryRunType = Schema.Schema.Type<typeof TurboDryRun>;
+/**
+ * The decoded type of `TurboDryTask`.
+ *
+ * @public
+ */
 export type TurboDryTaskType = Schema.Schema.Type<typeof TurboDryTask>;

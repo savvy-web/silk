@@ -6,11 +6,15 @@ import type { YamlFormattingOptions } from "@effected/yaml";
  * A lint-staged handler function.
  * Receives an array of staged filenames and returns command(s) to execute.
  * Uses `readonly string[]` to match lint-staged's type signature.
+ *
+ * @public
  */
 export type LintStagedHandler = (filenames: readonly string[]) => string | string[] | Promise<string | string[]>;
 
 /**
  * A single lint-staged command entry: a handler function, a string command, or an array of strings.
+ *
+ * @public
  */
 export type LintStagedEntry = LintStagedHandler | string | string[];
 
@@ -21,11 +25,15 @@ export type LintStagedEntry = LintStagedHandler | string | string[];
  * @remarks
  * When a value is an array of functions/strings, lint-staged runs each element
  * sequentially with proper staging between steps.
+ *
+ * @public
  */
 export type LintStagedConfig = Record<string, LintStagedEntry | LintStagedEntry[]>;
 
 /**
  * Base options shared by all handlers.
+ *
+ * @public
  */
 export interface BaseHandlerOptions {
 	/**
@@ -37,6 +45,8 @@ export interface BaseHandlerOptions {
 
 /**
  * Options for the PackageJson handler.
+ *
+ * @public
  */
 export interface PackageJsonOptions extends BaseHandlerOptions {
 	/**
@@ -59,6 +69,8 @@ export interface PackageJsonOptions extends BaseHandlerOptions {
 
 /**
  * Options for the Biome handler.
+ *
+ * @public
  */
 export interface BiomeOptions extends BaseHandlerOptions {
 	/**
@@ -74,6 +86,8 @@ export interface BiomeOptions extends BaseHandlerOptions {
 
 /**
  * Options for the Markdown handler.
+ *
+ * @public
  */
 export interface MarkdownOptions extends BaseHandlerOptions {
 	/**
@@ -91,6 +105,8 @@ export interface MarkdownOptions extends BaseHandlerOptions {
 
 /**
  * Options for the PnpmWorkspace handler.
+ *
+ * @public
  */
 export interface PnpmWorkspaceOptions {
 	/**
@@ -114,6 +130,8 @@ export interface PnpmWorkspaceOptions {
 
 /**
  * Options for the ShellScripts handler.
+ *
+ * @public
  */
 export interface ShellScriptsOptions extends BaseHandlerOptions {
 	/**
@@ -125,11 +143,15 @@ export interface ShellScriptsOptions extends BaseHandlerOptions {
 
 /**
  * Options for the TextFiles handler: only the shared `exclude` list.
+ *
+ * @public
  */
 export type TextFilesOptions = BaseHandlerOptions;
 
 /**
  * Options for `TextFiles.listTracked`.
+ *
+ * @public
  */
 export interface TextFilesListOptions extends BaseHandlerOptions {
 	/**
@@ -144,6 +166,8 @@ export interface TextFilesListOptions extends BaseHandlerOptions {
 
 /**
  * Options for the Yaml handler.
+ *
+ * @public
  */
 export interface YamlOptions extends BaseHandlerOptions {
 	/**
@@ -171,6 +195,8 @@ export interface YamlOptions extends BaseHandlerOptions {
 
 /**
  * Options for the TypeScript handler.
+ *
+ * @public
  */
 export interface TypeScriptOptions extends BaseHandlerOptions {
 	/**
@@ -188,6 +214,8 @@ export interface TypeScriptOptions extends BaseHandlerOptions {
 
 /**
  * Options for createConfig() helper.
+ *
+ * @public
  */
 export interface CreateConfigOptions {
 	/**
@@ -238,5 +266,7 @@ export interface CreateConfigOptions {
 
 /**
  * Preset type for standard configurations.
+ *
+ * @public
  */
 export type PresetType = "minimal" | "standard" | "silk";

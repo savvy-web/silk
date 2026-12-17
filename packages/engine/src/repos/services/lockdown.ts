@@ -19,7 +19,7 @@ const fileModeFor = (baseMode: number, currentMode: number): number =>
 	baseMode | (currentMode & EXEC_BITS ? EXEC_BITS : 0);
 
 /**
- * The {@link ReposLockdown} service shape.
+ * The `ReposLockdown` service shape.
  * @public
  */
 export interface ReposLockdownShape {
@@ -44,7 +44,7 @@ export interface ReposLockdownShape {
  * Never fails: when the `.git` entry cannot be read or its pointer cannot be
  * parsed, it degrades to `<root>/.git`, the primary-checkout answer.
  *
- * @internal
+ * @public
  */
 export const resolveSuperprojectGitDir = (
 	fs: FileSystem.FileSystem,
@@ -92,7 +92,7 @@ const isContainedIn = (path: Path.Path, base: string, candidate: string): boolea
  * metadata directory.
  *
  * `<gitdir>` is the superproject's git directory as
- * {@link resolveSuperprojectGitDir} resolves it: `<root>/.git` in a primary
+ * `resolveSuperprojectGitDir` resolves it: `<root>/.git` in a primary
  * checkout, and the per-worktree `<common>/worktrees/<id>` in a linked
  * worktree (`git worktree add`), where git keeps that worktree's submodule
  * gitdirs (`<common>/worktrees/<id>/modules/...`) — outside `<root>`
@@ -176,7 +176,7 @@ export const resolveModuleDir = (
  * - `git checkout <other>` does NOT fail — it moves `HEAD` while leaving the
  *   worktree stale. That is the one guarantee given up here, and it is given
  *   up knowingly: git immediately reports the submodule as `+<oid>`, which
- *   {@link ReposDrift} already classifies as `checkoutDiverged` and
+ *   `ReposDrift` already classifies as `checkoutDiverged` and
  *   `ReposManager.restore` repairs.
  *
  * So the invariant weakens from "the pin cannot drift" to "a drifted pin is

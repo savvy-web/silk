@@ -5,7 +5,7 @@ import { ReposConfigError } from "../errors.js";
 import { ReposManifestFile } from "../schemas/manifest.js";
 
 /**
- * The {@link ReposConfigStore} service shape.
+ * The `ReposConfigStore` service shape.
  * @public
  */
 export interface ReposConfigStoreShape {

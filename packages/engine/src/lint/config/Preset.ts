@@ -1,13 +1,13 @@
-/**
- * Preset configurations for common lint-staged setups.
- */
+// Preset configurations for common lint-staged setups.
 
 import type { CreateConfigOptions, LintStagedConfig } from "../types.js";
 import { createConfig } from "./createConfig.js";
 
 /**
  * Options for extending a preset.
- * Alias for {@link CreateConfigOptions}.
+ * Alias for `CreateConfigOptions`.
+ *
+ * @public
  */
 export type PresetExtendOptions = CreateConfigOptions;
 
@@ -29,6 +29,8 @@ export type PresetExtendOptions = CreateConfigOptions;
  *   },
  * });
  * ```
+ *
+ * @public
  */
 export class Preset {
 	/**

@@ -1,30 +1,26 @@
-/**
- * Section category definitions and mapping.
- *
- * @remarks
- * Defines the 13 section categories used across all three processing layers
- * of the \@savvy-web/changesets pipeline. Categories map conventional commit
- * types to CHANGELOG section headings with a priority ordering for display.
- *
- * The categories, in priority order, are:
- * 1. Breaking Changes (no commit type -- resolved via `!` suffix)
- * 2. Features (`feat`)
- * 3. Bug Fixes (`fix`)
- * 4. Performance (`perf`)
- * 5. Documentation (`docs`)
- * 6. Refactoring (`refactor`)
- * 7. Tests (`test`)
- * 8. Build System (`build`)
- * 9. CI (`ci`)
- * 10. Dependencies (`deps`, `chore(deps)`)
- * 11. Maintenance (`chore`, `style`)
- * 12. Reverts (`revert`)
- * 13. Other (fallback for unrecognized types)
- *
- * @see {@link SectionCategory} for the category type definition
- * @see {@link SectionCategorySchema} for runtime validation
- *
- */
+// Section category definitions and mapping.
+//
+// Defines the 13 section categories used across all three processing layers
+// of the @savvy-web/changesets pipeline. Categories map conventional commit
+// types to CHANGELOG section headings with a priority ordering for display.
+//
+// The categories, in priority order, are:
+// 1. Breaking Changes (no commit type -- resolved via `!` suffix)
+// 2. Features (`feat`)
+// 3. Bug Fixes (`fix`)
+// 4. Performance (`perf`)
+// 5. Documentation (`docs`)
+// 6. Refactoring (`refactor`)
+// 7. Tests (`test`)
+// 8. Build System (`build`)
+// 9. CI (`ci`)
+// 10. Dependencies (`deps`, `chore(deps)`)
+// 11. Maintenance (`chore`, `style`)
+// 12. Reverts (`revert`)
+// 13. Other (fallback for unrecognized types)
+//
+// See `SectionCategory` for the category type definition
+// See `SectionCategorySchema` for runtime validation
 
 import type { SectionCategory } from "./types.js";
 
@@ -34,7 +30,7 @@ import type { SectionCategory } from "./types.js";
  * @remarks
  * Priority 1 (highest). This category has no associated commit types;
  * it is resolved by the `!` suffix on any conventional commit type
- * (e.g., `feat!:`, `fix!:`). Use {@link resolveCommitType} with
+ * (e.g., `feat!:`, `fix!:`). Use `resolveCommitType` with
  * `breaking: true` to map to this category.
  *
  * @internal
@@ -171,7 +167,7 @@ export const CI: SectionCategory = {
  *
  * @remarks
  * Priority 10. Maps from the `deps` conventional commit type and also
- * from `chore(deps)` via the {@link resolveCommitType} function.
+ * from `chore(deps)` via the `resolveCommitType` function.
  *
  * @internal
  */
@@ -187,8 +183,8 @@ export const DEPENDENCIES: SectionCategory = {
  *
  * @remarks
  * Priority 11. Maps from the `chore` and `style` conventional commit types.
- * Note that `chore(deps)` is redirected to {@link DEPENDENCIES} by
- * {@link resolveCommitType}.
+ * Note that `chore(deps)` is redirected to `DEPENDENCIES` by
+ * `resolveCommitType`.
  *
  * @internal
  */
@@ -220,7 +216,7 @@ export const REVERTS: SectionCategory = {
  * @remarks
  * Priority 13 (lowest). This category has no associated commit types;
  * it serves as the fallback for any commit type not recognized by the
- * category system. Resolved by {@link resolveCommitType} when no other
+ * category system. Resolved by `resolveCommitType` when no other
  * category matches.
  *
  * @internal
@@ -267,7 +263,7 @@ const headingToCategory = new Map<string, SectionCategory>(CATEGORIES.map((cat) 
 /**
  * Map from commit type string to its category.
  * Handles standard commit types. For `chore(deps)` and breaking `!` suffix,
- * use {@link resolveCommitType} instead.
+ * use `resolveCommitType` instead.
  */
 const commitTypeToCategory = new Map<string, SectionCategory>();
 for (const cat of CATEGORIES) {
@@ -282,9 +278,9 @@ for (const cat of CATEGORIES) {
  * @remarks
  * This function implements the full commit-type-to-category mapping logic,
  * including special cases:
- * - Any commit with `breaking: true` maps to {@link BREAKING_CHANGES}
- * - `chore` with scope `deps` maps to {@link DEPENDENCIES} (not Maintenance)
- * - Unrecognized types fall through to {@link OTHER}
+ * - Any commit with `breaking: true` maps to `BREAKING_CHANGES`
+ * - `chore` with scope `deps` maps to `DEPENDENCIES` (not Maintenance)
+ * - Unrecognized types fall through to `OTHER`
  *
  * @param type - The commit type (e.g., `"feat"`, `"fix"`, `"chore"`)
  * @param scope - Optional scope (e.g., `"deps"` in `chore(deps):`)
@@ -342,7 +338,7 @@ export function isValidHeading(heading: string): boolean {
  * Get all valid section heading strings.
  *
  * @remarks
- * Returns the headings in priority order, matching the order of {@link CATEGORIES}.
+ * Returns the headings in priority order, matching the order of `CATEGORIES`.
  * Useful for generating help text or validation error messages that list
  * accepted headings.
  *

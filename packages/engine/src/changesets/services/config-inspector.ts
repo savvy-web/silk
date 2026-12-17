@@ -1,35 +1,31 @@
-/**
- * `ConfigInspector` service — surface the project's `.changeset/config.json`
- * in a structured, validated form that agents and tooling can consume.
- *
- * @remarks
- * The inspector handles three responsibilities that the schemas alone cannot:
- *
- * 1. **Legacy normalization.** Configs from 0.8.x still use the flat
- *    top-level `versionFiles[]` array. When that field is populated, the
- *    inspector emits a one-line deprecation warning to stderr (naming the
- *    config path and the required edit) and folds each legacy entry into
- *    the equivalent `packages[entry.package].versionFiles` shape for
- *    downstream consumers. Removed in 1.0.0.
- * 2. **Resolution against the workspace.** Each `packages` key must resolve
- *    to a known workspace package via `WorkspaceDiscovery`. Unknown keys
- *    surface as a {@link ConfigurationError}. The inspector returns the
- *    package's absolute workspace directory alongside the resolved scope.
- * 3. **Overlap detection.** Cross-package validation rules that the schemas
- *    cannot enforce:
- *    - `additionalScopes` of two different packages must not overlap.
- *    - `additionalScopes` of one package must not shadow another package's
- *      workspace directory.
- *    - Two `versionFiles` entries (within or across packages) must not
- *      resolve to the same `(file, $.path)` tuple.
- *
- * Validation is performed eagerly on the first {@link ConfigInspectorShape.inspect}
- * call. The resolved state is cached internally per `cwd` so subsequent
- * {@link ConfigInspectorShape.classify} calls reuse it.
- *
- * @see {@link ConfigInspector} for the Effect service tag
- *
- */
+// `ConfigInspector` service — surface the project's `.changeset/config.json`
+// in a structured, validated form that agents and tooling can consume.
+//
+// The inspector handles three responsibilities that the schemas alone cannot:
+//
+// 1. **Legacy normalization.** Configs from 0.8.x still use the flat
+//    top-level `versionFiles[]` array. When that field is populated, the
+//    inspector emits a one-line deprecation warning to stderr (naming the
+//    config path and the required edit) and folds each legacy entry into
+//    the equivalent `packages[entry.package].versionFiles` shape for
+//    downstream consumers. Removed in 1.0.0.
+// 2. **Resolution against the workspace.** Each `packages` key must resolve
+//    to a known workspace package via `WorkspaceDiscovery`. Unknown keys
+//    surface as a `ConfigurationError`. The inspector returns the
+//    package's absolute workspace directory alongside the resolved scope.
+// 3. **Overlap detection.** Cross-package validation rules that the schemas
+//    cannot enforce:
+//    - `additionalScopes` of two different packages must not overlap.
+//    - `additionalScopes` of one package must not shadow another package's
+//      workspace directory.
+//    - Two `versionFiles` entries (within or across packages) must not
+//      resolve to the same `(file, $.path)` tuple.
+//
+// Validation is performed eagerly on the first `ConfigInspectorShape.inspect`
+// call. The resolved state is cached internally per `cwd` so subsequent
+// `ConfigInspectorShape.classify` calls reuse it.
+//
+// See `ConfigInspector` for the Effect service tag
 
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { AtomicFile } from "@effected/files";
@@ -131,8 +127,8 @@ export interface ConfigInspectorShape {
 	 * project directory.
 	 *
 	 * @param cwd - Absolute path to the project root (containing `.changeset/`)
-	 * @returns An Effect that succeeds with {@link InspectedConfig} or fails
-	 *   with {@link ConfigurationError}
+	 * @returns An Effect that succeeds with `InspectedConfig` or fails
+	 *   with `ConfigurationError`
 	 */
 	readonly inspect: (cwd: string) => Effect.Effect<InspectedConfig, ConfigurationError>;
 
@@ -141,7 +137,7 @@ export interface ConfigInspectorShape {
 	 *
 	 * @param cwd - Absolute path to the project root
 	 * @param paths - Repo-relative file paths to classify
-	 * @returns An Effect that succeeds with a {@link Classification} per
+	 * @returns An Effect that succeeds with a `Classification` per
 	 *   input path, in the same order
 	 */
 	readonly classify: (
@@ -150,7 +146,7 @@ export interface ConfigInspectorShape {
 	) => Effect.Effect<ReadonlyArray<Classification>, ConfigurationError>;
 
 	/**
-	 * Drop the cached {@link InspectedConfig} for every previously-inspected
+	 * Drop the cached `InspectedConfig` for every previously-inspected
 	 * root, and refresh the underlying `WorkspaceDiscovery` snapshot. Callers
 	 * that hold this service across multiple logical operations in a single
 	 * process (e.g. a long-lived MCP server) must call this before an
@@ -162,10 +158,10 @@ export interface ConfigInspectorShape {
 	readonly refresh: () => Effect.Effect<void>;
 
 	/**
-	 * Drop the cached {@link InspectedConfig} for ONE root — the workspace
+	 * Drop the cached `InspectedConfig` for ONE root — the workspace
 	 * containing `directory` — leaving every other root's cache and discovery
 	 * memo untouched. The per-root counterpart to
-	 * {@link ConfigInspectorShape.refresh} for a long-lived host serving many
+	 * `ConfigInspectorShape.refresh` for a long-lived host serving many
 	 * roots (the savvy-mcp server): refreshing before a per-call `inspect`
 	 * should not discard sibling worktrees' state that did not change.
 	 *
@@ -183,7 +179,7 @@ export interface ConfigInspectorShape {
 }
 
 /**
- * Effect service tag for {@link ConfigInspectorShape}.
+ * Effect service tag for `ConfigInspectorShape`.
  *
  * @example
  * ```typescript
@@ -203,7 +199,7 @@ export interface ConfigInspectorShape {
  */
 export class ConfigInspector extends Context.Service<ConfigInspector, ConfigInspectorShape>()("ConfigInspector") {
 	/**
-	 * Production layer for {@link ConfigInspector}.
+	 * Production layer for `ConfigInspector`.
 	 *
 	 * Requires {@link ChangesetConfigReader} and `WorkspaceDiscovery`
 	 * in the environment.
@@ -334,7 +330,7 @@ function globMatchesRel(glob: string, rel: string): boolean {
  * `descend` (literal fast path, `enumerationPrefix` bounding,
  * `node_modules`/`.git` pruning), with `onUnreadable: "skip"` preserving the
  * previous silent-skip policy for unreadable directories. The one remaining
- * `DescendError` (depth cap) folds into a {@link ConfigurationError} naming
+ * `DescendError` (depth cap) folds into a `ConfigurationError` naming
  * the glob — this service's single typed failure. `descend`'s `Path`
  * requirement is satisfied internally with the core POSIX `Path.layer` (this
  * module already speaks POSIX-relative match paths).
@@ -431,7 +427,7 @@ function buildResolvedScopes(params: {
  * resolves to `null` so the caller can skip that package — a workspace
  * directory without a `package.json` is not a release surface. Any OTHER
  * failure (unreadable file, malformed JSON) is surfaced as a
- * {@link ConfigurationError} carrying the package path, rather than silently
+ * `ConfigurationError` carrying the package path, rather than silently
  * dropping the package, which would cascade into wrong attribution.
  */
 function readRawPackageJson(
@@ -602,7 +598,7 @@ function configErrorFromParseError(parseError: unknown, configPath: string): Con
  * ----------------------------------------------------------------- */
 
 /**
- * Build a {@link ConfigInspectorShape} that closes over already-resolved
+ * Build a `ConfigInspectorShape` that closes over already-resolved
  * service implementations. This keeps the public `inspect`/`classify`
  * signatures requirement-free (`R = never`) while still allowing the
  * implementation to use `ChangesetConfigReader` and `WorkspaceDiscovery`.
@@ -911,8 +907,8 @@ function classifyOne(inspected: InspectedConfig, path: string): Classification {
 }
 
 /**
- * Test factory — build a {@link ConfigInspector} that returns a fixed
- * {@link InspectedConfig} without touching the filesystem.
+ * Test factory — build a `ConfigInspector` that returns a fixed
+ * `InspectedConfig` without touching the filesystem.
  *
  * Tests that need to exercise the inspect/classify logic against real files
  * should compose `ConfigInspector.layer` with test layers for

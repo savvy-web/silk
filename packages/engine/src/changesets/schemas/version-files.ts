@@ -1,29 +1,25 @@
-/**
- * Schemas for `versionFiles` configuration entries.
- *
- * @remarks
- * `versionFiles` lets \@savvy-web/changesets update version fields in
- * arbitrary JSON files (beyond `package.json`) during the
- * `changeset version` command. Each entry specifies a glob pattern to
- * match files and optional JSONPath expressions to locate version fields
- * within those files.
- *
- * Two related schemas live here:
- *
- * - {@link VersionFileConfigSchema} — the **new** per-package entry shape
- *   used inside `packages[*].versionFiles`. It has no `package` field
- *   because the parent record key already names the owning package.
- * - {@link LegacyVersionFileConfigSchema} — the **deprecated** entry shape
- *   used by the top-level `versionFiles[]` array on the changelog options.
- *   It carries an optional `package` field so the owner can be named
- *   inline. Accepted in 0.9.0 with a deprecation warning; removed in
- *   1.0.0.
- *
- * @see {@link ChangesetOptionsSchema} for the consuming options shape
- * @see {@link PackageScopeSchema} for the new per-package container
- * @see {@link https://effect.website/docs/schema/introduction | Effect Schema documentation}
- *
- */
+// Schemas for `versionFiles` configuration entries.
+//
+// `versionFiles` lets @savvy-web/changesets update version fields in
+// arbitrary JSON files (beyond `package.json`) during the
+// `changeset version` command. Each entry specifies a glob pattern to
+// match files and optional JSONPath expressions to locate version fields
+// within those files.
+//
+// Two related schemas live here:
+//
+// - `VersionFileConfigSchema` — the **new** per-package entry shape
+//   used inside `packages[*].versionFiles`. It has no `package` field
+//   because the parent record key already names the owning package.
+// - `LegacyVersionFileConfigSchema` — the **deprecated** entry shape
+//   used by the top-level `versionFiles[]` array on the changelog options.
+//   It carries an optional `package` field so the owner can be named
+//   inline. Accepted in 0.9.0 with a deprecation warning; removed in
+//   1.0.0.
+//
+// See `ChangesetOptionsSchema` for the consuming options shape
+// See `PackageScopeSchema` for the new per-package container
+// See Effect Schema documentation: https://effect.website/docs/schema/introduction
 
 import { Schema } from "effect";
 
@@ -50,7 +46,7 @@ import { Schema } from "effect";
  * Schema.decodeUnknownSync(JsonPathSchema)("version");
  * ```
  *
- * @see {@link VersionFileConfigSchema} which uses this for the `paths` field
+ * @see `VersionFileConfigSchema` which uses this for the `paths` field
  *
  * @public
  */
@@ -79,10 +75,10 @@ export const JsonPathSchema = Schema.String.check(
  * });
  * ```
  *
- * @see {@link VersionFileConfig} for the inferred TypeScript type
- * @see {@link LegacyVersionFileConfigSchema} for the deprecated shape
+ * @see `VersionFileConfig` for the inferred TypeScript type
+ * @see `LegacyVersionFileConfigSchema` for the deprecated shape
  *   used by the top-level `versionFiles[]` array
- * @see {@link JsonPathSchema} for JSONPath validation rules
+ * @see `JsonPathSchema` for JSONPath validation rules
  *
  * @public
  */
@@ -94,14 +90,14 @@ export const VersionFileConfigSchema = Schema.Struct({
 });
 
 /**
- * Inferred type for {@link VersionFileConfigSchema} (new shape).
+ * Inferred type for `VersionFileConfigSchema` (new shape).
  *
  * @public
  */
 export interface VersionFileConfig extends Schema.Schema.Type<typeof VersionFileConfigSchema> {}
 
 /**
- * Schema for an array of new-shape {@link VersionFileConfigSchema} entries.
+ * Schema for an array of new-shape `VersionFileConfigSchema` entries.
  *
  * @public
  */
@@ -118,7 +114,7 @@ export const VersionFilesSchema = Schema.Array(VersionFileConfigSchema);
  *
  * Accepted in 0.9.0 with a deprecation warning emitted by `ConfigInspector`
  * at config-load time. Removed in 1.0.0 — migrate to the new
- * {@link VersionFileConfigSchema} under
+ * `VersionFileConfigSchema` under
  * `changelog[1].packages[<name>].versionFiles`.
  *
  * @example
@@ -134,10 +130,10 @@ export const VersionFilesSchema = Schema.Array(VersionFileConfigSchema);
  * });
  * ```
  *
- * @see {@link VersionFileConfigSchema} for the replacement (new) shape
- * @see {@link LegacyVersionFileConfig} for the inferred TypeScript type
+ * @see `VersionFileConfigSchema` for the replacement (new) shape
+ * @see `LegacyVersionFileConfig` for the inferred TypeScript type
  *
- * @deprecated 0.9.0 — migrate to {@link VersionFileConfigSchema} inside
+ * @deprecated 0.9.0 — migrate to `VersionFileConfigSchema` inside
  *   `packages[*].versionFiles`. Removed in 1.0.0.
  * @public
  */
@@ -151,19 +147,19 @@ export const LegacyVersionFileConfigSchema = Schema.Struct({
 });
 
 /**
- * Inferred type for {@link LegacyVersionFileConfigSchema} (deprecated shape).
+ * Inferred type for `LegacyVersionFileConfigSchema` (deprecated shape).
  *
- * @deprecated 0.9.0 — migrate to {@link VersionFileConfig}. Removed in 1.0.0.
+ * @deprecated 0.9.0 — migrate to `VersionFileConfig`. Removed in 1.0.0.
  * @public
  */
 export interface LegacyVersionFileConfig extends Schema.Schema.Type<typeof LegacyVersionFileConfigSchema> {}
 
 /**
- * Schema for an array of legacy {@link LegacyVersionFileConfigSchema}
+ * Schema for an array of legacy `LegacyVersionFileConfigSchema`
  * entries — used by the deprecated top-level `versionFiles[]` array on
  * `ChangesetOptionsSchema`.
  *
- * @deprecated 0.9.0 — migrate to {@link VersionFilesSchema} inside
+ * @deprecated 0.9.0 — migrate to `VersionFilesSchema` inside
  *   `packages[*].versionFiles`. Removed in 1.0.0.
  * @public
  */

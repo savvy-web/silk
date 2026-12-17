@@ -1,23 +1,18 @@
-/**
- * Changelog transform: aggregate dependency tables.
- *
- * @remarks
- * Kit transform. Consolidates every
- * `### Dependencies` section within a version block into one section holding
- * a single collapsed and sorted table:
- *
- * 1. **Collect** rows from each section's tables, including tables an earlier
- *    formatter bullet-wrapped inside list items. Tables that fail to parse
- *    are kept as legacy content.
- * 2. **Collapse** rows for the same `dependency + type` and **sort** them.
- * 3. **Replace** all original sections with one rebuilt section at the
- *    position of the first; if nothing remains, the section is dropped.
- *
- * Runs first in the transform order so the generic section merger never
- * concatenates dependency tables as plain content.
- *
- * @internal
- */
+// Changelog transform: aggregate dependency tables.
+//
+// Kit transform. Consolidates every
+// `### Dependencies` section within a version block into one section holding
+// a single collapsed and sorted table:
+//
+// 1. **Collect** rows from each section's tables, including tables an earlier
+//    formatter bullet-wrapped inside list items. Tables that fail to parse
+//    are kept as legacy content.
+// 2. **Collapse** rows for the same `dependency + type` and **sort** them.
+// 3. **Replace** all original sections with one rebuilt section at the
+//    position of the first; if nothing remains, the section is dropped.
+//
+// Runs first in the transform order so the generic section merger never
+// concatenates dependency tables as plain content.
 
 import type { List as ListNode } from "@effected/markdown";
 import { Heading, List, ListItem, Root, Text } from "@effected/markdown";

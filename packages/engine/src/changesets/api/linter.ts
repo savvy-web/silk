@@ -1,11 +1,7 @@
-/**
- * Class-based API wrapper for changeset linting.
- *
- * Provides a static class interface that runs the front matter and CSH lint rules
- * against changeset markdown files and returns structured diagnostics.
- *
- * @internal
- */
+// Class-based API wrapper for changeset linting.
+//
+// Provides a static class interface that runs the front matter and CSH lint rules
+// against changeset markdown files and returns structured diagnostics.
 
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -15,7 +11,7 @@ import { Option } from "effect";
 import { CHANGESET_RULES } from "../lint/index.js";
 
 /**
- * Options for {@link ChangesetLinter}.
+ * Options for `ChangesetLinter`.
  *
  * @public
  */
@@ -59,9 +55,9 @@ export interface LintMessage {
 	 * File path that was validated.
 	 *
 	 * @remarks
-	 * Set to the actual filesystem path when using {@link ChangesetLinter.validateFile}
-	 * or {@link ChangesetLinter.validate}. Defaults to `"<input>"` when using
-	 * {@link ChangesetLinter.validateContent} without an explicit path.
+	 * Set to the actual filesystem path when using `ChangesetLinter.validateFile`
+	 * or `ChangesetLinter.validate`. Defaults to `"<input>"` when using
+	 * `ChangesetLinter.validateContent` without an explicit path.
 	 */
 	file: string;
 
@@ -112,7 +108,7 @@ export interface LintMessage {
  * Runs `\@effected/changesets/lint`'s front matter rules (CF001-CF004) and the
  * five CSH body rules (heading-hierarchy, required-sections, content-structure,
  * dependency-table-format, uncategorized-content) against changeset markdown
- * and returns structured {@link LintMessage} diagnostics.
+ * and returns structured `LintMessage` diagnostics.
  *
  * @remarks
  * This class implements the pre-validation layer of the three-layer
@@ -127,9 +123,9 @@ export interface LintMessage {
  *
  * The class provides three granularity levels:
  *
- * - {@link ChangesetLinter.validateContent} -- validate a markdown string directly
- * - {@link ChangesetLinter.validateFile} -- validate a single file by path
- * - {@link ChangesetLinter.validate} -- validate all changeset files in a directory
+ * - `ChangesetLinter.validateContent` -- validate a markdown string directly
+ * - `ChangesetLinter.validateFile` -- validate a single file by path
+ * - `ChangesetLinter.validate` -- validate all changeset files in a directory
  *
  * @example Validate a single file and report errors
  * ```typescript
@@ -186,8 +182,8 @@ export interface LintMessage {
  * // messages.length === 0 (valid changeset)
  * ```
  *
- * @see {@link LintMessage} for the diagnostic message shape
- * @see {@link Categories} for the valid section headings checked by the rules
+ * @see `LintMessage` for the diagnostic message shape
+ * @see `Categories` for the valid section headings checked by the rules
  *
  * @public
  */
@@ -200,11 +196,11 @@ export class ChangesetLinter {
 	 *
 	 * @remarks
 	 * Reads the file synchronously and runs every lint rule. The file path is
-	 * preserved in each returned {@link LintMessage} for error reporting.
+	 * preserved in each returned `LintMessage` for error reporting.
 	 *
 	 * @param filePath - Absolute or relative path to the changeset `.md` file
 	 * @param options - The workspace's package names, for CF004
-	 * @returns Array of {@link LintMessage} diagnostics (empty if the file is valid)
+	 * @returns Array of `LintMessage` diagnostics (empty if the file is valid)
 	 */
 	static validateFile(filePath: string, options?: ChangesetLinterOptions): LintMessage[] {
 		const raw = readFileSync(filePath, "utf-8");
@@ -223,7 +219,7 @@ export class ChangesetLinter {
 	 * @param filePath - File path for error reporting; defaults to `"<input>"`
 	 *   when validating in-memory content
 	 * @param options - The workspace's package names, for CF004
-	 * @returns Array of {@link LintMessage} diagnostics (empty if the content is valid)
+	 * @returns Array of `LintMessage` diagnostics (empty if the content is valid)
 	 */
 	static validateContent(content: string, filePath = "<input>", options?: ChangesetLinterOptions): LintMessage[] {
 		return ChangesetLint.lint(content, {
@@ -250,7 +246,7 @@ export class ChangesetLinter {
 	 *
 	 * @remarks
 	 * Scans the directory for `*.md` files (excluding `README.md`) and runs
-	 * {@link ChangesetLinter.validateFile} on each. Results are aggregated
+	 * `ChangesetLinter.validateFile` on each. Results are aggregated
 	 * into a single array. The directory is read synchronously.
 	 *
 	 * This is the method used by the Effect CLI's `lint` and `check`
@@ -259,7 +255,7 @@ export class ChangesetLinter {
 	 * @param dir - Path to the directory containing changeset files
 	 *   (typically `.changeset/`)
 	 * @param options - The workspace's package names, for CF004
-	 * @returns Aggregated array of {@link LintMessage} diagnostics from all files
+	 * @returns Aggregated array of `LintMessage` diagnostics from all files
 	 */
 	static validate(dir: string, options?: ChangesetLinterOptions): LintMessage[] {
 		const packages = options?.packages === undefined ? undefined : [...options.packages];

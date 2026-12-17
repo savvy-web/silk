@@ -1,22 +1,22 @@
-/**
- * GPG / SSH signing diagnostic.
- *
- * @remarks
- * The `git config` reads run through `@effected/git`'s `configGet`
- * (Option-shaped: an unset key is `Option.none`). The `gpg` /
- * `gpg-connect-agent` probes are not git, so they stay hand-rolled on
- * `effect/process` `ChildProcess`; every probe degrades to its v3
- * fallback value (`keyResolves: false`, `agentResponsive: false`) on any
- * failure, and the diagnostic as a whole degrades to
- * {@link FALLBACK_DIAGNOSTIC}, preserving the never-fails contract.
- *
- * @internal
- */
+// GPG / SSH signing diagnostic.
+//
+// The `git config` reads run through `@effected/git`'s `configGet`
+// (Option-shaped: an unset key is `Option.none`). The `gpg` /
+// `gpg-connect-agent` probes are not git, so they stay hand-rolled on
+// `effect/process` `ChildProcess`; every probe degrades to its v3
+// fallback value (`keyResolves: false`, `agentResponsive: false`) on any
+// failure, and the diagnostic as a whole degrades to
+// `FALLBACK_DIAGNOSTIC`, preserving the never-fails contract.
 import { stat } from "node:fs/promises";
 import { Git } from "@effected/git";
 import { Effect, Option } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
+/**
+ * What the commit-signing setup looks like, with a warning for each problem found.
+ *
+ * @public
+ */
 export interface SigningDiagnostic {
 	format: "gpg" | "ssh" | "none";
 	autoSignEnabled: boolean;
@@ -26,6 +26,11 @@ export interface SigningDiagnostic {
 	warnings: ReadonlyArray<string>;
 }
 
+/**
+ * The raw git and gpg facts a `SigningDiagnostic` is built from.
+ *
+ * @public
+ */
 export interface RawSigningInputs {
 	gpgFormat: string | null;
 	commitGpgsign: string | null;
@@ -36,6 +41,11 @@ export interface RawSigningInputs {
 	sshAllowedSignersFile: string | null;
 }
 
+/**
+ * Read the expiry of the first secret key in `gpg --with-colons` output as an ISO timestamp, or `null` when it does not expire.
+ *
+ * @internal
+ */
 export function parseGpgKeyExpiry(colonsOutput: string): string | null {
 	for (const line of colonsOutput.split("\n")) {
 		if (!line.startsWith("sec:")) continue;
@@ -48,6 +58,11 @@ export function parseGpgKeyExpiry(colonsOutput: string): string | null {
 	return null;
 }
 
+/**
+ * Turn the raw git and gpg facts into a `SigningDiagnostic`.
+ *
+ * @internal
+ */
 export function buildSigningDiagnostic(raw: RawSigningInputs): SigningDiagnostic {
 	const signingKeyConfigured = !!raw.signingKey;
 	const format: SigningDiagnostic["format"] = !signingKeyConfigured ? "none" : raw.gpgFormat === "ssh" ? "ssh" : "gpg";
@@ -91,6 +106,11 @@ const gitConfig = (key: string): Effect.Effect<string | null, never, Git> =>
 		return Option.getOrNull(value);
 	}).pipe(Effect.orElseSucceed(() => null));
 
+/**
+ * Probe git config, gpg and the gpg agent for the signing setup; any failure degrades to a "diagnostic unavailable" result.
+ *
+ * @public
+ */
 export function readSigningDiagnostic(): Effect.Effect<
 	SigningDiagnostic,
 	never,

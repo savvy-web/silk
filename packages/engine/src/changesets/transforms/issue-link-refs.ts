@@ -1,14 +1,9 @@
-/**
- * Changelog transform: convert `[#N](url)` links to reference-style links.
- *
- * @remarks
- * Kit transform. Within each version block, links whose
- * sole text child is `#<digits>` become full `linkReference` nodes and one
- * `definition` per distinct issue is appended after the block, ordered
- * numerically.
- *
- * @internal
- */
+// Changelog transform: convert `[#N](url)` links to reference-style links.
+//
+// Kit transform. Within each version block, links whose
+// sole text child is `#<digits>` become full `linkReference` nodes and one
+// `definition` per distinct issue is appended after the block, ordered
+// numerically.
 
 import type { PhrasingContent } from "@effected/markdown";
 import { Definition, LinkReference, MarkdownTransform, Root, Text } from "@effected/markdown";

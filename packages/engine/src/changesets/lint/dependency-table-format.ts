@@ -1,15 +1,10 @@
-/**
- * Lint rule: changeset-dependency-table-format (CSH005).
- *
- * @remarks
- * A `## Dependencies` section must contain a table anywhere before the next
- * heading (prose may precede or follow it); a section without one reports at
- * the heading. The table must parse through `parseDependencyTable` (columns,
- * types, actions), and the em-dash rules apply: `from` is `—` when `added`,
- * `to` is `—` when `removed`. Table-level findings anchor at the table.
- *
- * @internal
- */
+// Lint rule: changeset-dependency-table-format (CSH005).
+//
+// A `## Dependencies` section must contain a table anywhere before the next
+// heading (prose may precede or follow it); a section without one reports at
+// the heading. The table must parse through `parseDependencyTable` (columns,
+// types, actions), and the em-dash rules apply: `from` is `—` when `added`,
+// `to` is `—` when `removed`. Table-level findings anchor at the table.
 
 import { Mdast } from "@effected/markdown";
 import { LintRule } from "@effected/markdown-lint";

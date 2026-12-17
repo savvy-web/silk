@@ -1,23 +1,18 @@
-/**
- * Utilities for updating version fields in additional JSON files.
- *
- * @remarks
- * Implements the `versionFiles` feature of `\@savvy-web/changesets`, which
- * allows version numbers to be synchronized across arbitrary JSON files
- * (e.g., `tauri.conf.json`, `manifest.json`) during the changeset version
- * step.
- *
- * The flow is:
- * 1. Extract and validate `versionFiles` from a pre-parsed config
- * 2. Resolve glob patterns to absolute file paths
- * 3. Discover workspace packages to determine the correct version per file
- *    (using longest-prefix matching)
- * 4. Update JSONPath-specified fields in each matched file
- *
- * @see {@link jsonPathGet} and {@link jsonPathSet} for the JSONPath implementation
- *
- * @internal
- */
+// Utilities for updating version fields in additional JSON files.
+//
+// Implements the `versionFiles` feature of `@savvy-web/changesets`, which
+// allows version numbers to be synchronized across arbitrary JSON files
+// (e.g., `tauri.conf.json`, `manifest.json`) during the changeset version
+// step.
+//
+// The flow is:
+// 1. Extract and validate `versionFiles` from a pre-parsed config
+// 2. Resolve glob patterns to absolute file paths
+// 3. Discover workspace packages to determine the correct version per file
+//    (using longest-prefix matching)
+// 4. Update JSONPath-specified fields in each matched file
+//
+// See `jsonPathGet` and `jsonPathSet` for the JSONPath implementation
 
 import { join, relative, resolve } from "node:path";
 import { GlobPatternOptions } from "@effected/glob";
@@ -39,7 +34,7 @@ import { jsonPathGet, jsonPathResolve, parseJsonPath } from "./jsonpath.js";
  * Captures the details of what was changed in a JSON file, including
  * the previous values for audit/logging purposes.
  *
- * @internal
+ * @public
  */
 export interface VersionFileUpdate {
 	/** Absolute path to the updated file. */
@@ -57,7 +52,7 @@ export interface VersionFileUpdate {
  *
  * @remarks
  * Maps file paths to the correct version via longest-prefix matching in
- * {@link VersionFiles.resolveVersion}.
+ * `VersionFiles.resolveVersion`.
  *
  * @public
  */
@@ -97,7 +92,7 @@ export interface WorkspaceVersion {
  * }
  * ```
  *
- * @internal
+ * @public
  */
 
 export class VersionFiles {
@@ -294,8 +289,8 @@ export class VersionFiles {
 	 * @param version - New version string
 	 * @returns Update result, or `undefined` if no changes were made
 	 *
-	 * @see {@link jsonPathResolve} for concrete-path enumeration
-	 * @see {@link VersionFiles.applyVersionEdit} for the per-path edit
+	 * @see `jsonPathResolve` for concrete-path enumeration
+	 * @see `VersionFiles.applyVersionEdit` for the per-path edit
 	 */
 	static updateFile(
 		filePath: string,
@@ -328,7 +323,7 @@ export class VersionFiles {
 	 * many locations actually changed.
 	 *
 	 * @remarks
-	 * This is the single decision path shared by {@link VersionFiles.updateFile}
+	 * This is the single decision path shared by `VersionFiles.updateFile`
 	 * and the dry-run branches of the two process methods, so a preview reports
 	 * exactly the files a real run would write — including pending inserts of a
 	 * not-yet-existing wildcard-free leaf, and excluding same-value no-ops.
@@ -438,9 +433,9 @@ export class VersionFiles {
 	 * Orchestrate the full version file update flow.
 	 *
 	 * @remarks
-	 * Combines {@link VersionFiles.discoverVersions},
-	 * {@link VersionFiles.resolveGlobs}, {@link VersionFiles.resolveVersion},
-	 * and {@link VersionFiles.updateFile} into a single operation. In dry-run
+	 * Combines `VersionFiles.discoverVersions`,
+	 * `VersionFiles.resolveGlobs`, `VersionFiles.resolveVersion`,
+	 * and `VersionFiles.updateFile` into a single operation. In dry-run
 	 * mode, files are read and JSONPaths are resolved but no writes occur.
 	 *
 	 * @param cwd - Project root directory
@@ -481,19 +476,19 @@ export class VersionFiles {
 
 	/**
 	 * Apply version-file updates from the resolved (post-`ConfigInspector`)
-	 * representation. Each {@link ResolvedPackageScope} already names the
+	 * representation. Each `ResolvedPackageScope` already names the
 	 * owning package and carries its current version plus the materialized
 	 * file paths, so no glob expansion or path-prefix workspace resolution
 	 * is needed here — the inspector has done that work.
 	 *
 	 * @remarks
-	 * This is the 0.9.0 successor to {@link VersionFiles.processVersionFiles}.
+	 * This is the 0.9.0 successor to `VersionFiles.processVersionFiles`.
 	 * The old method stays in place to handle the deprecated top-level
 	 * `versionFiles[]` shape (read by `cli/commands/init.ts` for its
 	 * validation pass), and is removed alongside the legacy schema in
 	 * 1.0.0.
 	 *
-	 * @param scopes - Per-package resolved scopes from {@link ConfigInspector.inspect}
+	 * @param scopes - Per-package resolved scopes from `ConfigInspector.inspect`
 	 * @param dryRun - When `true`, do not write files
 	 * @returns Array of update results, one per file that actually had a
 	 *   matching JSONPath
@@ -534,9 +529,9 @@ export class VersionFiles {
 	 * @remarks
 	 * Fails TYPED with `VersionFileError`, carrying the offending `filePath`. The two callers then
 	 * choose their own posture, which is not the same and must not be unified:
-	 * {@link VersionFiles.processVersionFiles} (legacy) turns it into a DEFECT,
+	 * `VersionFiles.processVersionFiles` (legacy) turns it into a DEFECT,
 	 * matching the synchronous throw it had under `node:fs`, while
-	 * {@link VersionFiles.processResolvedVersionFiles} leaves it typed because
+	 * `VersionFiles.processResolvedVersionFiles` leaves it typed because
 	 * `ReleasePlanner.apply` converts it to a `ReleasePlanError` — a defect there
 	 * would bypass the inspector's catch and crash `apply()`.
 	 *
@@ -604,7 +599,7 @@ const GLOB_OPTIONS = GlobPatternOptions.make({ dot: true });
  * The walk is `@effected/walker`'s `compileAndExpand` (literal fast path,
  * `enumerationPrefix` bounding, `node_modules`/`.git` pruning), with
  * `onUnreadable: "skip"` preserving this module's silent-skip policy for
- * unreadable directories. Matching semantics are {@link GLOB_OPTIONS} —
+ * unreadable directories. Matching semantics are `GLOB_OPTIONS` —
  * wildcards DO match dotfiles, aligning this module with `ConfigInspector`. An
  * uncompilable pattern expands to no matches. The `Path` requirement is
  * satisfied internally with the core POSIX `Path.layer` — this module already

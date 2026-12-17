@@ -1,8 +1,5 @@
-/**
- * Result schemas for DepsRegen: the side-effect-free regen plan and the result
- * of applying it.
- *
- */
+// Result schemas for DepsRegen: the side-effect-free regen plan and the result
+// of applying it.
 
 import { Schema } from "effect";
 import { DependencyActionSchema, DependencyTableTypeSchema } from "./dependency-table.js";
@@ -119,7 +116,7 @@ export const RegenPlanSchema = Schema.Struct({
 export type RegenPlan = Schema.Schema.Type<typeof RegenPlanSchema>;
 
 /**
- * Result of applying a {@link RegenPlan}.
+ * Result of applying a `RegenPlan`.
  *
  * @public
  */
@@ -131,7 +128,7 @@ export const RegenResultSchema = Schema.Struct({
 }).annotate({ identifier: "RegenResult" });
 
 /**
- * Result of applying a {@link RegenPlan}.
+ * Result of applying a `RegenPlan`.
  *
  * @public
  */

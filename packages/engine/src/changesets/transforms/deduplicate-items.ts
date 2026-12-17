@@ -1,13 +1,8 @@
-/**
- * Changelog transform: drop duplicate list items within a section.
- *
- * @remarks
- * Kit transform. Seen item text is tracked across every
- * list in a section, not per list, because merging sections can leave
- * duplicate content as sibling lists. Lists left empty are removed.
- *
- * @internal
- */
+// Changelog transform: drop duplicate list items within a section.
+//
+// Kit transform. Seen item text is tracked across every
+// list in a section, not per list, because merging sections can leave
+// duplicate content as sibling lists. Lists left empty are removed.
 
 import { List, Mdast, Root } from "@effected/markdown";
 

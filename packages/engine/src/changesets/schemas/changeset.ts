@@ -1,17 +1,13 @@
-/**
- * Effect schemas for changeset entries and dependency updates.
- *
- * @remarks
- * These schemas define the canonical representation of changeset data
- * consumed by the changelog formatter (Layer 2) and validated by the
- * lint pre-validation layer (Layer 1). They enforce constraints
- * such as summary length limits and valid dependency types at system
- * boundaries.
- *
- * @see {@link https://github.com/changesets/changesets | Changesets documentation}
- * @see {@link https://effect.website/docs/schema/introduction | Effect Schema documentation}
- *
- */
+// Effect schemas for changeset entries and dependency updates.
+//
+// These schemas define the canonical representation of changeset data
+// consumed by the changelog formatter (Layer 2) and validated by the
+// lint pre-validation layer (Layer 1). They enforce constraints
+// such as summary length limits and valid dependency types at system
+// boundaries.
+//
+// See Changesets documentation: https://github.com/changesets/changesets
+// See Effect Schema documentation: https://effect.website/docs/schema/introduction
 
 import { Schema } from "effect";
 import { CommitHashSchema } from "./git.js";
@@ -73,9 +69,9 @@ export const ChangesetSummarySchema = Schema.String.check(
  * });
  * ```
  *
- * @see {@link Changeset} for the inferred TypeScript type
- * @see {@link ChangesetSummarySchema} for summary validation rules
- * @see {@link CommitHashSchema} for commit hash format requirements
+ * @see `Changeset` for the inferred TypeScript type
+ * @see `ChangesetSummarySchema` for summary validation rules
+ * @see `CommitHashSchema` for commit hash format requirements
  *
  * @public
  */
@@ -89,7 +85,7 @@ export const ChangesetSchema = Schema.Struct({
 });
 
 /**
- * Inferred type for {@link ChangesetSchema}.
+ * Inferred type for `ChangesetSchema`.
  *
  * @remarks
  * Use this interface when you need to type a variable or parameter as a
@@ -107,7 +103,7 @@ export interface Changeset extends Schema.Schema.Type<typeof ChangesetSchema> {}
  * Represents the four standard `package.json` dependency fields using their
  * plural key names as they appear in the manifest. For the singular,
  * table-oriented variant that includes `workspace` and `config` types,
- * see {@link DependencyTableTypeSchema}.
+ * see `DependencyTableTypeSchema`.
  *
  * @example
  * ```typescript
@@ -120,7 +116,7 @@ export interface Changeset extends Schema.Schema.Type<typeof ChangesetSchema> {}
  * );
  * ```
  *
- * @see {@link DependencyTableTypeSchema} for the extended singular-form variant
+ * @see `DependencyTableTypeSchema` for the extended singular-form variant
  *
  * @public
  */
@@ -132,7 +128,7 @@ export const DependencyTypeSchema = Schema.Literals([
 ]);
 
 /**
- * Inferred type for {@link DependencyTypeSchema}.
+ * Inferred type for `DependencyTypeSchema`.
  *
  * @remarks
  * One of `"dependencies"`, `"devDependencies"`, `"peerDependencies"`,
@@ -164,8 +160,8 @@ export type DependencyType = typeof DependencyTypeSchema.Type;
  * });
  * ```
  *
- * @see {@link DependencyUpdate} for the inferred TypeScript type
- * @see {@link DependencyTableRowSchema} for the table-formatted variant
+ * @see `DependencyUpdate` for the inferred TypeScript type
+ * @see `DependencyTableRowSchema` for the table-formatted variant
  *
  * @public
  */
@@ -181,7 +177,7 @@ export const DependencyUpdateSchema = Schema.Struct({
 });
 
 /**
- * Inferred type for {@link DependencyUpdateSchema}.
+ * Inferred type for `DependencyUpdateSchema`.
  *
  * @remarks
  * Use this interface when you need to type a variable or parameter as a

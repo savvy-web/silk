@@ -1,30 +1,26 @@
-/**
- * Compute per-workspace-package dependency-table rows from two
- * {@link WorkspaceStateSnapshot}s, resolving `catalog:` / `workspace:`
- * specifiers against each side's own catalogs and package versions BEFORE
- * comparing.
- *
- * @remarks
- * Operates on declared dependencies only (the `dependencies` /
- * `devDependencies` / `peerDependencies` / `optionalDependencies` fields
- * of each workspace's `package.json`). Lockfile-only movements
- * (resolved versions changing while declared ranges stay put) are
- * intentionally excluded — those happen on every `pnpm install` and
- * would generate constant noise.
- *
- * Each side carries its own catalogs and package versions, so a specifier
- * is resolved against the snapshot it belongs to: `catalog:silk` resolves
- * to that ref's `silk` catalog entry, `workspace:*` to that ref's target
- * package version. A row is emitted iff the two RESOLVED values differ (or
- * the dependency was added/removed) — a package that merely adopted a
- * `catalog:` specifier without changing the concrete version produces NO
- * row. When a side cannot resolve a specifier (no matching catalog entry,
- * plain range, etc.) it falls back to the raw specifier string.
- *
- * @see {@link DependencyTableRow} for the row schema
- * @see {@link WorkspaceStateSnapshot} for the input shape
- *
- */
+// Compute per-workspace-package dependency-table rows from two
+// `WorkspaceStateSnapshot`s, resolving `catalog:` / `workspace:`
+// specifiers against each side's own catalogs and package versions BEFORE
+// comparing.
+//
+// Operates on declared dependencies only (the `dependencies` /
+// `devDependencies` / `peerDependencies` / `optionalDependencies` fields
+// of each workspace's `package.json`). Lockfile-only movements
+// (resolved versions changing while declared ranges stay put) are
+// intentionally excluded — those happen on every `pnpm install` and
+// would generate constant noise.
+//
+// Each side carries its own catalogs and package versions, so a specifier
+// is resolved against the snapshot it belongs to: `catalog:silk` resolves
+// to that ref's `silk` catalog entry, `workspace:*` to that ref's target
+// package version. A row is emitted iff the two RESOLVED values differ (or
+// the dependency was added/removed) — a package that merely adopted a
+// `catalog:` specifier without changing the concrete version produces NO
+// row. When a side cannot resolve a specifier (no matching catalog entry,
+// plain range, etc.) it falls back to the raw specifier string.
+//
+// See `DependencyTableRow` for the row schema
+// See `WorkspaceStateSnapshot` for the input shape
 
 import { WorkspaceStateSnapshot } from "@effected/workspaces";
 import { Option } from "effect";
@@ -113,7 +109,7 @@ const collapseFieldMoves = (rows: ReadonlyArray<DependencyTableRow>): Dependency
  * @param before - Snapshot at the older ref (typically the merge base). A
  *   workspace package absent here reports every declared dep as `"added"`.
  * @param after - Snapshot at the newer ref (typically the working tree).
- * @returns One {@link WorkspaceDependencyDiff} entry per workspace package
+ * @returns One `WorkspaceDependencyDiff` entry per workspace package
  *   that has at least one row. Packages with no resolved-value changes are
  *   omitted.
  *

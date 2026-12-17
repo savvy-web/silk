@@ -1,22 +1,17 @@
-/**
- * Canonical markdown emit boundary for the changesets pipeline.
- *
- * @remarks
- * Every place the pipeline turns a markdown tree back into text goes through
- * {@link emitKitMarkdown}, which serializes via `@effected/markdown`'s
- * canonical stringifier. That canonical form is a documented stability
- * commitment of the kit package — ATX headings, `-` bullets, `*`/`**`
- * emphasis markers, `***` thematic breaks, one blank line between blocks,
- * a single trailing newline — so changing it upstream is a breaking change
- * there, never a silent drift. Byte-level assertions on emitted changelogs
- * are therefore safe against this boundary.
- *
- * Input is parsed straight into the kit's node classes with
- * {@link parseKitMarkdown}, which canonicalizes author spellings; the
- * changelog renderer, transforms and lint rules all work on those trees.
- *
- * @internal
- */
+// Canonical markdown emit boundary for the changesets pipeline.
+//
+// Every place the pipeline turns a markdown tree back into text goes through
+// `emitKitMarkdown`, which serializes via `@effected/markdown`'s
+// canonical stringifier. That canonical form is a documented stability
+// commitment of the kit package — ATX headings, `-` bullets, `*`/`**`
+// emphasis markers, `***` thematic breaks, one blank line between blocks,
+// a single trailing newline — so changing it upstream is a breaking change
+// there, never a silent drift. Byte-level assertions on emitted changelogs
+// are therefore safe against this boundary.
+//
+// Input is parsed straight into the kit's node classes with
+// `parseKitMarkdown`, which canonicalizes author spellings; the
+// changelog renderer, transforms and lint rules all work on those trees.
 
 import type { FlowContent, Root as KitRoot } from "@effected/markdown";
 import { Code, Markdown, MarkdownTransform, Mdast } from "@effected/markdown";
@@ -48,7 +43,7 @@ function unwrap<A, E extends { message: string }>(result: Result.Result<A, E>, c
  * @remarks
  * The kit's canonical form emits a code node carrying neither `lang` nor
  * `fenceChar` as an INDENTED block — and that is exactly what a ``` fence with
- * no info string becomes once {@link parseKitMarkdown}'s mdast round trip
+ * no info string becomes once `parseKitMarkdown`'s mdast round trip
  * strips fidelity fields, so without this pass every language-less snippet in
  * changelog content would change shape.
  * Worse, the indented default is neighbor-dependent: the serializer takes a

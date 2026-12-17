@@ -1,16 +1,22 @@
-/**
- * forbidden-content rule — denies markdown headers and code fences in
- * commit message bodies.
- *
- * @internal
- */
+// forbidden-content rule — denies markdown headers and code fences in
+// commit message bodies.
 import { Effect } from "effect";
 import type { Rule } from "./types.js";
 
+/**
+ * The input of the forbidden-content rule: the commit message.
+ *
+ * @public
+ */
 export interface ForbiddenContentInput {
 	message: string;
 }
 
+/**
+ * Denies markdown headers and code fences in a commit message body.
+ *
+ * @public
+ */
 export const forbiddenContentRule: Rule<ForbiddenContentInput, never> = {
 	id: "forbidden-content",
 	severity: "deny",

@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 
 /**
- * The kinds of drift {@link ReposDrift} can detect between the five
+ * The kinds of drift `ReposDrift` can detect between the five
  * authorities it reconciles: the manifest, `.gitmodules`, the worktree,
  * `git submodule status`, and the superproject's local git config.
  * @public

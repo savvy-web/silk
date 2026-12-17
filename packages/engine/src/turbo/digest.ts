@@ -7,6 +7,8 @@ import type { AffectedResultType, CacheDiagnosisType, TaskGraphResultType } from
  *
  * @remarks All members are `static`.
  * @since 0.7.0
+ *
+ * @public
  */
 export class TurboDigest {
 	private constructor() {}

@@ -1,22 +1,17 @@
-/**
- * Logger configuration shared by all hook subcommands.
- *
- * @remarks
- * Hook subcommands reserve stdout for the JSON envelope they emit to Claude
- * Code. Effect's default logger writes messages to stdout via `console.log`,
- * which pollutes that contract (e.g., workspace discovery may log on every
- * CLI invocation). This Layer combines two protections:
- *
- * 1. `References.MinimumLogLevel` at `Warn` silences routine Info/Debug
- *    traffic so the common case never reaches the logger at all.
- * 2. A logger-set replacement that routes anything which *does* fire to
- *    stderr, so even Warn/Error output cannot corrupt the stdout envelope.
- *
- * Only the hook command wrappers provide this Layer, so regular `savvy`
- * commands keep their stdout output intact.
- *
- * @internal
- */
+// Logger configuration shared by all hook subcommands.
+//
+// Hook subcommands reserve stdout for the JSON envelope they emit to Claude
+// Code. Effect's default logger writes messages to stdout via `console.log`,
+// which pollutes that contract (e.g., workspace discovery may log on every
+// CLI invocation). This Layer combines two protections:
+//
+// 1. `References.MinimumLogLevel` at `Warn` silences routine Info/Debug
+//    traffic so the common case never reaches the logger at all.
+// 2. A logger-set replacement that routes anything which *does* fire to
+//    stderr, so even Warn/Error output cannot corrupt the stdout envelope.
+//
+// Only the hook command wrappers provide this Layer, so regular `savvy`
+// commands keep their stdout output intact.
 import { Layer, Logger, References } from "effect";
 
 /**
@@ -39,5 +34,7 @@ const MinLogLevel = Layer.succeed(References.MinimumLogLevel, "Warn");
 /**
  * Combined hook logger layer: stderr redirect merged with the Warn minimum
  * log level. Provided by hook command wrappers to keep stdout corruption-proof.
+ *
+ * @public
  */
 export const HookSilencer = Layer.merge(StderrLogger, MinLogLevel);

@@ -1,23 +1,19 @@
-/**
- * Effect schemas for structured dependency table entries.
- *
- * @remarks
- * These schemas define the canonical representation for dependency
- * changes tracked as markdown tables in changeset files and CHANGELOGs.
- * The table format provides a richer view than {@link DependencyUpdateSchema}
- * by supporting singular dependency type names, workspace/config types,
- * and explicit add/update/remove actions.
- *
- * A dependency table row looks like this in a CHANGELOG:
- *
- * | Dependency | Type | Action | From | To |
- * |---|---|---|---|---|
- * | effect | dependency | updated | 3.18.0 | 3.19.1 |
- *
- * @see {@link DependencyUpdateSchema} for the simpler Changesets API format
- * @see {@link https://effect.website/docs/schema/introduction | Effect Schema documentation}
- *
- */
+// Effect schemas for structured dependency table entries.
+//
+// These schemas define the canonical representation for dependency
+// changes tracked as markdown tables in changeset files and CHANGELOGs.
+// The table format provides a richer view than `DependencyUpdateSchema`
+// by supporting singular dependency type names, workspace/config types,
+// and explicit add/update/remove actions.
+//
+// A dependency table row looks like this in a CHANGELOG:
+//
+// | Dependency | Type | Action | From | To |
+// |---|---|---|---|---|
+// | effect | dependency | updated | 3.18.0 | 3.19.1 |
+//
+// See `DependencyUpdateSchema` for the simpler Changesets API format
+// See Effect Schema documentation: https://effect.website/docs/schema/introduction
 
 import { Schema } from "effect";
 import { NonEmptyString } from "./primitives.js";
@@ -44,7 +40,7 @@ import { NonEmptyString } from "./primitives.js";
 export const DependencyActionSchema = Schema.Literals(["added", "updated", "removed"]);
 
 /**
- * Inferred type for {@link DependencyActionSchema}.
+ * Inferred type for `DependencyActionSchema`.
  *
  * @remarks
  * One of `"added"`, `"updated"`, or `"removed"`.
@@ -57,7 +53,7 @@ export type DependencyAction = typeof DependencyActionSchema.Type;
  * Extended dependency types for table format.
  *
  * @remarks
- * Unlike {@link DependencyTypeSchema} (which uses plural npm field names like
+ * Unlike `DependencyTypeSchema` (which uses plural npm field names like
  * `"dependencies"`), this schema uses singular forms (`"dependency"`) and adds
  * four additional types with no `package.json` dependency-field counterpart:
  * `"workspace"` for monorepo workspace references, `"config"` for
@@ -79,7 +75,7 @@ export type DependencyAction = typeof DependencyActionSchema.Type;
  * )("workspace");
  * ```
  *
- * @see {@link DependencyTypeSchema} for the plural npm-field variant
+ * @see `DependencyTypeSchema` for the plural npm-field variant
  *
  * @public
  */
@@ -95,7 +91,7 @@ export const DependencyTableTypeSchema = Schema.Literals([
 ]);
 
 /**
- * Inferred type for {@link DependencyTableTypeSchema}.
+ * Inferred type for `DependencyTableTypeSchema`.
  *
  * @remarks
  * One of `"dependency"`, `"devDependency"`, `"peerDependency"`,
@@ -180,8 +176,8 @@ export const VersionOrEmptySchema = Schema.String.check(Schema.isPattern(VERSION
  * });
  * ```
  *
- * @see {@link DependencyTableRow} for the inferred TypeScript type
- * @see {@link DependencyTableSchema} for a non-empty array of rows
+ * @see `DependencyTableRow` for the inferred TypeScript type
+ * @see `DependencyTableSchema` for a non-empty array of rows
  *
  * @public
  */
@@ -199,7 +195,7 @@ export const DependencyTableRowSchema = Schema.Struct({
 });
 
 /**
- * Inferred type for {@link DependencyTableRowSchema}.
+ * Inferred type for `DependencyTableRowSchema`.
  *
  * @public
  */
@@ -238,7 +234,7 @@ export interface DependencyTableRow extends Schema.Schema.Type<typeof Dependency
  * Schema.decodeUnknownSync(DependencyTableSchema)([]);
  * ```
  *
- * @see {@link DependencyTableRowSchema} for the individual row schema
+ * @see `DependencyTableRowSchema` for the individual row schema
  *
  * @public
  */

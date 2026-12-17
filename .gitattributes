@@ -57,3 +57,6 @@ docs/dist/** linguist-generated=true
 **/*.d.ts linguist-generated=true
 pnpm-lock.yaml linguist-generated=true
 lib/turbo/schema.json linguist-generated=true
+# The action's build output: opaque to diffs and collapsed in pull requests. Not Git LFS: the runner fetches an action as a
+# repository archive, which would carry LFS pointers instead of code.
+action/dist/** binary linguist-generated=true -diff

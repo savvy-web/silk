@@ -1,0 +1,81 @@
+// TypeScript type definitions for commitlint configuration.
+/**
+ * Rule severity level.
+ * - 0: Disabled
+ * - 1: Warning
+ * - 2: Error
+ *
+ * @public
+ */
+export type RuleSeverity = 0 | 1 | 2;
+
+/**
+ * Rule applicability.
+ *
+ * @public
+ */
+export type RuleApplicability = "always" | "never";
+
+/**
+ * Rule configuration tuple.
+ *
+ * @public
+ */
+export type RuleConfigTuple<T = unknown> =
+	| readonly [RuleSeverity]
+	| readonly [RuleSeverity, RuleApplicability]
+	| readonly [RuleSeverity, RuleApplicability, T];
+
+/**
+ * Commitlint rules configuration.
+ *
+ * @public
+ */
+export interface RulesConfig {
+	[ruleName: string]: RuleConfigTuple | undefined;
+}
+
+/**
+ * Commitlint plugin interface.
+ *
+ * @public
+ */
+export interface CommitlintPlugin {
+	// biome-ignore lint/suspicious/noExplicitAny: Plugin rules have complex signatures
+	rules?: Record<string, any>;
+}
+
+/**
+ * Commitlint user configuration.
+ *
+ * @remarks
+ * Simplified type that captures the configuration shape used by this package.
+ * Compatible with `@commitlint/types` UserConfig.
+ *
+ * @public
+ */
+export interface CommitlintUserConfig {
+	/** Configurations to extend */
+	extends?: string[];
+	/** Plugins to load */
+	plugins?: (string | CommitlintPlugin)[];
+	/** Rule configurations */
+	rules?: RulesConfig;
+	/** Parser preset */
+	parserPreset?: string | Record<string, unknown>;
+	/** Formatter for output */
+	formatter?: string;
+	/** Help URL for errors */
+	helpUrl?: string;
+}
+
+/**
+ * Rule configuration tuple format used by commitlint.
+ *
+ * @typeParam T - The type of the rule value (varies by rule)
+ *
+ * @public
+ */
+export type RuleConfig<T = unknown> = readonly [RuleSeverity, RuleApplicability, T];
+
+export type { CommitTypeDefinition } from "@savvy-web/silk-core";

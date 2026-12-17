@@ -102,7 +102,7 @@ jobs:
         with:
           plan: |
             {
-              "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
               "id": "local-test-pass",
               "checkout": { "ref": "${{ github.ref }}", "sha": "${{ github.sha }}" },
               "operations": [
@@ -136,7 +136,7 @@ jobs:
         with:
           plan: |
             {
-              "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
               "id": "local-test-fail",
               "operations": [
                 {
@@ -209,7 +209,7 @@ jobs:
         with:
           plan: |
             {
-              "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
               "id": "local-test-runtimes",
               "setup": {
                 "runtimes": [
@@ -318,7 +318,7 @@ jobs:
           plan() {
             jq -n --argjson node "$NODE" --arg id "$1" --arg sha256 "$2" '
               {
-                "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+                "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
                 "id": $id,
                 "setup": { "runtimes": [{ "name": "node", "version": $node.version, "sha256": $sha256 }] },
                 "operations": [
@@ -508,7 +508,7 @@ jobs:
         with:
           plan: |
             {
-              "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
               "id": "local-test-pinned",
               "checkout": { "ref": "${{ github.ref }}", "sha": "${{ github.sha }}" },
               "setup": { "runtimes": [{ "name": "node", "version": "26.14.0" }] },
@@ -581,7 +581,7 @@ jobs:
         with:
           plan: |
             {
-              "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
               "id": "local-test-pnpm-bad-integrity",
               "setup": {
                 "runtimes": [{ "name": "node", "version": "26.14.0" }],
@@ -607,7 +607,7 @@ jobs:
         env:
           INPUT_PLAN: |
             {
-              "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
               "id": "local-test-pnpm-bad-integrity",
               "setup": {
                 "runtimes": [{ "name": "node", "version": "26.14.0" }],
@@ -664,7 +664,7 @@ jobs:
         with:
           plan: |
             {
-              "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
               "id": "local-test-pnpm",
               "setup": {
                 "runtimes": [{ "name": "node", "version": "26.14.0" }],
@@ -696,7 +696,7 @@ jobs:
         env:
           INPUT_PLAN: |
             {
-              "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
               "id": "local-test-npm-no-integrity",
               "setup": {
                 "runtimes": [{ "name": "node", "version": "26.14.0" }],
@@ -736,7 +736,7 @@ jobs:
         env:
           INPUT_PLAN: |
             {
-              "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
               "id": "local-test-pnpm-hit",
               "setup": {
                 "runtimes": [{ "name": "node", "version": "26.14.0" }],
@@ -785,7 +785,7 @@ jobs:
         env:
           INPUT_PLAN: |
             {
-              "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
               "id": "local-test-npm-integrity-no-record",
               "setup": {
                 "runtimes": [{ "name": "node", "version": "26.14.0" }],
@@ -897,7 +897,7 @@ jobs:
         env:
           INPUT_PLAN: |
             {
-              "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
               "id": "local-test-install-pnpm",
               "setup": {
                 "runtimes": [{ "name": "node", "version": "26.14.0" }],
@@ -932,7 +932,7 @@ jobs:
         env:
           INPUT_PLAN: |
             {
-              "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
               "id": "local-test-install-pnpm-stale",
               "setup": {
                 "runtimes": [{ "name": "node", "version": "26.14.0" }],
@@ -978,7 +978,7 @@ jobs:
         env:
           INPUT_PLAN: |
             {
-              "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
               "id": "local-test-install-pnpm-pin",
               "setup": {
                 "runtimes": [{ "name": "node", "version": "26.14.0" }],
@@ -1122,7 +1122,7 @@ jobs:
           rm -rf "$fixture"
           cp -R .github/fixtures/tools-biome "$fixture"
           INPUT_PLAN="$(jq -n --arg version "$FIXTURE_VERSION" '{
-            "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+            "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
             "id": "local-test-tools-biome-config",
             "setup": { "tools": [{ "kind": "biome", "source": "config" }] },
             "operations": [
@@ -1181,7 +1181,7 @@ jobs:
           rm -rf "$fixture"
           cp -R .github/fixtures/tools-biome "$fixture"
           INPUT_PLAN="$(jq -n --arg version "$NAMED_VERSION" '{
-            "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+            "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
             "id": "local-test-tools-biome-version",
             "setup": { "tools": [{ "kind": "biome", "version": $version }] },
             "operations": [
@@ -1210,7 +1210,7 @@ jobs:
         env:
           INPUT_PLAN: |
             {
-              "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
               "id": "local-test-tools-biome-empty",
               "setup": { "tools": [{ "kind": "biome", "source": "config" }] },
               "operations": [
@@ -1308,7 +1308,7 @@ jobs:
         env:
           INPUT_PLAN: |
             {
-              "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
               "id": "local-test-tools-bats",
               "setup": {
                 "tools": [
@@ -1403,7 +1403,7 @@ jobs:
         env:
           INPUT_PLAN: |
             {
-              "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
               "id": "local-test-tools-bats-no-home",
               "setup": { "tools": [{ "kind": "bats", "version": "1.14.0", "libraries": { "bats-mock": "1.2.5" } }] },
               "operations": [
@@ -1517,7 +1517,7 @@ jobs:
           jq -n -L .github/fixtures/tools --argjson actionlint "$ACTIONLINT" --argjson zig "$ZIG" '
             include "tools";
             {
-              "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
               "id": "local-test-tools-download-first",
               "setup": {
                 "tools": [
@@ -1637,7 +1637,7 @@ jobs:
           INPUT_PLAN="$(jq -n -L .github/fixtures/tools --argjson actionlint "$ACTIONLINT" '
             include "tools";
             {
-              "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
               "id": "local-test-tools-download-late-bare",
               "setup": { "tools": [download("actionlint-late"; $actionlint; "actionlint"; null)] },
               "operations": [actionlint_version("version"; $actionlint)]
@@ -1666,7 +1666,7 @@ jobs:
           INPUT_PLAN="$(jq -n -L .github/fixtures/tools --argjson actionlint "$ACTIONLINT" '
             include "tools";
             {
-              "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
               "id": "local-test-tools-download-late-digest",
               "setup": { "tools": [download("actionlint-late"; $actionlint; "actionlint"; $actionlint.sha256)] },
               "operations": [actionlint_version("version"; $actionlint)]
@@ -1711,7 +1711,7 @@ jobs:
           INPUT_PLAN="$(jq -n -L .github/fixtures/tools --argjson actionlint "$ACTIONLINT" --arg wrong "$wrong" '
             include "tools";
             {
-              "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
               "id": "local-test-tools-download-wrong",
               "setup": { "tools": [download("actionlint"; $actionlint; "actionlint"; $wrong)] },
               "operations": [
@@ -2022,7 +2022,7 @@ jobs:
         with:
           plan: |
             {
-              "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
               "id": "local-test-cache-save",
               "setup": {
                 "runtimes": [{ "name": "node", "version": "26.14.0" }],
@@ -2085,7 +2085,7 @@ jobs:
         with:
           plan: |
             {
-              "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
               "id": "local-test-cache-restore",
               "setup": {
                 "runtimes": [{ "name": "node", "version": "26.14.0" }],
@@ -2148,7 +2148,7 @@ jobs:
         with:
           plan: |
             {
-              "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
               "id": "local-test-cache-grow",
               "setup": {
                 "runtimes": [{ "name": "node", "version": "26.14.0" }],
@@ -2260,7 +2260,7 @@ jobs:
             | if .devEngines.packageManager.name != "pnpm" or ($pnpm | type) != "string" or $pnpm == ""
                 then error("devEngines.packageManager is not a pnpm with a version") else . end
             | {
-                "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+                "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
                 id: "local-test-install-repo",
                 checkout: { ref: $ref, sha: $sha },
                 setup: {
@@ -2452,7 +2452,7 @@ jobs:
         with:
           plan: |
             {
-              "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
               "id": "cancel-probe",
               "operations": [
                 {

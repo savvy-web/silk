@@ -1,0 +1,11 @@
+{
+	"name": "@rspress/example",
+	"version": "0.0.1",
+	"private": true,
+	"publishConfig": {
+		"access": "public",
+		"targets": {
+			"npm": true
+		}
+	}
+}

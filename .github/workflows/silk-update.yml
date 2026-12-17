@@ -13,6 +13,7 @@ on:
         description: Branch name for dependency update PR
         type: string
         default: pnpm/config-deps
+
 concurrency:
   group: silk-update-${{ github.ref }}
   cancel-in-progress: true
@@ -32,9 +33,7 @@ jobs:
           fetch-depth: 0
       - name: Setup Runtime
         id: runtime
-        uses: savvy-web/silk-runtime-action@v1
-        with:
-          ignore-scripts: true
+        uses: savvy-web/silk-runtime-action@v2
       - name: Update Config Dependencies
         id: update
         uses: savvy-web/silk-update-action@v4
@@ -43,19 +42,26 @@ jobs:
           app-private-key: ${{ secrets.APP_PRIVATE_KEY }}
           branch: ${{ inputs.branch || 'pnpm/config-deps' }}
           dry-run: ${{ inputs.dry-run || false }}
+          changesets: true
           auto-merge: "squash"
-          changesets: false
           upgrade-package-manager: ">=12.0.0 <12.7.0 || >12.7.0 <13.0.0" # skip pnpm 12.7.0 (breaks builds)
           upgrade-runtime-node: "^26.0.0"
           config-dependencies: |
-            @savvy-web/pnpm-plugin-silk
-            @effected/pnpm-plugin-effect
+            @effected/pnpm-plugin-effected
+            @vitest-agent/pnpm-plugin-vitest-agent
+            @okfit/pnpm-plugin-okfit
           dependencies: |
-            @effected/*
-            @savvy-web/*
-            @vitest-agent/*
-            @okfit/*
-            ajv
+            @changesets/*
+            @manypkg/*
+            jiti
+            jju
+            picocolors
+            fast-check
+            pluginfinity
+            rolldown-pnpm-config
+            semver
+            shell-quote
+            std-env
           run: |
             pnpm savvy init
             pnpm lint:fix 2>/dev/null || true

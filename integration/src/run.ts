@@ -9,6 +9,15 @@ import type { CloseOutcome } from "./host.js";
 import { ScenarioHost } from "./host.js";
 import type { LoadedScenario } from "./load.js";
 
+/**
+ * The run id in branch names: the Actions run id and attempt, so a re-run never reuses an earlier attempt's branch, or
+ * the clock outside Actions.
+ */
+export const runIdFrom = (env: Readonly<Record<string, string | undefined>>, nowMs: number): string =>
+	env.GITHUB_RUN_ID !== undefined && env.GITHUB_RUN_ID !== ""
+		? `${env.GITHUB_RUN_ID}-${env.GITHUB_RUN_ATTEMPT ?? "1"}`
+		: String(nowMs);
+
 /** How long a phase waits for the bot unless its scenario says otherwise. */
 export const DEFAULT_DEADLINE_SECONDS = 600;
 

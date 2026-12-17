@@ -7,7 +7,7 @@ import { Argument, Command, Flag } from "effect/cli";
 import { ScenarioHost } from "./host.js";
 import { loadScenarios } from "./load.js";
 import { renderMarkdown } from "./report.js";
-import { runScenarios } from "./run.js";
+import { runIdFrom, runScenarios } from "./run.js";
 
 /** Where the committed scenarios live. */
 export const SCENARIOS_DIR = fileURLToPath(new URL("../scenarios", import.meta.url));
@@ -37,7 +37,7 @@ const run = Command.make(
 		Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
 			const scenarios = yield* loadScenarios(SCENARIOS_DIR, names);
-			const runId = process.env.GITHUB_RUN_ID ?? String(Date.now());
+			const runId = runIdFrom(process.env, Date.now());
 			const result = yield* runScenarios(scenarios, runId).pipe(Effect.provide(ScenarioHost.layerLive));
 			const markdown = renderMarkdown(result);
 			yield* Console.log(markdown);

@@ -17,12 +17,14 @@ import {
 	RepoRef,
 } from "@effected/github";
 import type { Duration } from "effect";
-import { Clock, Config, Context, Duration as D, Data, Effect, Layer } from "effect";
+import { Clock, Config, Context, Duration as D, Data, Effect, Layer, Schedule } from "effect";
 import type { OverlayFile } from "./load.js";
 import type { TestRepository } from "./repos.js";
 
 /** The name of the bot's overall check run; the bot has answered once it completes. */
 export const OVERALL_CHECK = "Savvy Web";
+
+const READ_RETRY = { times: 2, schedule: Schedule.spaced("2 seconds") } as const;
 
 /** A GitHub call the run needed failed. */
 export class HostError extends Data.TaggedError("HostError")<{ readonly step: string; readonly reason: string }> {
@@ -115,9 +117,11 @@ const make = (options: ScenarioHostOptions) =>
 					.createCommit({ message, tree, parents: [mainSha] })
 					.pipe(step("create the commit"));
 				yield* branches.upsert(input.branch, headSha).pipe(step("point the branch"));
-				const pr = yield* pulls
-					.create({ title: input.title, head: input.branch, base: "main" })
-					.pipe(step("open the pull request"));
+				// Without a PR, nothing downstream will delete the branch: remove it here before reporting the failure.
+				const pr = yield* pulls.create({ title: input.title, head: input.branch, base: "main" }).pipe(
+					step("open the pull request"),
+					Effect.tapError(() => Effect.ignore(branches.delete(input.branch))),
+				);
 				return { prNumber: pr.number, headSha };
 			}).pipe(inRepo(repo));
 
@@ -128,7 +132,8 @@ const make = (options: ScenarioHostOptions) =>
 				while (true) {
 					const runs = (yield* checks
 						.list(headSha, { appId: options.botAppId, filter: "all" })
-						.pipe(step("read the check runs"))).filter((run) => run.headSha === headSha);
+						// Two more tries for one read: a transient 5xx must not fail the scenario. The scenario is never re-run.
+						.pipe(Effect.retry(READ_RETRY), step("read the check runs"))).filter((run) => run.headSha === headSha);
 					const overall = runs
 						.filter((run) => run.name === OVERALL_CHECK)
 						.reduce<CheckRunRef | undefined>(

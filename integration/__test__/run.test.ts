@@ -4,7 +4,7 @@ import { Effect, Layer } from "effect";
 import type { CloseOutcome, ScenarioHostShape } from "../src/host.js";
 import { DeadlineExpired, HostError, ScenarioHost } from "../src/host.js";
 import type { LoadedScenario } from "../src/load.js";
-import { runScenarios } from "../src/run.js";
+import { runIdFrom, runScenarios } from "../src/run.js";
 import type { Phase } from "../src/scenario.js";
 
 const PENDING: Phase = { _tag: "pending", reason: "later" };
@@ -120,7 +120,7 @@ describe("runScenarios", () => {
 		);
 	});
 
-	it.effect("fails the scenario when opening the run fails, with nothing to clean up", () => {
+	it.effect("fails the scenario when opening the run fails, leaving cleanup to openRun", () => {
 		const log: Array<string> = [];
 		return Effect.gen(function* () {
 			const report = yield* runScenarios([loaded("s", "savvy-web/silk-scenario-single")], "9");
@@ -177,5 +177,13 @@ describe("runScenarios", () => {
 			expect(report.pending).toBe(6);
 			expect(report.runId).toBe("1");
 		}).pipe(Effect.provide(fakeHost(log)));
+	});
+});
+
+describe("runIdFrom", () => {
+	it("joins the Actions run id and attempt so a re-run never reuses a branch", () => {
+		expect(runIdFrom({ GITHUB_RUN_ID: "123", GITHUB_RUN_ATTEMPT: "2" }, 0)).toBe("123-2");
+		expect(runIdFrom({ GITHUB_RUN_ID: "123" }, 0)).toBe("123-1");
+		expect(runIdFrom({}, 1700000000000)).toBe("1700000000000");
 	});
 });

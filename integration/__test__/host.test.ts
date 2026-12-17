@@ -3,7 +3,7 @@ import type { FileChange } from "@effected/github";
 import { CheckRun, CheckRunRef, GitBranch, GitCommit, PullRequest } from "@effected/github";
 import { Effect, Exit, Fiber, Layer } from "effect";
 import { TestClock } from "effect/testing";
-import { DeadlineExpired, ScenarioHost } from "../src/host.js";
+import { DeadlineExpired, HostError, ScenarioHost } from "../src/host.js";
 import type { TestRepository } from "../src/repos.js";
 
 const REPO: TestRepository = {
@@ -152,6 +152,80 @@ describe("ScenarioHost.awaitChecks", () => {
 			if (Exit.isFailure(exit)) expect(String(exit.cause)).toContain("DeadlineExpired");
 			expect(new DeadlineExpired({ waitedSeconds: 600 }).message).toContain("no result from the bot by");
 		}).pipe(Effect.provide(host(calls, () => [runRef("Savvy Web", "in_progress", null, 1)])));
+	});
+});
+
+describe("ScenarioHost failures", () => {
+	const layerWith = (
+		log: Array<string>,
+		create: () => Effect.Effect<never, unknown>,
+		list: () => Effect.Effect<ReadonlyArray<CheckRunRef>, never>,
+	) =>
+		ScenarioHost.layer({ botAppId: BOT_APP_ID, signoff: SIGNOFF, pollInterval: "15 seconds" }).pipe(
+			Layer.provide(
+				Layer.mergeAll(
+					GitBranch.layerTest({
+						sha: () => Effect.succeed(MAIN_SHA),
+						upsert: (name) =>
+							Effect.sync(() => {
+								log.push(`upsert ${name}`);
+								return "created" as never;
+							}),
+						delete: (name) => Effect.sync(() => void log.push(`delete ${name}`)),
+					}),
+					GitCommit.layerTest({
+						get: (sha) => Effect.succeed({ sha, treeSha: MAIN_TREE, parents: [] } as never),
+						createTree: () => Effect.succeed("n".repeat(40)),
+						createCommit: () => Effect.succeed(NEW_SHA),
+					}),
+					PullRequest.layerTest({ create: create as never }),
+					CheckRun.layerTest({ list: list as never }),
+				),
+			),
+		);
+
+	it.effect("deletes the run branch when opening the pull request fails", () => {
+		const log: Array<string> = [];
+		return Effect.gen(function* () {
+			const exit = yield* Effect.exit((yield* ScenarioHost).openRun(REPO, input(true)));
+			expect(Exit.isFailure(exit)).toBe(true);
+			if (Exit.isFailure(exit)) expect(String(exit.cause)).toContain("open the pull request");
+			expect(log).toEqual(["upsert scenario/single-green/1", "delete scenario/single-green/1"]);
+		}).pipe(
+			Effect.provide(
+				layerWith(
+					log,
+					() => Effect.fail(new HostError({ step: "x", reason: "422" })),
+					() => Effect.succeed([]),
+				),
+			),
+		);
+	});
+
+	it.effect("rides out one failed read of the check runs", () => {
+		const log: Array<string> = [];
+		let reads = 0;
+		return Effect.gen(function* () {
+			const fiber = yield* Effect.forkChild((yield* ScenarioHost).awaitChecks(REPO, NEW_SHA, "600 seconds"));
+			yield* TestClock.adjust("10 seconds");
+			const runs = yield* Fiber.join(fiber);
+			expect(runs.map((r) => r.name)).toEqual(["Savvy Web"]);
+			expect(reads).toBe(2);
+		}).pipe(
+			Effect.provide(
+				layerWith(
+					log,
+					() => Effect.die("unused"),
+					() =>
+						Effect.suspend(() => {
+							reads++;
+							return reads === 1
+								? (Effect.fail(new HostError({ step: "list", reason: "502" })) as never)
+								: Effect.succeed([runRef("Savvy Web", "completed", "success", 1)]);
+						}),
+				),
+			),
+		);
 	});
 });
 

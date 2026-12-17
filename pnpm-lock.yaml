@@ -257,9 +257,6 @@ catalogs:
     '@effected/templates':
       specifier: ^0.24.1
       version: 0.24.1
-    '@effected/workspaces':
-      specifier: ^0.52.6
-      version: 0.52.6
     '@effected/yaml':
       specifier: ^0.34.1
       version: 0.34.1
@@ -351,9 +348,6 @@ catalogs:
     '@effected/walker':
       specifier: 0.38.0
       version: 0.38.0
-    '@effected/workspaces':
-      specifier: 0.52.6
-      version: 0.52.6
     '@effected/yaml':
       specifier: 0.34.1
       version: 0.34.1
@@ -446,6 +440,7 @@ overrides:
   '@effected/*>effect': 4.2.1
   '@effected/git': file:../../spencerbeggs/effected/packages/git/dist/prod/npm/pkg
   '@effected/plugin': file:../../spencerbeggs/effected/packages/plugin/dist/prod/npm/pkg
+  '@effected/workspaces': file:../../spencerbeggs/effected/packages/workspaces/dist/prod/npm/pkg
 
 pnpmfileChecksum: sha256-P7+Tk/ckX1cnHS2WQhiLB/Jh/bCVLkxiDiJs7hD2lBY=
 
@@ -551,8 +546,8 @@ importers:
         specifier: catalog:effected
         version: 0.24.1(effect@4.2.1)
       '@effected/workspaces':
-        specifier: catalog:effected
-        version: 0.52.6(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
+        specifier: file:../../../../spencerbeggs/effected/packages/workspaces/dist/prod/npm/pkg
+        version: file:../../spencerbeggs/effected/packages/workspaces/dist/prod/npm/pkg(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
       '@savvy-web/changelog':
         specifier: workspace:*
         version: link:../../packages/changelog
@@ -620,8 +615,8 @@ importers:
         specifier: catalog:effected:exact
         version: 0.24.0(effect@4.2.1)
       '@effected/workspaces':
-        specifier: catalog:effected:exact
-        version: 0.52.6(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
+        specifier: file:../../../../spencerbeggs/effected/packages/workspaces/dist/prod/npm/pkg
+        version: file:../../spencerbeggs/effected/packages/workspaces/dist/prod/npm/pkg(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
       '@effected/yaml':
         specifier: catalog:effected:exact
         version: 0.34.1(effect@4.2.1)
@@ -699,8 +694,8 @@ importers:
         specifier: catalog:effected:exact
         version: 0.38.0(@effected/glob@0.27.0(effect@4.2.1))(effect@4.2.1)
       '@effected/workspaces':
-        specifier: catalog:effected:exact
-        version: 0.52.6(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
+        specifier: file:../../../../spencerbeggs/effected/packages/workspaces/dist/prod/npm/pkg
+        version: file:../../spencerbeggs/effected/packages/workspaces/dist/prod/npm/pkg(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
       '@effected/yaml':
         specifier: catalog:effected:exact
         version: 0.34.1(effect@4.2.1)
@@ -761,8 +756,8 @@ importers:
         specifier: catalog:effected
         version: 0.24.1(effect@4.2.1)
       '@effected/workspaces':
-        specifier: catalog:effected
-        version: 0.52.6(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
+        specifier: file:../../../../spencerbeggs/effected/packages/workspaces/dist/prod/npm/pkg
+        version: file:../../spencerbeggs/effected/packages/workspaces/dist/prod/npm/pkg(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
       '@types/node':
         specifier: catalog:effected
         version: 26.6.12
@@ -861,8 +856,8 @@ importers:
         specifier: catalog:effected
         version: 0.24.1(effect@4.2.1)
       '@effected/workspaces':
-        specifier: catalog:effected
-        version: 0.52.6(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
+        specifier: file:../../../../spencerbeggs/effected/packages/workspaces/dist/prod/npm/pkg
+        version: file:../../spencerbeggs/effected/packages/workspaces/dist/prod/npm/pkg(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
       '@types/node':
         specifier: catalog:effected
         version: 26.6.12
@@ -933,8 +928,8 @@ importers:
         specifier: catalog:effected:exact
         version: 0.24.0(effect@4.2.1)
       '@effected/workspaces':
-        specifier: catalog:effected:exact
-        version: 0.52.6(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
+        specifier: file:../../../../spencerbeggs/effected/packages/workspaces/dist/prod/npm/pkg
+        version: file:../../spencerbeggs/effected/packages/workspaces/dist/prod/npm/pkg(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
       '@effected/yaml':
         specifier: catalog:effected:exact
         version: 0.34.1(effect@4.2.1)
@@ -1027,8 +1022,8 @@ importers:
         specifier: catalog:effected:exact
         version: 0.24.0(effect@4.2.1)
       '@effected/workspaces':
-        specifier: catalog:effected:exact
-        version: 0.52.6(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
+        specifier: file:../../../../spencerbeggs/effected/packages/workspaces/dist/prod/npm/pkg
+        version: file:../../spencerbeggs/effected/packages/workspaces/dist/prod/npm/pkg(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
       '@effected/yaml':
         specifier: catalog:effected:exact
         version: 0.34.1(effect@4.2.1)
@@ -1118,8 +1113,8 @@ importers:
         specifier: catalog:effected
         version: 0.24.1(effect@4.2.1)
       '@effected/workspaces':
-        specifier: catalog:effected
-        version: 0.52.6(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
+        specifier: file:../../../spencerbeggs/effected/packages/workspaces/dist/prod/npm/pkg
+        version: file:../../spencerbeggs/effected/packages/workspaces/dist/prod/npm/pkg(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
       '@savvy-web/silk-core':
         specifier: workspace:*
         version: link:../packages/core
@@ -1776,8 +1771,8 @@ packages:
       '@effected/glob': ^0.27.0
       effect: 4.2.1
 
-  '@effected/workspaces@0.52.6':
-    resolution: {integrity: sha512-LBDiBfEuAHkQvTs3/FehJRvwVf/s0CNGKmojZH0fUsd8mfJenHKQaz5jmflulvn0Hzfych5IVwT1Ads00tY2hg==}
+  '@effected/workspaces@file:../../spencerbeggs/effected/packages/workspaces/dist/prod/npm/pkg':
+    resolution: {directory: ../../spencerbeggs/effected/packages/workspaces/dist/prod/npm/pkg, type: directory}
     engines: {node: '>=24.11.0'}
     peerDependencies:
       effect: 4.2.1
@@ -4592,7 +4587,7 @@ snapshots:
       '@effected/npm': 0.40.2(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@effected/semver@0.26.0(effect@4.2.1))(effect@4.2.1)
       '@effected/pnpm': 0.7.2(@effected/npm@0.40.2(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@effected/semver@0.26.0(effect@4.2.1))(effect@4.2.1))(@effected/semver@0.26.0(effect@4.2.1))(effect@4.2.1)
       '@effected/semver': 0.26.0(effect@4.2.1)
-      '@effected/workspaces': 0.52.6(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
+      '@effected/workspaces': file:../../spencerbeggs/effected/packages/workspaces/dist/prod/npm/pkg(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
       '@effected/yaml': 0.34.1(effect@4.2.1)
       effect: 4.2.1
     optionalDependencies:
@@ -4882,7 +4877,7 @@ snapshots:
       '@effected/glob': 0.27.0(effect@4.2.1)
       effect: 4.2.1
 
-  '@effected/workspaces@0.52.6(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)':
+  '@effected/workspaces@file:../../spencerbeggs/effected/packages/workspaces/dist/prod/npm/pkg(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)':
     dependencies:
       '@effected/bun': 0.3.6(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@effected/semver@0.26.0(effect@4.2.1))(effect@4.2.1)
       '@effected/commands': 0.28.0(effect@4.2.1)
@@ -5358,7 +5353,7 @@ snapshots:
       '@effected/markdown': 0.41.0(@effected/jsonc@0.27.0(effect@4.2.1))(@effected/toml@0.24.0(effect@4.2.1))(@effected/yaml@0.34.1(effect@4.2.1))(effect@4.2.1)
       '@effected/semver': 0.26.0(effect@4.2.1)
       '@effected/walker': 0.38.0(@effected/glob@0.27.0(effect@4.2.1))(effect@4.2.1)
-      '@effected/workspaces': 0.52.6(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
+      '@effected/workspaces': file:../../spencerbeggs/effected/packages/workspaces/dist/prod/npm/pkg(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
       '@effected/yaml': 0.34.1(effect@4.2.1)
       '@pluginfinity/core': 0.6.0(effect@4.2.1)
       '@pluginfinity/hooks': 0.8.10(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
@@ -5667,7 +5662,7 @@ snapshots:
       '@effected/glob': 0.27.0(effect@4.2.1)
       '@effected/kit': 0.24.0(effect@4.2.1)
       '@effected/walker': 0.38.0(@effected/glob@0.27.0(effect@4.2.1))(effect@4.2.1)
-      '@effected/workspaces': 0.52.6(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
+      '@effected/workspaces': file:../../spencerbeggs/effected/packages/workspaces/dist/prod/npm/pkg(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
       '@vitest-agent/engine': 4.2.7(@types/react@19.3.4)(ink@8.0.0(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)(redis@6.4.0)
       '@vitest-agent/sdk': 10.0.2
       effect: 4.2.1
@@ -5700,7 +5695,7 @@ snapshots:
       '@effected/store': 0.27.1(effect@4.2.1)
       '@effected/toml': 0.24.0(effect@4.2.1)
       '@effected/walker': 0.38.0(@effected/glob@0.27.0(effect@4.2.1))(effect@4.2.1)
-      '@effected/workspaces': 0.52.6(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
+      '@effected/workspaces': file:../../spencerbeggs/effected/packages/workspaces/dist/prod/npm/pkg(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
       '@effected/xdg': 0.35.0(@effected/config-file@0.42.0(@effected/glob@0.27.0(effect@4.2.1))(@effected/jsonc@0.27.0(effect@4.2.1))(@effected/toml@0.24.0(effect@4.2.1))(@effected/walker@0.38.0(@effected/glob@0.27.0(effect@4.2.1))(effect@4.2.1))(@effected/yaml@0.34.1(effect@4.2.1))(effect@4.2.1))(@effected/glob@0.27.0(effect@4.2.1))(@effected/jsonc@0.27.0(effect@4.2.1))(@effected/toml@0.24.0(effect@4.2.1))(@effected/walker@0.38.0(@effected/glob@0.27.0(effect@4.2.1))(effect@4.2.1))(@effected/yaml@0.34.1(effect@4.2.1))(effect@4.2.1)
       '@effected/yaml': 0.34.1(effect@4.2.1)
       '@vitest-agent/sdk': 10.0.2
@@ -6963,7 +6958,7 @@ snapshots:
       '@effected/pnpm': 0.7.2(@effected/npm@0.40.2(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@effected/semver@0.26.0(effect@4.2.1))(effect@4.2.1))(@effected/semver@0.26.0(effect@4.2.1))(effect@4.2.1)
       '@effected/semver': 0.26.0(effect@4.2.1)
       '@effected/walker': 0.38.0(@effected/glob@0.27.0(effect@4.2.1))(effect@4.2.1)
-      '@effected/workspaces': 0.52.6(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
+      '@effected/workspaces': file:../../spencerbeggs/effected/packages/workspaces/dist/prod/npm/pkg(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(effect@4.2.1)
       '@effected/yaml': 0.34.1(effect@4.2.1)
       effect: 4.2.1
       ink: 8.0.0(@types/react@19.3.4)(react@19.3.1)

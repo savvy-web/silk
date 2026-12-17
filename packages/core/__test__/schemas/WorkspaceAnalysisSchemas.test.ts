@@ -1,8 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
-import { PublishTarget } from "@effected/workspaces";
+import { PublishTarget } from "@effected/workspaces/schema";
 import { Option, Schema } from "effect";
 import fc from "fast-check";
-import { AnalyzedWorkspace, SilkPublishConfig, WorkspaceAnalysis } from "../../src/schemas/WorkspaceAnalysisSchemas.js";
+import { AnalyzedWorkspace, SilkPublishConfig, WorkspaceAnalysis } from "../../src/index.js";
 
 describe("SilkPublishConfig", () => {
 	it("is a Schema.Class that extends PublishConfig", () => {

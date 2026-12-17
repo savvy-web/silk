@@ -5,9 +5,8 @@ import type {
 } from "@effected/workspaces";
 import { DependencyGraph, PackageManagerDetector, VersioningStrategy, WorkspaceDiscovery } from "@effected/workspaces";
 import type { ChangesetConfigFile, SilkChangesetConfigFile } from "@savvy-web/silk-core";
-import { WorkspaceAnalysisError } from "@savvy-web/silk-core";
+import { AnalyzedWorkspace, WorkspaceAnalysis, WorkspaceAnalysisError } from "@savvy-web/silk-core";
 import { Context, Effect, FileSystem, Layer, Option } from "effect";
-import { AnalyzedWorkspace, WorkspaceAnalysis } from "../schemas/WorkspaceAnalysisSchemas.js";
 import { ChangesetConfig } from "./ChangesetConfig.js";
 import { ChangesetConfigReader } from "./ChangesetConfigReader.js";
 import type { RawPackageJson } from "./SilkPublishability.js";

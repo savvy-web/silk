@@ -108,9 +108,9 @@ export default defineConfig({
 				"packages/engine/src/commitlint/hook/diagnostics/signing.ts",
 				"packages/engine/src/commitlint/hook/diagnostics/branch.ts",
 
-				// Silk-effects schema with complex optional/default branches that are not reached
+				// Workspace analysis schema with complex optional/default branches that are not reached
 				// by the existing test suite (the test file covers the happy path).
-				"packages/engine/src/schemas/WorkspaceAnalysisSchemas.ts",
+				"packages/core/src/schemas/WorkspaceAnalysisSchemas.ts",
 
 				// Lint CLI section helpers: pure template-string builders that are called only
 				// through the CLI integration path, not through the unit tests that moved with them.

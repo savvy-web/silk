@@ -62,6 +62,8 @@ export {
 	savvyToolchainCheck,
 } from "./schemas/SavvySections.js";
 export { ChangesetConfigFile, SilkChangesetConfigFile } from "./schemas/VersioningSchemas.js";
+// ── Workspace analysis (Worker-safe over @effected/workspaces/schema) ──
+export { AnalyzedWorkspace, SilkPublishConfig, WorkspaceAnalysis } from "./schemas/WorkspaceAnalysisSchemas.js";
 // ── Templates (formerly @savvy-web/templates) ──
 export type { BiomeOptionsType } from "./templates/biome/index.js";
 export { BiomeOptions, createBiome } from "./templates/biome/index.js";

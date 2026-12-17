@@ -64,7 +64,7 @@ export {
 	savvyToolchainCheck,
 } from "@savvy-web/silk-core";
 // biome-ignore-end assist/source/organizeImports: end of the silk-core re-export blocks
-export { AnalyzedWorkspace, SilkPublishConfig, WorkspaceAnalysis } from "./schemas/WorkspaceAnalysisSchemas.js";
+export { AnalyzedWorkspace, SilkPublishConfig, WorkspaceAnalysis } from "@savvy-web/silk-core";
 /**
  * Section-aware changesets business logic — config inspection, branch analysis,
  * changeset linting, and release planning over the genuine `@changesets` engine.

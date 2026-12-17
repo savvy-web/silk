@@ -45,10 +45,9 @@ const bodyNoMarkdown = (): CommitRule => ({
 	name: "silk/body-no-markdown",
 	severity: "error",
 	*check(message) {
-		const body = message.body;
-		const found = body === undefined ? [] : markdownIn(body.text);
-		if (body !== undefined && found.length > 0)
-			yield { message: `body contains markdown formatting: ${found.join(", ")}`, line: body.line };
+		const found = message.body === undefined ? [] : markdownIn(message.body.text);
+		if (found.length > 0)
+			yield { message: `body contains markdown formatting: ${found.join(", ")}`, line: message.body?.line };
 	},
 });
 
@@ -67,9 +66,8 @@ const bodyProseOnly = (): CommitRule => ({
 	name: "silk/body-prose-only",
 	severity: "error",
 	*check(message) {
-		const body = message.body;
-		if (body !== undefined && /^[\t ]*(?:[-*•]|\d+[.):])\s/m.test(body.text))
-			yield { message: "body should be prose paragraphs, not lists", line: body.line };
+		if (/^[\t ]*(?:[-*•]|\d+[.):])\s/m.test(message.body?.text ?? ""))
+			yield { message: "body should be prose paragraphs, not lists", line: message.body?.line };
 	},
 });
 

@@ -41,6 +41,8 @@ import { runBundleAsync } from "../utils/runner.js";
  */
 
 const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
+// The workspace root: the published schemas and the workflows live there, above the action package.
+const workspaceRoot = fileURLToPath(new URL("../../..", import.meta.url));
 const distDir = `${repoRoot}dist`;
 const bundles = ["main.js", "post.js"].map((file) => ({
 	file,
@@ -48,7 +50,7 @@ const bundles = ["main.js", "post.js"].map((file) => ({
 }));
 
 /** The committed JSON Schema document the payload names. */
-const committedDocument = JSON.parse(readFileSync(`${repoRoot}schemas/${ResultIdentity.fileName}`, "utf8")) as {
+const committedDocument = JSON.parse(readFileSync(`${workspaceRoot}schemas/${ResultIdentity.fileName}`, "utf8")) as {
 	readonly $id: string;
 	readonly $ref: string;
 	readonly $defs: Record<string, { readonly required: ReadonlyArray<string> }>;
@@ -1655,7 +1657,7 @@ describe("dist/ runs a plan's commands", () => {
 	}, 30_000);
 
 	it("the credential guard is the one the Local Test workflow runs", () => {
-		const workflow = readFileSync(`${repoRoot}.github/workflows/act-test.yml`, "utf8");
+		const workflow = readFileSync(`${workspaceRoot}.github/workflows/act-test.yml`, "utf8");
 		assert.include(workflow, `"command": ${JSON.stringify(CREDENTIAL_GUARD)}`);
 	});
 

@@ -1,22 +1,21 @@
 {
-	"name": "@savvy-web/silk-action",
+	"name": "@savvy-web/silk-workspace",
 	"version": "0.0.0",
 	"private": true,
-	"description": "The Savvy Web plan executor: runs bot-dispatched plans on a GitHub Actions runner.",
-	"homepage": "https://github.com/savvy-web/silk-action#readme",
+	"description": "The Silk Suite: its npm packages, the plan executor action and the agent plugin, released at one version.",
+	"homepage": "https://github.com/savvy-web/silk#readme",
 	"bugs": {
-		"url": "https://github.com/savvy-web/silk-action/issues"
+		"url": "https://github.com/savvy-web/silk/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/savvy-web/silk-action.git"
+		"url": "git+https://github.com/savvy-web/silk.git"
 	},
 	"license": "MIT",
 	"author": "Savvy Web Systems <spencer@savvyweb.systems> (https://savvyweb.systems)",
 	"type": "module",
 	"scripts": {
 		"build": "turbo run build:prod --log-order=grouped",
-		"build:prod": "effected action build",
 		"changeset": "changeset",
 		"ci:build": "CI=\"true\" turbo run build:prod --log-order=grouped --output-logs=full",
 		"ci:test": "CI=\"true\" vitest run --coverage",
@@ -29,33 +28,15 @@
 		"lint:md:fix": "markdownlint-cli2  --config './lib/configs/.markdownlint-cli2.jsonc' --fix",
 		"local": "node lib/scripts/run-local.ts",
 		"prepare": "husky",
-		"schema:build": "effected schema build",
-		"schema:check": "effected schema check",
 		"test": "vitest run",
 		"test:coverage": "vitest run --coverage",
 		"test:watch": "vitest --watch",
 		"typecheck": "turbo run types:check --log-prefix=none --log-order=grouped",
 		"types:check": "tsc --noEmit",
-		"validate": "effected action build --check"
-	},
-	"dependencies": {
-		"@effect/platform-node": "catalog:effected",
-		"@effected/commands": "catalog:effected",
-		"@effected/crypto": "catalog:effected",
-		"@effected/git": "catalog:effected",
-		"@effected/github-actions": "catalog:effected",
-		"@effected/jsonc": "catalog:effected",
-		"@effected/npm": "catalog:effected",
-		"@effected/runtimes": "catalog:effected",
-		"@effected/schemastore": "catalog:effected",
-		"effect": "catalog:effected"
+		"validate": "pnpm --filter @savvy-web/silk-action run validate"
 	},
 	"devDependencies": {
-		"@effect/vitest": "catalog:effected",
-		"@effected/github": "catalog:effected",
-		"@effected/memfs": "catalog:effected",
 		"@effected/plugin": "catalog:effected:exact",
-		"@effected/yaml": "catalog:effected",
 		"@okfit/plugin": "catalog:okfit",
 		"@savvy-web/silk": "catalog:silk",
 		"@vitest-agent/plugin": "catalog:vitest-agent"

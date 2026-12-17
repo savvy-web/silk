@@ -45,7 +45,7 @@ import { RunResult } from "./src/contract/result.js";
 
 export default defineConfig({
 	name: "silk",
-	outputDir: "schemas",
+	outputDir: "../schemas",
 	schemas: {
 		[PlanIdentity.name]: { schema: Plan, hosted: PlanIdentity, drift: "open" },
 		[EventIdentity.name]: { schema: EventEnvelope, hosted: EventIdentity, drift: "open" },

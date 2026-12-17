@@ -21,13 +21,13 @@
 				"LICENSE"
 			],
 			"outputLogs": "full",
-			"outputs": ["dist/**", ".github/actions/local/**"]
+			"outputs": ["dist/**", "$TURBO_ROOT$/.github/actions/local/**"]
 		},
 		"schema:build": {
 			"cache": false,
 			"dependsOn": [],
 			"outputLogs": "full",
-			"outputs": ["schemas/**"]
+			"outputs": ["$TURBO_ROOT$/schemas/**"]
 		},
 		"types:check": {
 			"cache": true,

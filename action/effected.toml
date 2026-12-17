@@ -19,5 +19,5 @@ post = "src/post.ts"
 # (.actrc and .github/workflows/act-test.yml), so the build must not generate it.
 [action.persistLocal]
 enabled = true
-path = ".github/actions/local"
+path = "../.github/actions/local"
 actTemplate = false

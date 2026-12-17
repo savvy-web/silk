@@ -7,6 +7,10 @@ updates:
   - package-ecosystem: "npm"
     directories:
       - "/"
+      - "/action"
+      - "/packages/*"
+      - "/plugin"
+      - "/e2e/*"
     schedule:
       interval: "weekly"
       day: "monday"

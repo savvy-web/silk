@@ -37,6 +37,7 @@
 		"pnpm:preview": "pnpm --filter '@savvy-web/pnpm-plugin-silk' run pnpm:preview",
 		"pnpm:up": "pnpm --filter '@savvy-web/pnpm-plugin-silk' run pnpm:up",
 		"prepare": "husky",
+		"schema:check": "pnpm --filter @savvy-web/silk-action run schema:check",
 		"test": "vitest run",
 		"test:coverage": "vitest run --coverage",
 		"test:hooks": "NODE_OPTIONS= bash plugin/__test__/run-tests.sh",

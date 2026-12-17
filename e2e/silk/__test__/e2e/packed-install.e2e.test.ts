@@ -209,12 +209,15 @@ describe.skipIf(!RUNNABLE)("silk packed install outside the workspace", () => {
 					assert.match(own.stdout.trim(), /^savvy v\d+\.\d+\.\d+ via @savvy-web\/silk \d+\.\d+\.\d+$/, pm);
 					assert.isTrue(own.stdout.trim().endsWith(CARRIER_SUFFIX), `${pm}: ${own.stdout}`);
 
-					// The changelog id a consumer's .changeset/config.json names resolves from its root.
+					// The changelog id a consumer's .changeset/config.json names resolves from its root. A consumer's
+					// node has no workspace loader, so the workspace's NODE_OPTIONS (--import=tsx) is dropped.
 					const changelog = yield* Effect.sync(() =>
 						execFileSync("node", ["--input-type=module", "-e", CHANGELOG_PROBE], {
 							cwd: consumer.directory,
 							env: Object.fromEntries(
-								Object.entries({ ...process.env, ...BIN_ENV }).filter(([, value]) => value !== undefined),
+								Object.entries({ ...process.env, ...BIN_ENV, NODE_OPTIONS: undefined }).filter(
+									([, value]) => value !== undefined,
+								),
 							),
 							encoding: "utf8",
 						}),

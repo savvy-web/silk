@@ -1,14 +1,42 @@
 {
-	"$schema": "https://unpkg.com/@changesets/config@3.1.1/schema.json",
+	"$schema": "https://unpkg.com/@changesets/config@4.0.0/schema.json",
 	"access": "restricted",
 	"baseBranch": "main",
 	"changelog": [
 		"@savvy-web/silk/changelog",
 		{
-			"repo": "savvy-web/silk-action"
+			"packages": {
+				"@savvy-web/ai-plugins": {
+					"additionalScopes": [".github/workflows/hook-tests.yml", ".github/plugin/**"],
+					"versionFiles": [
+						{
+							"glob": "plugin/builds/claude/.claude-plugin/plugin.json",
+							"paths": ["$.version"]
+						},
+						{
+							"glob": "plugin/builds/copilot/plugin.json",
+							"paths": ["$.version"]
+						}
+					]
+				}
+			},
+			"repo": "savvy-web/silk"
 		}
 	],
 	"commit": false,
+	"fixed": [
+		[
+			"@savvy-web/silk",
+			"@savvy-web/silk-core",
+			"@savvy-web/silk-engine",
+			"@savvy-web/cli",
+			"@savvy-web/mcp",
+			"@savvy-web/pnpm-plugin-silk",
+			"@savvy-web/silk-action",
+			"@savvy-web/ai-plugins"
+		]
+	],
+	"format": false,
 	"ignore": [],
 	"privatePackages": {
 		"tag": true,

@@ -889,7 +889,7 @@ importers:
         specifier: catalog:vitest
         version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-istanbul@5.1.2)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
-  packages/pnpm-plugin-silk:
+  packages/pnpm-plugin:
     devDependencies:
       '@types/node':
         specifier: catalog:effected

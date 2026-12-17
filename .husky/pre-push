@@ -22,7 +22,7 @@ if ! in_ci; then
 		echo "  See: pnpm exec turbo run build --filter=@savvy-web/pnpm-plugin-silk" >&2
 		exit 1
 	fi
-	if ! (cd "$ROOT/packages/pnpm-plugin-silk" && pnpm exec rolldown-pnpm-config sync --local lib/build/pnpm-config.plugin.ts >&2); then
+	if ! (cd "$ROOT/packages/pnpm-plugin" && pnpm exec rolldown-pnpm-config sync --local lib/build/pnpm-config.plugin.ts >&2); then
 		echo "pnpm-plugin-silk: catalogs are out of sync - push blocked." >&2
 		exit 1
 	fi

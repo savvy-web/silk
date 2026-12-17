@@ -6,7 +6,7 @@
 !**/src/build/
 !**/__test__/build/
 # pnpm-plugin-silk keeps its PnpmConfigPlugin source of truth here (effected.toml plugins)
-!packages/pnpm-plugin-silk/lib/build/
+!packages/pnpm-plugin/lib/build/
 **/.rslib
 **/.artifacts
 **/.turbo

@@ -18,7 +18,7 @@
 
 import type { Result } from "effect";
 import { Duration, Effect } from "effect";
-import { ResultIdentity } from "./contract/identity.js";
+import { ActionIdentity } from "./contract/identity.js";
 import type { OperationResult } from "./contract/result.js";
 import { PhaseResult, RunResult } from "./contract/result.js";
 
@@ -60,7 +60,7 @@ export const toResult = (state: RunState, options: { readonly final: boolean }):
 		state.operations.some((operation) => operation.conclusion === "failure" || operation.conclusion === "timed_out");
 	return new RunResult({
 		...state,
-		$schema: ResultIdentity.$id,
+		$schema: ActionIdentity.$id,
 		conclusion: options.final && !failed ? "success" : "failure",
 	});
 };

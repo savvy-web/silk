@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
-import { ResultIdentity } from "../../../src/contract/identity.js";
+import { ActionIdentity } from "../../../src/contract/identity.js";
 import { OperationResult, PhaseResult, RunResult, emptyResult } from "../../../src/contract/result.js";
 
 /**
@@ -14,7 +14,7 @@ type Json = any;
 
 /** The spec's example result, with a skipped operation added. */
 const example: Json = {
-	$schema: ResultIdentity.$id,
+	$schema: ActionIdentity.$id,
 	planId: "pln_01JEXAMPLE",
 	conclusion: "failure",
 	phases: [
@@ -42,14 +42,14 @@ describe("RunResult", () => {
 	);
 
 	it("names its hosted document", () => {
-		assert.strictEqual(emptyResult.$schema, ResultIdentity.$id);
+		assert.strictEqual(emptyResult.$schema, ActionIdentity.$id);
 	});
 
 	it.effect("says nothing ran in the baseline", () =>
 		Effect.gen(function* () {
 			const encoded = yield* Schema.encodeUnknownEffect(RunResult)(emptyResult);
 			assert.deepStrictEqual(JSON.parse(JSON.stringify(encoded)), {
-				$schema: ResultIdentity.$id,
+				$schema: ActionIdentity.$id,
 				planId: "",
 				conclusion: "failure",
 				phases: [],

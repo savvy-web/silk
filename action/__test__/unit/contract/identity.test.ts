@@ -1,5 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
-import { PLAN_VERSION, PlanIdentity } from "../../../src/contract/identity.js";
+import { EventEnvelope } from "../../../src/contract/event.js";
+import { ActionIdentity, ConfigIdentity, PLAN_VERSION, PlanIdentity } from "../../../src/contract/identity.js";
+import { RunResult } from "../../../src/contract/result.js";
 
 /**
  * A tripwire for the first plan version bump. The bot answers with a plan at
@@ -21,5 +23,26 @@ describe("PlanIdentity", () => {
 			].join(" "),
 		);
 		assert.strictEqual(PLAN_VERSION, "1.0");
+	});
+});
+
+/**
+ * The three hosted documents, served from savvy-web/silk under one version
+ * directory, the file named by the document alone.
+ */
+describe("hosted identities", () => {
+	const base = "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0";
+
+	it("serves the plan, the action document and the config from schemas/6.0/<name>.json", () => {
+		assert.strictEqual(PlanIdentity.$id, `${base}/plan.json`);
+		assert.strictEqual(ActionIdentity.$id, `${base}/action.json`);
+		assert.strictEqual(ConfigIdentity.$id, `${base}/config.json`);
+	});
+
+	it("stamps the one action identity on both payloads the action sends: events and the run result", () => {
+		const schemaOf = (fields: { readonly $schema: { readonly ast: unknown } }): unknown =>
+			(fields.$schema.ast as { readonly literal: unknown }).literal;
+		assert.strictEqual(schemaOf(EventEnvelope.fields), ActionIdentity.$id);
+		assert.strictEqual(schemaOf(RunResult.fields), ActionIdentity.$id);
 	});
 });

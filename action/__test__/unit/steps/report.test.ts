@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { ActionOutputs, RunnerFileWriteError } from "@effected/github-actions";
 import { Effect, Layer } from "effect";
 import type { PlanEvent } from "../../../src/contract/event.js";
-import { PlanIdentity, ResultIdentity } from "../../../src/contract/identity.js";
+import { ActionIdentity, PlanIdentity } from "../../../src/contract/identity.js";
 import { Plan, RunOperation } from "../../../src/contract/plan.js";
 import { OperationResult, RunResult } from "../../../src/contract/result.js";
 import { report } from "../../../src/steps/report.js";
@@ -10,7 +10,7 @@ import type { ActionOutputsRecording, LogLine } from "../../utils/doubles.js";
 import { actionOutputsTestLayer, captureLogger, reporterRecordingLayer } from "../../utils/doubles.js";
 
 const result = new RunResult({
-	$schema: ResultIdentity.$id,
+	$schema: ActionIdentity.$id,
 	planId: "pln_1",
 	conclusion: "failure",
 	phases: [{ name: "operations", conclusion: "failure", durationMs: 5 }],

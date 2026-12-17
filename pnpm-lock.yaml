@@ -512,6 +512,9 @@ importers:
       '@effected/yaml':
         specifier: catalog:effected
         version: 0.34.1(effect@4.2.1)
+      '@savvy-web/silk-core':
+        specifier: workspace:*
+        version: link:../packages/core
 
   e2e/silk:
     devDependencies:

@@ -1,6 +1,6 @@
 {
 	"$schema": "http://json-schema.org/draft-07/schema#",
-	"$id": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+	"$id": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
 	"$ref": "#/$defs/PlanEncoded",
 	"$defs": {
 		"PlanCheckoutEncoded": {
@@ -609,7 +609,7 @@
 				"$schema": {
 					"type": "string",
 					"enum": [
-						"https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json"
+						"https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json"
 					],
 					"description": "URL of the JSON Schema document that validates this plan."
 				},

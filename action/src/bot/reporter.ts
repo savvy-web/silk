@@ -19,7 +19,7 @@ import { Clock, Context, Data, Effect, Layer, Ref, Schedule } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 import type { PlanEvent } from "../contract/event.js";
 import { EventEnvelope } from "../contract/event.js";
-import { EventIdentity } from "../contract/identity.js";
+import { ActionIdentity } from "../contract/identity.js";
 import { planRoute, sendWithToken } from "./request.js";
 
 /** The shape of the {@link Reporter} service. */
@@ -175,7 +175,7 @@ const deliver = (
 		// Encoded once: every attempt sends the same envelope, with a new token.
 		const request = yield* HttpClientRequest.schemaBodyJson(EventEnvelope)(
 			HttpClientRequest.post(url),
-			new EventEnvelope({ $schema: EventIdentity.$id, planId: options.planId, sequence, at, event }),
+			new EventEnvelope({ $schema: ActionIdentity.$id, planId: options.planId, sequence, at, event }),
 		).pipe(Effect.orDie);
 
 		const attempt = Effect.gen(function* () {

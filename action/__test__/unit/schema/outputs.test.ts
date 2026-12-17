@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { ActionManifest } from "@effected/github-actions";
 import { Effect } from "effect";
-import { ResultIdentity } from "../../../src/contract/identity.js";
+import { ActionIdentity } from "../../../src/contract/identity.js";
 import { OperationResult, RunResult, emptyResult } from "../../../src/contract/result.js";
 import { OUTPUT_NAMES, emitOutputs } from "../../../src/schema/outputs.js";
 import { manifest } from "../../utils/action-manifest.js";
@@ -10,7 +10,7 @@ import { actionOutputsTestLayer } from "../../utils/doubles.js";
 
 /** The `result` output as the runner sees it: the baseline that says nothing ran. */
 const emptyResultPayload = {
-	$schema: ResultIdentity.$id,
+	$schema: ActionIdentity.$id,
 	planId: "",
 	conclusion: "failure",
 	phases: [],
@@ -77,7 +77,7 @@ describe("emitOutputs", () => {
 	it.effect("publishes the result it is given, conclusion included", () =>
 		Effect.gen(function* () {
 			const result = new RunResult({
-				$schema: ResultIdentity.$id,
+				$schema: ActionIdentity.$id,
 				planId: "pln_1",
 				conclusion: "success",
 				phases: [{ name: "operations", conclusion: "success", durationMs: 12 }],

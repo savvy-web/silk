@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
 import { ToolInstaller } from "@effected/github-actions";
 import { Schema } from "effect";
-import { PlanIdentity, ResultIdentity } from "../../src/contract/identity.js";
+import { ActionIdentity, PlanIdentity } from "../../src/contract/identity.js";
 import { manifest, runnerInputs } from "../utils/action-manifest.js";
 import { startFakeBot } from "../utils/fake-bot.js";
 import { startFakeCache } from "../utils/fake-cache.js";
@@ -49,10 +49,10 @@ const bundles = ["main.js", "post.js"].map((file) => ({
 	source: readFileSync(`${distDir}/${file}`, "utf8"),
 }));
 
-/** The committed JSON Schema document the payload names. */
-const committedDocument = JSON.parse(readFileSync(`${workspaceRoot}schemas/${ResultIdentity.fileName}`, "utf8")) as {
+/** The committed JSON Schema document the payload names: a union of an event and a run result. */
+const committedDocument = JSON.parse(readFileSync(`${workspaceRoot}schemas/${ActionIdentity.fileName}`, "utf8")) as {
 	readonly $id: string;
-	readonly $ref: string;
+	readonly anyOf: ReadonlyArray<{ readonly $ref: string }>;
 	readonly $defs: Record<string, { readonly required: ReadonlyArray<string> }>;
 };
 
@@ -177,9 +177,13 @@ describe("dist/ run as the runner runs it", () => {
 		const result = await resultOf({ main, post }, "success");
 
 		// The payload names the committed document, and carries exactly the
-		// properties that document requires.
+		// properties the document's run-result branch requires.
 		assert.strictEqual(result.$schema, committedDocument.$id);
-		const definition = committedDocument.$defs[committedDocument.$ref.replace("#/$defs/", "")];
+		assert.deepStrictEqual(
+			committedDocument.anyOf.map((branch) => branch.$ref),
+			["#/$defs/EventEnvelopeEncoded", "#/$defs/RunResultEncoded"],
+		);
+		const definition = committedDocument.$defs.RunResultEncoded;
 		assert.isDefined(definition);
 		assert.deepStrictEqual(Object.keys(result).sort(), [...(definition?.required ?? [])].sort());
 
@@ -1606,7 +1610,7 @@ describe("assertConforms", () => {
 		// Without this, a validator that passed everything would pass every case above.
 		let refused = false;
 		try {
-			await assertConforms({ $schema: ResultIdentity.$id, planId: "p", conclusion: "maybe" }, "invalid");
+			await assertConforms({ $schema: ActionIdentity.$id, planId: "p", conclusion: "maybe" }, "invalid");
 		} catch {
 			refused = true;
 		}

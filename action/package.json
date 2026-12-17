@@ -39,7 +39,8 @@
 		"@effected/github": "catalog:effected",
 		"@effected/memfs": "catalog:effected",
 		"@effected/plugin": "catalog:effected:exact",
-		"@effected/yaml": "catalog:effected"
+		"@effected/yaml": "catalog:effected",
+		"@savvy-web/silk-core": "workspace:*"
 	},
 	"engines": {
 		"node": ">=24.11.0"

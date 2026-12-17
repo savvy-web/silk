@@ -84,7 +84,7 @@ Set exactly one of `plan-id` and `plan`.
 | Output | Description |
 | --- | --- |
 | `conclusion` | success or failure. |
-| `result` | The run result document, as JSON. Validated by the versioned document the payload names in its own `$schema` field (`schemas/<version>/silk-result-<version>.json`); generated from the same Effect Schema the action encodes it through. |
+| `result` | The run result document, as JSON. Validated by the versioned document the payload names in its own `$schema` field (`schemas/<version>/action.json`, which validates events and the run result); generated from the same Effect Schema the action encodes it through. |
 
 ### An inline plan
 
@@ -96,7 +96,7 @@ With `plan`, nothing is fetched from the bot and nothing is posted to it, so the
   with:
     plan: |
       {
-        "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+        "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
         "id": "example",
         "checkout": { "ref": "${{ github.ref }}", "sha": "${{ github.sha }}" },
         "operations": [
@@ -127,7 +127,7 @@ A plan can ask the action to set up what its commands need, after the checkout a
 
 ```json
 {
-  "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+  "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
   "id": "example",
   "checkout": { "ref": "refs/heads/main", "sha": "9f2c1e0b6c8d4a7f9e3b5d1c2a4f6e8b0d9c7a51" },
   "setup": {

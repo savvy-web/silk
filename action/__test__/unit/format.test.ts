@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Option, Redacted } from "effect";
-import { ResultIdentity } from "../../src/contract/identity.js";
+import { ActionIdentity } from "../../src/contract/identity.js";
 import type { IssuePath } from "../../src/contract/plan.js";
 import { boundKey } from "../../src/contract/plan.js";
 import { OperationResult, RunResult } from "../../src/contract/result.js";
@@ -228,7 +228,7 @@ describe("formatSummaryDegraded", () => {
 
 describe("buildRunSummary", () => {
 	const result = (conclusion: "success" | "failure", operations: ReadonlyArray<OperationResult>): RunResult =>
-		new RunResult({ $schema: ResultIdentity.$id, planId: "pln_1", conclusion, phases: [], operations });
+		new RunResult({ $schema: ActionIdentity.$id, planId: "pln_1", conclusion, phases: [], operations });
 
 	const rowsOf = (summary: string): ReadonlyArray<string> => summary.split("\n").filter((line) => line.startsWith("|"));
 

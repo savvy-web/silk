@@ -5,7 +5,7 @@ import { TestClock } from "effect/testing";
 import { Reporter } from "../../../src/bot/reporter.js";
 import type { PlanEvent } from "../../../src/contract/event.js";
 import { EventEnvelope } from "../../../src/contract/event.js";
-import { EventIdentity } from "../../../src/contract/identity.js";
+import { ActionIdentity } from "../../../src/contract/identity.js";
 import { emptyResult } from "../../../src/contract/result.js";
 import type { Answer, SentRequest } from "../../utils/bot.js";
 import { ISSUED, fakeBot, recordingIssuer, status } from "../../utils/bot.js";
@@ -123,7 +123,7 @@ describe("Reporter.layerRemote", () => {
 			assert.strictEqual(sent[0]?.headers["content-type"], "application/json");
 			assert.deepStrictEqual(audiences, [API_URL]);
 			const envelope = yield* envelopeOf(sent[0]);
-			assert.strictEqual(envelope.$schema, EventIdentity.$id);
+			assert.strictEqual(envelope.$schema, ActionIdentity.$id);
 			assert.strictEqual(envelope.planId, "pln_1");
 			assert.strictEqual(envelope.sequence, 0);
 			assert.strictEqual(envelope.at, T0);

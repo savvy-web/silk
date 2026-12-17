@@ -1,0 +1,78 @@
+{
+	"$schema": "http://json-schema.org/draft-07/schema#",
+	"$id": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/config.json",
+	"$ref": "#/$defs/SilkConfigEncoded",
+	"$defs": {
+		"SilkCommitConfigEncoded": {
+			"type": "object",
+			"properties": {
+				"dco": {
+					"type": "boolean",
+					"allOf": [
+						{
+							"description": "Require a Signed-off-by trailer (the DCO). Default false."
+						}
+					]
+				},
+				"scopes": {
+					"type": "array",
+					"allOf": [
+						{
+							"description": "The allowed scopes. When non-empty, only these scopes are accepted, tdd scopes included."
+						}
+					],
+					"items": {
+						"type": "string"
+					}
+				},
+				"noMarkdown": {
+					"type": "boolean",
+					"allOf": [
+						{
+							"description": "Ban markdown in the subject and the body. Default true."
+						}
+					]
+				},
+				"proseOnly": {
+					"type": "boolean",
+					"allOf": [
+						{
+							"description": "Ban lists in the body, so it reads as prose. Default false."
+						}
+					]
+				},
+				"bodyMaxLineLength": {
+					"type": "integer",
+					"maximum": 9007199254740991,
+					"exclusiveMinimum": 0,
+					"allOf": [
+						{
+							"description": "The longest body line, in code points. Default 300."
+						}
+					]
+				}
+			},
+			"additionalProperties": false,
+			"description": "How commit messages are checked."
+		},
+		"SilkConfigEncoded": {
+			"type": "object",
+			"properties": {
+				"$schema": {
+					"type": "string",
+					"allOf": [
+						{
+							"description": "URL of the JSON Schema document that validates this file, for editors."
+						}
+					]
+				},
+				"commit": {
+					"$ref": "#/$defs/SilkCommitConfigEncoded"
+				}
+			},
+			"additionalProperties": false,
+			"title": "Silk configuration",
+			"description": "A repository's Silk configuration, read from .config/silk.toml.\nhttps://github.com/savvy-web/silk"
+		}
+	}
+}

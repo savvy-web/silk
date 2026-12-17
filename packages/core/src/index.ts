@@ -24,6 +24,9 @@ export {
 } from "./commit/CommitTypes.js";
 export type { SilkCommitRulesOptions } from "./commit/SilkCommitRules.js";
 export { SilkCommitRules } from "./commit/SilkCommitRules.js";
+
+// Config: .config/silk.toml
+export { SilkCommitConfig, SilkConfig, decodeSilkConfig } from "./config/SilkConfig.js";
 // ── Errors ─────────────────────────────────────────────────────
 export { BiomeSyncError, BiomeSyncErrorCode } from "./errors/BiomeSyncError.js";
 export { ChangesetConfigError } from "./errors/ChangesetConfigError.js";

@@ -34,7 +34,7 @@ outputs:
     description: success or failure.
   result:
     description: >-
-      The run result document, as JSON. Validated by the versioned document the payload names in its own `$schema` field (schemas/<version>/silk-result-<version>.json); generated from the same Effect Schema the action encodes it through.
+      The run result document, as JSON. Validated by the versioned document the payload names in its own `$schema` field (schemas/<version>/action.json, which validates events and the run result); generated from the same Effect Schema the action encodes it through.
 runs:
   using: node24
   main: action/dist/main.js

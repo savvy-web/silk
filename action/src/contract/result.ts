@@ -13,7 +13,7 @@
  */
 
 import { Schema } from "effect";
-import { ResultIdentity } from "./identity.js";
+import { ActionIdentity } from "./identity.js";
 import {
 	ExactVersion,
 	Integrity,
@@ -170,7 +170,7 @@ const SetupResult = Schema.Struct({
 /** The run result. */
 export class RunResult extends Schema.Class<RunResult>("RunResult")(
 	Schema.Struct({
-		$schema: Schema.Literal(ResultIdentity.$id).annotate({
+		$schema: Schema.Literal(ActionIdentity.$id).annotate({
 			description: "URL of the JSON Schema document that validates this result.",
 		}),
 		planId: Schema.String.annotate({
@@ -199,7 +199,7 @@ export class RunResult extends Schema.Class<RunResult>("RunResult")(
 
 /** The baseline that says nothing ran: published first, before any work. */
 export const emptyResult: RunResult = new RunResult({
-	$schema: ResultIdentity.$id,
+	$schema: ActionIdentity.$id,
 	planId: "",
 	conclusion: "failure",
 	phases: [],

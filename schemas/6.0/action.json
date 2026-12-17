@@ -1,7 +1,16 @@
 {
 	"$schema": "http://json-schema.org/draft-07/schema#",
-	"$id": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-event-1.0.0.json",
-	"$ref": "#/$defs/EventEnvelopeEncoded",
+	"$id": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/action.json",
+	"anyOf": [
+		{
+			"$ref": "#/$defs/EventEnvelopeEncoded"
+		},
+		{
+			"$ref": "#/$defs/RunResultEncoded"
+		}
+	],
+	"title": "Silk action payload",
+	"description": "What the silk action sends the bot: an event while a plan runs, or the run result.",
 	"$defs": {
 		"PhaseResultEncoded": {
 			"type": "object",
@@ -85,7 +94,7 @@
 				"$schema": {
 					"type": "string",
 					"enum": [
-						"https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-result-1.0.0.json"
+						"https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/action.json"
 					],
 					"description": "URL of the JSON Schema document that validates this result."
 				},
@@ -471,7 +480,7 @@
 				"$schema": {
 					"type": "string",
 					"enum": [
-						"https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-event-1.0.0.json"
+						"https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/action.json"
 					],
 					"description": "URL of the JSON Schema document that validates this event."
 				},

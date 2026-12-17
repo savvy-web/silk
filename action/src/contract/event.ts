@@ -9,7 +9,7 @@
  */
 
 import { Schema } from "effect";
-import { EventIdentity } from "./identity.js";
+import { ActionIdentity } from "./identity.js";
 import { OperationConclusion, RunResult } from "./result.js";
 
 /** An event, discriminated by `type`. */
@@ -41,7 +41,7 @@ export type PlanEvent = typeof PlanEvent.Type;
 /** What the action posts: an event and where it falls in the run. */
 export class EventEnvelope extends Schema.Class<EventEnvelope>("EventEnvelope")(
 	Schema.Struct({
-		$schema: Schema.Literal(EventIdentity.$id).annotate({
+		$schema: Schema.Literal(ActionIdentity.$id).annotate({
 			description: "URL of the JSON Schema document that validates this event.",
 		}),
 		planId: Schema.String.annotate({ description: "The plan the event belongs to." }),

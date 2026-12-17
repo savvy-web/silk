@@ -21,31 +21,35 @@ import { HostedSchema } from "@effected/schemastore";
  * (`major.minor`).
  *
  * @remarks
- * Not the hosted document label: the documents are labelled `1.0.0`, this is
- * the two-part version a bot and an action negotiate over HTTP.
+ * Not the hosted document label: the documents are labelled by the Silk
+ * release (`6.0`); this is the two-part version a bot and an action negotiate
+ * over HTTP, and it moves only when the plan contract does.
  */
 export const PLAN_VERSION = "1.0";
 
+/**
+ * The hosted documents' shared shape: hosted raw in the `savvy-web/silk` repository under
+ * `schemas/<version>/<name>.json`, the version directory alone naming the
+ * release (`appendVersion: false`). The label is the Silk release's
+ * `major.minor`, so every document of one release sits in one directory.
+ */
+const silkSchema = (name: string): HostedSchema =>
+	HostedSchema.github({
+		repo: "savvy-web/silk",
+		path: "schemas",
+		name,
+		versions: ["6.0"],
+		appendVersion: false,
+	});
+
 /** The hosted JSON Schema of a plan. */
-export const PlanIdentity: HostedSchema = HostedSchema.github({
-	repo: "savvy-web/silk-action",
-	path: "schemas",
-	name: "silk-plan",
-	versions: ["1.0.0"],
-});
+export const PlanIdentity: HostedSchema = silkSchema("plan");
 
-/** The hosted JSON Schema of an event the action posts to the bot. */
-export const EventIdentity: HostedSchema = HostedSchema.github({
-	repo: "savvy-web/silk-action",
-	path: "schemas",
-	name: "silk-event",
-	versions: ["1.0.0"],
-});
+/**
+ * The hosted JSON Schema of what the action sends the bot: an event, or the
+ * run result. Both payloads stamp this one identity.
+ */
+export const ActionIdentity: HostedSchema = silkSchema("action");
 
-/** The hosted JSON Schema of a run result. */
-export const ResultIdentity: HostedSchema = HostedSchema.github({
-	repo: "savvy-web/silk-action",
-	path: "schemas",
-	name: "silk-result",
-	versions: ["1.0.0"],
-});
+/** The hosted JSON Schema of a repository's `.config/silk.toml` (`SilkConfig` in `@savvy-web/silk-core`). */
+export const ConfigIdentity: HostedSchema = silkSchema("config");

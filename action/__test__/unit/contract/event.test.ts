@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
 import { EventEnvelope } from "../../../src/contract/event.js";
-import { EventIdentity, ResultIdentity } from "../../../src/contract/identity.js";
+import { ActionIdentity } from "../../../src/contract/identity.js";
 
 /** The events a bot receives, spec section 7.4. */
 
@@ -9,7 +9,7 @@ import { EventIdentity, ResultIdentity } from "../../../src/contract/identity.js
 type Json = any;
 
 const envelope = (sequence: number, event: Json): Json => ({
-	$schema: EventIdentity.$id,
+	$schema: ActionIdentity.$id,
 	planId: "pln_01JEXAMPLE",
 	sequence,
 	at: 1765238400000,
@@ -27,7 +27,7 @@ const finished: Json = {
 const runFinished: Json = {
 	type: "run-finished",
 	result: {
-		$schema: ResultIdentity.$id,
+		$schema: ActionIdentity.$id,
 		planId: "pln_01JEXAMPLE",
 		conclusion: "failure",
 		phases: [{ name: "operations", conclusion: "failure", durationMs: 48260 }],

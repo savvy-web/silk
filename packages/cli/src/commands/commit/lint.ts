@@ -1,24 +1,22 @@
 /**
  * `savvy commit lint <file>` — validate a CANDIDATE commit-message file
- * against the real Silk commitlint preset BEFORE committing.
+ * against the Silk commit rules BEFORE committing.
  *
  * @remarks
- * Answers "would this message pass?" by running the same rule engine the
- * husky `commit-msg` hook enforces (`commitlint --edit <file>`), rather than
- * the advisory heuristics behind `hook pre-commit-message`. Exits non-zero
- * when commitlint rejects the message and 0 when it passes; commitlint's own
- * stdout/stderr is surfaced verbatim so the user sees the actual violations.
+ * Answers "would this message pass?" in-process, with the Worker-safe rules from
+ * `@savvy-web/silk-core` (`SilkCommitRules`, built on `@effected/git/commit`), rather than
+ * the advisory heuristics behind `hook pre-commit-message`. Exits non-zero when the
+ * message breaks a rule and 0 when it passes; the findings are printed to stderr with
+ * their rule names and line numbers.
  *
  * @internal
  */
-import { Run } from "@effected/commands";
 import { Git } from "@effected/git";
-import { Commitlint } from "@savvy-web/silk-engine";
-import { Effect } from "effect";
+import { CommitReport } from "@effected/git/commit";
+import { Commitlint, SilkCommitRules } from "@savvy-web/silk-engine";
+import { Effect, FileSystem } from "effect";
 import { Argument, CliError, Command } from "effect/cli";
-import { ChildProcess } from "effect/process";
 import { Report } from "../../internal/report.js";
-import { buildCommitlintInvocation } from "./commitlint-invocation.js";
 
 /** The repo root via `@effected/git`, degrading to `process.cwd()`. */
 const getRepoRoot: Effect.Effect<string, never, Git> = Effect.gen(function* () {
@@ -26,42 +24,21 @@ const getRepoRoot: Effect.Effect<string, never, Git> = Effect.gen(function* () {
 	return yield* git.repoRoot(process.cwd()).pipe(Effect.catch(() => Effect.succeed(process.cwd())));
 });
 
-export interface CommitlintEditResult {
-	passed: boolean;
-	stdout: string;
-	stderr: string;
-}
-
 /**
- * Run `commitlint --edit <file>` and capture its output.
+ * Check a candidate commit-message file in-process against the Silk commit rules (`@effected/git/commit` under
+ * {@link SilkCommitRules}), requiring a sign-off when the repository carries a DCO file. Nothing is spawned.
  *
- * A zero exit resolves to `passed: true`; a non-zero exit (commitlint's way
- * of signalling violations) resolves to `passed: false` with the captured
- * diagnostics. A run that never starts (the launcher is missing) or whose
- * output is unusable also resolves to `passed: false`, its message standing
- * in for stderr — the effect never fails.
+ * @param root - The repository root, where the DCO file is looked for.
+ * @param file - Path to the candidate commit-message file.
  *
  * @internal
  */
-export function runCommitlintEdit(root: string, file: string) {
-	return Effect.gen(function* () {
-		const pm = yield* Effect.promise(() => Commitlint.detectPackageManager(root));
-		const configPath = yield* Effect.promise(() => Commitlint.readCommitlintConfigPath(root));
-		const { command, args } = buildCommitlintInvocation(pm, configPath, ["--edit", file]);
-		return yield* Run.collect(ChildProcess.make(command, args, { cwd: root })).pipe(
-			Effect.map(
-				(output): CommitlintEditResult => ({
-					passed: output.exitCode === 0,
-					stdout: output.stdout,
-					stderr: output.stderr,
-				}),
-			),
-			Effect.catch((error) =>
-				Effect.succeed<CommitlintEditResult>({ passed: false, stdout: "", stderr: error.messageWithOutput() }),
-			),
-		);
+export const lintCommitMessageFile = (root: string, file: string) =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const text = yield* fs.readFileString(file);
+		return SilkCommitRules.lint(text, { dco: Commitlint.detectDCO(root) });
 	});
-}
 
 /**
  * Validate a candidate commit-message file against the Silk commitlint preset.
@@ -78,22 +55,24 @@ export function runCommitlintEdit(root: string, file: string) {
 export function runCommitLint(file: string) {
 	return Effect.gen(function* () {
 		const root = yield* getRepoRoot;
-		const { passed, stdout, stderr } = yield* runCommitlintEdit(root, file);
+		const report = yield* lintCommitMessageFile(root, file).pipe(
+			Effect.mapError(
+				(error) => new CliError.UserError({ cause: `Could not read the commit message at ${file}: ${error.message}` }),
+			),
+		);
 
-		if (stdout.length > 0) {
-			yield* Effect.sync(() => process.stdout.write(stdout));
-		}
-		if (stderr.length > 0) {
-			yield* Effect.sync(() => process.stderr.write(stderr));
+		if (report.findings.length > 0) {
+			const paint = process.stderr.isTTY ? CommitReport.ansi : undefined;
+			yield* Effect.sync(() => process.stderr.write(`${report.format(paint === undefined ? {} : { paint })}\n`));
 		}
 
-		if (!passed) {
+		if (!report.valid) {
 			return yield* Effect.fail(
-				new CliError.UserError({ cause: `Commit message at ${file} failed commitlint validation` }),
+				new CliError.UserError({ cause: `Commit message at ${file} breaks the Silk commit rules` }),
 			);
 		}
 
-		yield* Report.print([Report.ok("Commit message passes the Silk commitlint preset")]);
+		yield* Report.print([Report.ok("Commit message passes the Silk commit rules")]);
 	});
 }
 
@@ -102,5 +81,5 @@ const fileArg = Argument.File("file", { mustExist: true });
 
 /* v8 ignore next 3 -- CLI registration; handler tested via runCommitLint */
 export const lintCommand = Command.make("lint", { file: fileArg }, ({ file }) => runCommitLint(file)).pipe(
-	Command.withDescription("Validate a candidate commit-message file against the Silk commitlint preset"),
+	Command.withDescription("Validate a candidate commit-message file against the Silk commit rules"),
 );

@@ -28,6 +28,7 @@
 		"types:check": "effect-tsgo tsc --noEmit"
 	},
 	"dependencies": {
+		"@effected/git": "catalog:effected:exact",
 		"@effected/github-references": "catalog:effected:exact",
 		"@effected/package-json": "catalog:effected:exact",
 		"@effected/yaml": "catalog:effected:exact"

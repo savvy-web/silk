@@ -68,6 +68,8 @@ minimumReleaseAgeExclude:
   - "@effected/pnpm-plugin-effected"
   - "@vitest-agent/pnpm-plugin-vitest-agent"
 nodeOptions: --import=tsx
+overrides:
+  "@effected/git": file:../../spencerbeggs/effected/packages/git/dist/prod/npm/pkg
 packages:
   - action
   - e2e/*

@@ -43,6 +43,7 @@ export type {
 	ConfigSource,
 	SavvyInstallHook,
 	SilkChangesetConfigFile,
+	SilkCommitRulesOptions,
 } from "@savvy-web/silk-core";
 export {
 	LIFECYCLE_SCRIPTS_CONFIG_KEY,
@@ -51,6 +52,7 @@ export {
 	SavvyInstallSection,
 	SavvyOkfSection,
 	SavvyToolchainSection,
+	SilkCommitRules,
 	publishesBuiltLinkDirectory,
 	savvyBasePreamble,
 	savvyHooksHygiene,

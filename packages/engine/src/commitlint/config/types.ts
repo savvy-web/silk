@@ -70,42 +70,6 @@ export interface CommitlintUserConfig {
 }
 
 /**
- * Commit type definition with metadata for prompts and documentation.
- *
- * @remarks
- * Each commit type has associated metadata used by interactive prompts
- * and changelog generation.
- *
- * @public
- */
-export interface CommitTypeDefinition {
-	/**
-	 * Type identifier used in commit messages.
-	 *
-	 * @example "feat", "fix", "docs"
-	 */
-	readonly type: string;
-
-	/**
-	 * Human-readable description of when to use this type.
-	 */
-	readonly description: string;
-
-	/**
-	 * Title for display in prompts and changelogs.
-	 */
-	readonly title: string;
-
-	/**
-	 * Optional emoji shortcode for the type.
-	 *
-	 * @remarks
-	 * When provided, uses GitHub/GitLab compatible shortcodes (e.g., `:sparkles:`).
-	 */
-	readonly emoji?: string;
-}
-
-/**
  * Rule configuration tuple format used by commitlint.
  *
  * @typeParam T - The type of the rule value (varies by rule)
@@ -113,3 +77,5 @@ export interface CommitTypeDefinition {
  * @public
  */
 export type RuleConfig<T = unknown> = readonly [RuleSeverity, RuleApplicability, T];
+
+export type { CommitTypeDefinition } from "@savvy-web/silk-core";

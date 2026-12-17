@@ -12,6 +12,18 @@
  * @packageDocumentation
  */
 
+// ── Commit messages ──
+export type { CommitType, CommitTypeDefinition } from "./commit/CommitTypes.js";
+export {
+	COMMIT_TYPES,
+	COMMIT_TYPE_DEFINITIONS,
+	DCO_SIGNOFF_TEXT,
+	DEFAULT_BODY_MAX_LINE_LENGTH,
+	TDD_SCOPE_PATTERN,
+	TDD_STATES,
+} from "./commit/CommitTypes.js";
+export type { SilkCommitRulesOptions } from "./commit/SilkCommitRules.js";
+export { SilkCommitRules } from "./commit/SilkCommitRules.js";
 // ── Errors ─────────────────────────────────────────────────────
 export { BiomeSyncError, BiomeSyncErrorCode } from "./errors/BiomeSyncError.js";
 export { ChangesetConfigError } from "./errors/ChangesetConfigError.js";

@@ -33,7 +33,9 @@
 		"MD024": {
 			"siblings_only": true
 		},
-		"MD025": true,
+		"MD025": {
+			"front_matter_title": ""
+		},
 		"MD026": true,
 		"MD027": true,
 		"MD028": true,
@@ -79,6 +81,7 @@
 	"gitignore": true,
 	"globs": ["**/*.{md,mdx}"],
 	"ignores": [
+		"**/.git",
 		"**/node_modules",
 		"**/.cache",
 		"**/coverage",
@@ -87,10 +90,15 @@
 		"**/CHANGELOG.md",
 		"**/.claude/plans",
 		"**/docs/superpowers",
-		"**/.git",
 		"**/__test__/**/fixtures/**",
 		"**/__fixtures__/**",
-		"**/.repos"
+		"**/public/content/packages/*/api/**",
+		"**/public/content/packages/*/api.md",
+		"**/.repos",
+		"plugin/builds/**",
+		"okf/index.md",
+		"okf/*/index.md",
+		"okf/log.md"
 	],
 	"noBanner": true
 }

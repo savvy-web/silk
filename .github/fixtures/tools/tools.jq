@@ -103,7 +103,7 @@ def mixed_operations($fixtures; $actionlint; $builder):
 # The whole plan of the tools-save and tools-restore jobs of act-test.yml.
 def mixed_plan($id; $fixtures; $actionlint; $namespace; $builder):
   {
-    "$schema": "https://raw.githubusercontent.com/savvy-web/silk-action/main/schemas/1.0.0/silk-plan-1.0.0.json",
+    "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
     id: $id,
     setup: { tools: mixed_tools($fixtures; $actionlint) },
     cache: { write: $namespace, read: [$namespace] },

@@ -1,0 +1,48 @@
+{
+	"name": "@savvy-web/silk-action",
+	"version": "5.1.21",
+	"private": true,
+	"description": "The Savvy Web plan executor: runs bot-dispatched plans on a GitHub Actions runner.",
+	"homepage": "https://github.com/savvy-web/silk/tree/main/action#readme",
+	"bugs": {
+		"url": "https://github.com/savvy-web/silk/issues"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/savvy-web/silk.git",
+		"directory": "action"
+	},
+	"license": "MIT",
+	"author": "Savvy Web Systems <spencer@savvyweb.systems> (https://savvyweb.systems)",
+	"type": "module",
+	"scripts": {
+		"build": "effected action build",
+		"schema:build": "effected schema build",
+		"schema:check": "effected schema check",
+		"types:check": "tsc --noEmit",
+		"validate": "effected action build --check"
+	},
+	"dependencies": {
+		"@effect/platform-node": "catalog:effected",
+		"@effected/commands": "catalog:effected",
+		"@effected/crypto": "catalog:effected",
+		"@effected/git": "catalog:effected",
+		"@effected/github-actions": "catalog:effected",
+		"@effected/jsonc": "catalog:effected",
+		"@effected/npm": "catalog:effected",
+		"@effected/runtimes": "catalog:effected",
+		"@effected/schemastore": "catalog:effected",
+		"effect": "catalog:effected"
+	},
+	"devDependencies": {
+		"@effect/vitest": "catalog:effected",
+		"@effected/github": "catalog:effected",
+		"@effected/memfs": "catalog:effected",
+		"@effected/plugin": "catalog:effected:exact",
+		"@effected/yaml": "catalog:effected",
+		"@savvy-web/silk-core": "workspace:*"
+	},
+	"engines": {
+		"node": ">=24.11.0"
+	}
+}

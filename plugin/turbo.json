@@ -1,0 +1,20 @@
+{
+	"extends": ["//"],
+	"tasks": {
+		"build": {
+			"cache": false,
+			"inputs": [
+				"package.json",
+				"pluginfinity.config.ts",
+				"skills/**",
+				"agents/**",
+				"hooks/**",
+				"bin/**",
+				"monitors/**",
+				"scripts/**",
+				"../packages/mcp/package.json"
+			],
+			"outputs": ["builds/**"]
+		}
+	}
+}

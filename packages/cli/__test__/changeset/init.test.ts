@@ -1025,31 +1025,29 @@ describe("checkConfig", () => {
 		vi.mocked(existsSync).mockReturnValue(true);
 		vi.mocked(readFileSync).mockReturnValue(
 			JSON.stringify({
-				changelog: ["@savvy-web/changesets/changelog", { repo: "owner/repo" }],
+				changelog: ["@savvy-web/silk/changelog", { repo: "owner/repo" }],
 			}),
 		);
 		expect(checkConfig(changesetDir, "owner/repo")).toEqual([]);
 	});
 
-	it("accepts the @savvy-web/silk/changesets/changelog formatter", () => {
-		vi.mocked(existsSync).mockReturnValue(true);
-		vi.mocked(readFileSync).mockReturnValue(
-			JSON.stringify({
-				changelog: ["@savvy-web/silk/changesets/changelog", { repo: "owner/repo" }],
-			}),
-		);
-		expect(checkConfig(changesetDir, "owner/repo")).toEqual([]);
-	});
-
-	it("accepts the @savvy-web/changelog formatter", () => {
-		vi.mocked(existsSync).mockReturnValue(true);
-		vi.mocked(readFileSync).mockReturnValue(
-			JSON.stringify({
-				changelog: ["@savvy-web/changelog", { repo: "owner/repo" }],
-			}),
-		);
-		expect(checkConfig(changesetDir, "owner/repo")).toEqual([]);
-	});
+	// None of these resolves under silk 6 (nothing installs @savvy-web/changelog, and silk no longer exports
+	// ./changesets/changelog), so a green check would only move the failure to `changeset version`.
+	for (const legacy of [
+		"@savvy-web/changelog",
+		"@savvy-web/silk/changesets/changelog",
+		"@savvy-web/changesets/changelog",
+	]) {
+		it(`reports the legacy ${legacy} formatter, naming the canonical id and savvy init`, () => {
+			vi.mocked(existsSync).mockReturnValue(true);
+			vi.mocked(readFileSync).mockReturnValue(JSON.stringify({ changelog: [legacy, { repo: "owner/repo" }] }));
+			const issues = checkConfig(changesetDir, "owner/repo");
+			expect(issues).toHaveLength(1);
+			expect(issues[0]?.message).toContain(`"${legacy}"`);
+			expect(issues[0]?.message).toContain('"@savvy-web/silk/changelog"');
+			expect(issues[0]?.message).toContain("savvy init");
+		});
+	}
 
 	it("returns issue when config.json does not exist", () => {
 		vi.mocked(existsSync).mockReturnValue(false);
@@ -1070,7 +1068,7 @@ describe("checkConfig", () => {
 		vi.mocked(existsSync).mockReturnValue(true);
 		vi.mocked(readFileSync).mockReturnValue(
 			JSON.stringify({
-				changelog: ["@savvy-web/changesets/changelog", { repo: "wrong/repo" }],
+				changelog: ["@savvy-web/silk/changelog", { repo: "wrong/repo" }],
 			}),
 		);
 		const issues = checkConfig(changesetDir, "owner/repo");
@@ -1082,7 +1080,7 @@ describe("checkConfig", () => {
 		vi.mocked(existsSync).mockReturnValue(true);
 		vi.mocked(readFileSync).mockReturnValue(
 			JSON.stringify({
-				changelog: ["@savvy-web/changesets/changelog", {}],
+				changelog: ["@savvy-web/silk/changelog", {}],
 			}),
 		);
 		const issues = checkConfig(changesetDir, "owner/repo");
@@ -1103,7 +1101,7 @@ describe("checkConfig", () => {
 		vi.mocked(readFileSync).mockReturnValue(
 			JSON.stringify({
 				changelog: [
-					"@savvy-web/changesets/changelog",
+					"@savvy-web/silk/changelog",
 					{
 						repo: "owner/repo",
 						versionFiles: [{ glob: "plugin.json", paths: ["$.version"] }],
@@ -1121,7 +1119,7 @@ describe("checkConfig", () => {
 		vi.mocked(readFileSync).mockReturnValue(
 			JSON.stringify({
 				changelog: [
-					"@savvy-web/changesets/changelog",
+					"@savvy-web/silk/changelog",
 					{
 						repo: "owner/repo",
 						versionFiles: [{ glob: "", paths: ["bad-path"] }],
@@ -1139,7 +1137,7 @@ describe("checkConfig", () => {
 		vi.mocked(existsSync).mockReturnValue(true);
 		vi.mocked(readFileSync).mockReturnValue(
 			JSON.stringify({
-				changelog: ["@savvy-web/changesets/changelog", { repo: "owner/repo" }],
+				changelog: ["@savvy-web/silk/changelog", { repo: "owner/repo" }],
 			}),
 		);
 		expect(checkConfig(changesetDir, "owner/repo")).toEqual([]);
@@ -1326,7 +1324,7 @@ describe("detectLegacyVersionFiles", () => {
 	it("returns false when changelog options have an empty legacy versionFiles[]", () => {
 		expect(
 			detectLegacyVersionFiles({
-				changelog: ["@savvy-web/changesets/changelog", { repo: "owner/repo", versionFiles: [] }],
+				changelog: ["@savvy-web/silk/changelog", { repo: "owner/repo", versionFiles: [] }],
 			}),
 		).toBe(false);
 	});

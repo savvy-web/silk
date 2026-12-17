@@ -13,7 +13,7 @@ npm install --save-dev @savvy-web/silk
 pnpm add -D @savvy-web/silk
 ```
 
-Installing `silk` pulls [`@savvy-web/cli`](https://www.npmjs.com/package/@savvy-web/cli), [`@savvy-web/mcp`](https://www.npmjs.com/package/@savvy-web/mcp) and [`@savvy-web/changelog`](https://www.npmjs.com/package/@savvy-web/changelog) along with the real tools its configs reference (Biome, husky, commitlint, changesets, lint-staged, markdownlint), so the versions stay in lockstep.
+Installing `silk` pulls [`@savvy-web/cli`](https://www.npmjs.com/package/@savvy-web/cli), [`@savvy-web/mcp`](https://www.npmjs.com/package/@savvy-web/mcp) along with the real tools its configs reference (Biome, husky, commitlint, changesets, lint-staged, markdownlint), so the versions stay in lockstep.
 
 ## Quick start
 
@@ -44,11 +44,11 @@ Markdownlint (`.markdownlint-cli2.jsonc`) loads the changeset rule module:
 }
 ```
 
-Changesets (`.changeset/config.json`) loads the changelog generator, the standalone [`@savvy-web/changelog`](https://www.npmjs.com/package/@savvy-web/changelog) package that silk ships as an exact-pinned dependency:
+Changesets (`.changeset/config.json`) loads the changelog generator from silk's own `./changelog` export, so nothing else needs installing:
 
 ```json
 {
-  "changelog": ["@savvy-web/changelog", { "repo": "owner/repo" }]
+  "changelog": ["@savvy-web/silk/changelog", { "repo": "owner/repo" }]
 }
 ```
 

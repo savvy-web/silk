@@ -16,7 +16,7 @@
 				"lib/**/*.ts",
 				"lib/**/*.mts",
 				"src/**/*.ts",
-				"action.yml",
+				"$TURBO_ROOT$/action.yml",
 				"effected.toml",
 				"README.md",
 				"LICENSE"

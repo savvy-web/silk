@@ -288,7 +288,7 @@ Both `preview` and `apply` accept `changelogModules`, mapping the changelog id c
 
 ```typescript
 const preview = yield* planner.preview(root, {
-  changelogModules: { "@savvy-web/changelog": changelogModulePath },
+  changelogModules: { "@savvy-web/silk/changelog": changelogModulePath },
 });
 // => ChangesetPreview: per-release changelogEntry, versions and changeset ids
 ```

@@ -57,14 +57,15 @@ const { LegacyVersionFilesSchema } = Changesets;
  * resolves it from the root with no hoisting.
  */
 const CHANGELOG_ENTRY = "@savvy-web/silk/changelog";
-/** Earlier canonical ids (the standalone package, the silk shim subpath, the pre-merge package); still accepted by `check`. */
-const LEGACY_CHANGELOG_ENTRIES = [
+/**
+ * Earlier canonical ids (the standalone package, the silk shim subpath, the pre-merge package). None resolves under
+ * silk 6, so `check` reports each one and `init` rewrites it.
+ */
+const LEGACY_CHANGELOG_ENTRIES: readonly string[] = [
 	"@savvy-web/changelog",
 	"@savvy-web/silk/changesets/changelog",
 	"@savvy-web/changesets/changelog",
-] as const;
-/** Changelog formatters `check` treats as valid (canonical + legacy). */
-const ACCEPTED_CHANGELOG_ENTRIES: readonly string[] = [CHANGELOG_ENTRY, ...LEGACY_CHANGELOG_ENTRIES];
+];
 
 /** Canonical markdownlint custom-rule entry written by `init` — the silk shim. */
 const CUSTOM_RULES_ENTRY = "@savvy-web/silk/changesets/markdownlint";
@@ -100,13 +101,6 @@ const DEFAULT_CONFIG = {
 } as const;
 
 /**
- * Base class for {@link InitError}, created via `Data.TaggedError`.
- *
- * @internal
- */
-export const InitErrorBase = Data.TaggedError("InitError");
-
-/**
  * Tagged error raised when an init step fails.
  *
  * @remarks
@@ -115,7 +109,7 @@ export const InitErrorBase = Data.TaggedError("InitError");
  *
  * @internal
  */
-export class InitError extends InitErrorBase<{
+export class InitError extends Data.TaggedError("InitError")<{
 	readonly step: string;
 	readonly reason: string;
 }> {
@@ -616,7 +610,12 @@ export function checkConfig(changesetDir: string, repoSlug: string): CheckIssue[
 		const entry = Array.isArray(changelog) ? changelog[0] : changelog;
 		const repo = Array.isArray(changelog) ? changelog[1]?.repo : undefined;
 
-		if (!ACCEPTED_CHANGELOG_ENTRIES.includes(entry)) {
+		if (LEGACY_CHANGELOG_ENTRIES.includes(entry)) {
+			issues.push({
+				file: ".changeset/config.json",
+				message: `changelog formatter "${entry}" does not resolve under silk 6; run savvy init to rewrite it to "${CHANGELOG_ENTRY}"`,
+			});
+		} else if (entry !== CHANGELOG_ENTRY) {
 			issues.push({
 				file: ".changeset/config.json",
 				message: `changelog formatter is "${entry}", expected "${CHANGELOG_ENTRY}"`,

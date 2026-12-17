@@ -41,8 +41,10 @@ jobs:
           SILK_RUNNER_PRIVATE_KEY: ${{ secrets.SILK_RUNNER_PRIVATE_KEY }}
           SILK_BOT_APP_ID: ${{ secrets.SILK_BOT_APP_ID }}
           SCENARIOS: ${{ inputs.scenarios }}
-        # SCENARIOS is split into names on purpose.
-        run: pnpm --filter @integration/silk run scenarios run $SCENARIOS --report "$GITHUB_WORKSPACE/integration-report.json"
+        run: |
+          # SCENARIOS is split into names on purpose.
+          # shellcheck disable=SC2086
+          pnpm --filter @integration/silk run scenarios run $SCENARIOS --report "$GITHUB_WORKSPACE/integration-report.json"
 
       - name: Upload the report
         if: always()

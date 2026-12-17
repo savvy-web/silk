@@ -3,6 +3,7 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
+		"scenarios": "node src/bin.ts",
 		"types:check": "effect-tsgo tsc --noEmit"
 	},
 	"devDependencies": {

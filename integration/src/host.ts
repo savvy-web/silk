@@ -3,7 +3,7 @@
  *
  * Built on the kit's GitHub services. Every call names its repository, so one host serves every test repository.
  */
-import { NodeHttpClient } from "@effect/platform-node";
+import { NodeCrypto, NodeHttpClient } from "@effect/platform-node";
 import type { CheckRunRef } from "@effected/github";
 import {
 	CheckRun,
@@ -185,5 +185,8 @@ export class ScenarioHost extends Context.Service<ScenarioHost, ScenarioHostShap
 				Layer.provide(kit),
 			);
 		}),
-	).pipe(Layer.provide(GitHubApp.layer), Layer.provide(NodeHttpClient.layerUndici));
+	).pipe(
+		Layer.provide(GitHubApp.layer),
+		Layer.provide(Layer.merge(NodeHttpClient.layerUndici, NodeCrypto.layerSignature)),
+	);
 }

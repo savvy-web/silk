@@ -3,6 +3,11 @@
 # `effected action build` (from @effected/plugin) reads the [action] tables.
 # A key left out takes its default.
 
+# action.yml lives at the repository root, so consumers write `uses: savvy-web/silk@<ref>`. Its runs paths
+# (action/dist/*.js) resolve from that file's directory; the persisted local copy gets them rewritten to dist/*.js.
+[action]
+manifest = "../action.yml"
+
 [action.entries]
 main = "src/main.ts"
 post = "src/post.ts"

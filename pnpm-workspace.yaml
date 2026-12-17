@@ -70,6 +70,7 @@ minimumReleaseAgeExclude:
 nodeOptions: --import=tsx
 overrides:
   "@effected/git": file:../../spencerbeggs/effected/packages/git/dist/prod/npm/pkg
+  "@effected/plugin": file:../../spencerbeggs/effected/packages/plugin/dist/prod/npm/pkg
 packages:
   - action
   - e2e/*

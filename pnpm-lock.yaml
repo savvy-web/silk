@@ -339,9 +339,6 @@ catalogs:
     '@effected/package-json':
       specifier: 0.35.8
       version: 0.35.8
-    '@effected/plugin':
-      specifier: 0.12.0
-      version: 0.12.0
     '@effected/semver':
       specifier: 0.26.0
       version: 0.26.0
@@ -448,6 +445,7 @@ overrides:
   '@effected/*>@effect/vitest': 4.2.1
   '@effected/*>effect': 4.2.1
   '@effected/git': file:../../spencerbeggs/effected/packages/git/dist/prod/npm/pkg
+  '@effected/plugin': file:../../spencerbeggs/effected/packages/plugin/dist/prod/npm/pkg
 
 pnpmfileChecksum: sha256-P7+Tk/ckX1cnHS2WQhiLB/Jh/bCVLkxiDiJs7hD2lBY=
 
@@ -456,8 +454,8 @@ importers:
   .:
     devDependencies:
       '@effected/plugin':
-        specifier: catalog:effected:exact
-        version: 0.12.0(@effect/tsgo@0.74.4)(@types/node@26.6.12)(@types/react@19.3.4)(effect@4.2.1)(tsx@4.23.16)(typescript@7.1.0-beta)
+        specifier: file:../../spencerbeggs/effected/packages/plugin/dist/prod/npm/pkg
+        version: file:../../spencerbeggs/effected/packages/plugin/dist/prod/npm/pkg(@effect/tsgo@0.74.4)(@types/node@26.6.12)(@types/react@19.3.4)(effect@4.2.1)(tsx@4.23.16)(typescript@7.1.0-beta)
       '@okfit/plugin':
         specifier: catalog:okfit
         version: 0.6.16(@effected/memfs@0.35.0(effect@4.2.1))(@types/react@19.3.4)(redis@6.4.0)
@@ -517,8 +515,8 @@ importers:
         specifier: catalog:effected
         version: 0.35.0(effect@4.2.1)
       '@effected/plugin':
-        specifier: catalog:effected:exact
-        version: 0.12.0(@effect/tsgo@0.74.4)(@types/node@26.6.12)(@types/react@19.3.4)(effect@4.2.1)(tsx@4.23.16)(typescript@7.1.0-beta)
+        specifier: file:../../../spencerbeggs/effected/packages/plugin/dist/prod/npm/pkg
+        version: file:../../spencerbeggs/effected/packages/plugin/dist/prod/npm/pkg(@effect/tsgo@0.74.4)(@types/node@26.6.12)(@types/react@19.3.4)(effect@4.2.1)(tsx@4.23.16)(typescript@7.1.0-beta)
       '@effected/yaml':
         specifier: catalog:effected
         version: 0.34.1(effect@4.2.1)
@@ -1692,8 +1690,8 @@ packages:
     peerDependencies:
       effect: 4.2.1
 
-  '@effected/plugin@0.12.0':
-    resolution: {integrity: sha512-rf9D0MBZlrltsWRbMfcH1CHZx5sDPA+MKirMc56bQoxsKpZOTFOXs0wBtyIFGKWPtkkwsU4/tm0rf5KmlU55qQ==}
+  '@effected/plugin@file:../../spencerbeggs/effected/packages/plugin/dist/prod/npm/pkg':
+    resolution: {directory: ../../spencerbeggs/effected/packages/plugin/dist/prod/npm/pkg, type: directory}
     engines: {node: '>=24.11.0'}
     hasBin: true
     peerDependencies:
@@ -4784,7 +4782,7 @@ snapshots:
     transitivePeerDependencies:
       - '@effect/platform-node'
 
-  '@effected/plugin@0.12.0(@effect/tsgo@0.74.4)(@types/node@26.6.12)(@types/react@19.3.4)(effect@4.2.1)(tsx@4.23.16)(typescript@7.1.0-beta)':
+  '@effected/plugin@file:../../spencerbeggs/effected/packages/plugin/dist/prod/npm/pkg(@effect/tsgo@0.74.4)(@types/node@26.6.12)(@types/react@19.3.4)(effect@4.2.1)(tsx@4.23.16)(typescript@7.1.0-beta)':
     dependencies:
       '@effect/tsgo': 0.74.4
       '@microsoft/api-extractor': 7.61.1(@types/node@26.6.12)

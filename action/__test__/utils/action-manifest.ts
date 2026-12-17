@@ -21,7 +21,7 @@ import { ActionManifest } from "@effected/github-actions";
 import { Result } from "effect";
 
 /** The repository's own `action.yml`. */
-const MANIFEST_PATH = fileURLToPath(new URL("../../action.yml", import.meta.url));
+const MANIFEST_PATH = fileURLToPath(new URL("../../../action.yml", import.meta.url));
 
 /** The repository's own manifest, decoded once. A manifest that does not decode throws, which is the loud failure a test wants. */
 export const manifest: ActionManifest = Result.getOrThrow(

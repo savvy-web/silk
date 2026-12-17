@@ -1,0 +1,12 @@
+{
+	"name": "@fixture/private-multi-target",
+	"version": "1.0.0",
+	"private": true,
+	"publishConfig": {
+		"access": "public",
+		"targets": {
+			"npm": true,
+			"github": true
+		}
+	}
+}

@@ -18,6 +18,7 @@ import {
 } from "@effected/github";
 import type { Duration } from "effect";
 import { Clock, Config, Context, Duration as D, Data, Effect, Layer, Schedule } from "effect";
+import { newestByName } from "./evaluate.js";
 import type { OverlayFile } from "./load.js";
 import type { TestRepository } from "./repos.js";
 
@@ -25,6 +26,9 @@ import type { TestRepository } from "./repos.js";
 export const OVERALL_CHECK = "Savvy Web";
 
 const READ_RETRY = { times: 2, schedule: Schedule.spaced("2 seconds") } as const;
+
+/** How long to keep reading after Savvy Web completes, for the bot's other checks to complete too. */
+const SETTLE_MS = 30_000;
 
 /** A GitHub call the run needed failed. */
 export class HostError extends Data.TaggedError("HostError")<{ readonly step: string; readonly reason: string }> {
@@ -62,6 +66,10 @@ export interface ScenarioHostShape {
 		repo: TestRepository,
 		input: OpenRunInput,
 	) => Effect.Effect<{ readonly prNumber: number; readonly headSha: string }, HostError>;
+	/**
+	 * Reads the bot's check runs on `headSha` until `Savvy Web` completes and the others complete too (waiting at most
+	 * 30 seconds more for them), or the deadline passes.
+	 */
 	readonly awaitChecks: (
 		repo: TestRepository,
 		headSha: string,
@@ -129,6 +137,7 @@ const make = (options: ScenarioHostOptions) =>
 			Effect.gen(function* () {
 				const limitMs = D.toMillis(D.fromInputUnsafe(deadline));
 				const start = yield* Clock.currentTimeMillis;
+				let overallDoneAt: number | undefined;
 				while (true) {
 					const runs = (yield* checks
 						.list(headSha, { appId: options.botAppId, filter: "all" })
@@ -140,8 +149,14 @@ const make = (options: ScenarioHostOptions) =>
 							(newest, run) => (newest === undefined || run.id > newest.id ? run : newest),
 							undefined,
 						);
-					if (overall?.status === "completed") return runs;
 					const now = yield* Clock.currentTimeMillis;
+					if (overall?.status === "completed") {
+						// The bot can complete Savvy Web a moment before its last operation check: wait a short window for the
+						// rest, then hand back what there is and let the evaluator judge a check still open.
+						overallDoneAt ??= now;
+						if ([...newestByName(runs).values()].every((run) => run.status === "completed")) return runs;
+						if (now - overallDoneAt >= SETTLE_MS) return runs;
+					}
 					if (now - start >= limitMs) return yield* new DeadlineExpired({ waitedSeconds: Math.round(limitMs / 1000) });
 					yield* Effect.sleep(interval);
 				}

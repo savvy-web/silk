@@ -1,0 +1,37 @@
+{
+	"name": "single-green",
+	"repo": "savvy-web/silk-scenario-single",
+	"trigger": {
+		"_tag": "open-pr",
+		"title": "docs: add a scenario note",
+		"commitMessage": "docs: add a scenario note"
+	},
+	"phases": {
+		"checks": {
+			"_tag": "active",
+			"expect": {
+				"checks": {
+					"Savvy Web": "success",
+					"PR Title": "success",
+					"Conventional Commits": "success",
+					"DCO": "success",
+					"Markdown": "success",
+					"Code Quality": "success",
+					"Build": "success"
+				}
+			}
+		},
+		"releasePr": {
+			"_tag": "pending",
+			"reason": "the bot does not handle this phase yet"
+		},
+		"publish": {
+			"_tag": "pending",
+			"reason": "the bot does not handle this phase yet"
+		},
+		"update": {
+			"_tag": "pending",
+			"reason": "the bot does not handle this phase yet"
+		}
+	}
+}

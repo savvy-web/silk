@@ -1,0 +1,60 @@
+{
+	"name": "@savvy-web/silk-core",
+	"version": "5.1.21",
+	"private": true,
+	"description": "Platform-free domain core of the Silk Suite: schemas, tagged errors, and the PR-body contract",
+	"homepage": "https://github.com/savvy-web/silk/tree/main/packages/core#readme",
+	"bugs": {
+		"url": "https://github.com/savvy-web/silk/issues"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/savvy-web/silk.git",
+		"directory": "packages/core"
+	},
+	"license": "MIT",
+	"author": {
+		"name": "C. Spencer Beggs",
+		"email": "spencer@savvyweb.systems",
+		"url": "https://savvyweb.systems"
+	},
+	"sideEffects": false,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"build": "effected package build",
+		"types:check": "effect-tsgo tsc --noEmit"
+	},
+	"dependencies": {
+		"@effected/git": "catalog:effected:exact",
+		"@effected/github-references": "catalog:effected:exact",
+		"@effected/package-json": "catalog:effected:exact",
+		"@effected/yaml": "catalog:effected:exact"
+	},
+	"devDependencies": {
+		"@effect/vitest": "catalog:effected",
+		"@effected/templates": "catalog:effected",
+		"@effected/workspaces": "catalog:effected",
+		"@types/node": "catalog:effected",
+		"effect": "catalog:effected",
+		"esbuild": "^0.28.2",
+		"fast-check": "^5.0.1",
+		"tsx": "catalog:effected",
+		"typescript": "catalog:effected",
+		"vitest": "catalog:vitest"
+	},
+	"peerDependencies": {
+		"@effected/templates": "catalog:effected:peers",
+		"@effected/workspaces": "catalog:effected:peers",
+		"effect": "catalog:effected:peers"
+	},
+	"publishConfig": {
+		"access": "public",
+		"targets": {
+			"npm": true,
+			"github": true
+		}
+	}
+}

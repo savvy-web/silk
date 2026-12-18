@@ -1,0 +1,56 @@
+name: Integration scenarios
+
+# Drives the test repositories through the staging bot and judges each scenario. Never runs on pull_request: it holds
+# the runner App's key.
+on:
+  workflow_dispatch:
+    inputs:
+      scenarios:
+        description: Scenario names, space-separated; empty runs every scenario
+        type: string
+        default: ""
+  push:
+    branches: [dev]
+  repository_dispatch:
+    types: [staging-deployed]
+
+concurrency:
+  group: integration
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  scenarios:
+    name: Scenarios
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup runtime
+        uses: savvy-web/silk-runtime-action@v1
+        with:
+          install-deps: "true"
+
+      - name: Run the scenarios
+        env:
+          SILK_RUNNER_APP_ID: ${{ secrets.SILK_RUNNER_APP_ID }}
+          SILK_RUNNER_PRIVATE_KEY: ${{ secrets.SILK_RUNNER_PRIVATE_KEY }}
+          SILK_BOT_APP_ID: ${{ secrets.SILK_BOT_APP_ID }}
+          SCENARIOS: ${{ inputs.scenarios }}
+        run: |
+          # Split SCENARIOS into names without letting the shell expand a glob in it.
+          read -r -a names <<< "${SCENARIOS:-}"
+          pnpm --filter @integration/silk run scenarios run "${names[@]}" --report "$GITHUB_WORKSPACE/integration-report.json"
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: integration-report
+          path: integration-report.json
+          if-no-files-found: ignore
+          retention-days: 30

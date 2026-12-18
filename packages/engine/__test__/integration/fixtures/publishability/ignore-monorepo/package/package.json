@@ -1,0 +1,11 @@
+{
+	"name": "@fixture/ignore-main",
+	"version": "1.0.0",
+	"private": true,
+	"publishConfig": {
+		"access": "public",
+		"targets": {
+			"npm": true
+		}
+	}
+}

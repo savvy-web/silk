@@ -1,0 +1,374 @@
+// Tagged errors for @savvy-web/changesets.
+//
+// All errors in this module extend Effect's `Data.TaggedError`, enabling
+// type-safe error handling via `Effect.catchTag`. Each error class carries
+// structured metadata (not just a string message) so that callers can
+// programmatically inspect failure details.
+//
+// See Effect TaggedError documentation: https://effect.website/docs/data-types/data#taggerror
+
+import { Data } from "effect";
+
+/**
+ * Changeset file validation failure.
+ *
+ * @remarks
+ * Raised when a changeset markdown file fails structural validation
+ * (e.g., missing summary, invalid heading, malformed dependency table).
+ * Carries an array of structured issues, each with a JSON-path pointing
+ * to the problematic field and a human-readable message.
+ *
+ * @example
+ * ```typescript
+ * import { Effect } from "effect";
+ * import { ChangesetValidationError } from "@savvy-web/changesets";
+ *
+ * declare const program: Effect.Effect<void, ChangesetValidationError>;
+ *
+ * const handled = program.pipe(
+ * 	Effect.catchTag("ChangesetValidationError", (err) => {
+ * 		for (const issue of err.issues) {
+ * 			console.error(`${issue.path}: ${issue.message}`);
+ * 		}
+ * 		return Effect.void;
+ * 	}),
+ * );
+ * ```
+ *
+ * @see `ChangesetSchema` for the schema that drives validation
+ *
+ * @public
+ */
+export class ChangesetValidationError extends Data.TaggedError("ChangesetValidationError")<{
+	/** File path of the changeset that failed validation. */
+	readonly file?: string | undefined;
+	/** Individual validation issues found. */
+	readonly issues: ReadonlyArray<{
+		/** JSON-path to the problematic field. */
+		readonly path: string;
+		/** Human-readable description of the issue. */
+		readonly message: string;
+	}>;
+}> {
+	get message() {
+		const prefix = this.file ? `${this.file}: ` : "";
+		const detail = this.issues.map((i) => `  - ${i.path}: ${i.message}`).join("\n");
+		return `${prefix}Changeset validation failed:\n${detail}`;
+	}
+}
+
+/**
+ * GitHub API request failure.
+ *
+ * @remarks
+ * Raised when a call to the GitHub API (via `\@effected/github`'s `ChangelogInfo`)
+ * fails due to network issues, authentication errors, rate limiting, or
+ * server errors. Use the `isRetryable`
+ * property to determine whether a retry strategy should be applied.
+ * Rate-limited responses (403/429) and server errors (5xx) are considered
+ * retryable.
+ *
+ * @example
+ * ```typescript
+ * import { Effect, Schedule } from "effect";
+ * import { GitHubApiError } from "@savvy-web/changesets";
+ *
+ * declare const program: Effect.Effect<void, GitHubApiError>;
+ *
+ * const withRetry = program.pipe(
+ * 	Effect.catchTag("GitHubApiError", (err) => {
+ * 		if (err.isRetryable) {
+ * 			return Effect.retry(program, Schedule.exponential("1 second"));
+ * 		}
+ * 		return Effect.fail(err);
+ * 	}),
+ * );
+ * ```
+ *
+ * @see `GitHubService` for the Effect service that may produce this error
+ *
+ * @public
+ */
+export class GitHubApiError extends Data.TaggedError("GitHubApiError")<{
+	/** The API operation that failed (e.g., `"getInfo"`). */
+	readonly operation: string;
+	/** HTTP status code, if available. */
+	readonly statusCode?: number | undefined;
+	/** Human-readable failure reason. */
+	readonly reason: string;
+}> {
+	get message() {
+		const status = this.statusCode ? ` (${this.statusCode})` : "";
+		return `GitHub API error during ${this.operation}${status}: ${this.reason}`;
+	}
+
+	/** Whether this error is a rate-limit response (403 or 429). */
+	public get isRateLimited(): boolean {
+		return this.statusCode === 403 || this.statusCode === 429;
+	}
+
+	/** Whether this error is eligible for retry (server errors or rate limits). */
+	public get isRetryable(): boolean {
+		return this.statusCode !== undefined && (this.statusCode >= 500 || this.isRateLimited);
+	}
+}
+
+/**
+ * Markdown parsing failure.
+ *
+ * @remarks
+ * Raised when a markdown file cannot be parsed into an AST by the `@effected/markdown`
+ * pipeline. Carries optional source file location information (line, column)
+ * for diagnostic display.
+ *
+ * @example
+ * ```typescript
+ * import { Effect } from "effect";
+ * import { MarkdownParseError } from "@savvy-web/changesets";
+ *
+ * declare const program: Effect.Effect<string, MarkdownParseError>;
+ *
+ * const handled = program.pipe(
+ * 	Effect.catchTag("MarkdownParseError", (err) => {
+ * 		console.error(err.message);
+ * 		return Effect.succeed("");
+ * 	}),
+ * );
+ * ```
+ *
+ *
+ * @public
+ */
+export class MarkdownParseError extends Data.TaggedError("MarkdownParseError")<{
+	/** Source file path, if known. */
+	readonly source?: string | undefined;
+	/** Human-readable failure reason. */
+	readonly reason: string;
+	/** Line number where the error occurred (1-based). */
+	readonly line?: number | undefined;
+	/** Column number where the error occurred (1-based). */
+	readonly column?: number | undefined;
+}> {
+	get message() {
+		const loc = this.line ? `:${this.line}${this.column ? `:${this.column}` : ""}` : "";
+		const src = this.source ? `${this.source}${loc}: ` : "";
+		return `${src}Markdown parse error: ${this.reason}`;
+	}
+}
+
+/**
+ * Invalid or missing configuration.
+ *
+ * @remarks
+ * Raised when the changeset configuration (typically from `.changeset/config.json`)
+ * is missing required fields, has invalid values, or cannot be parsed. The `field`
+ * property identifies which configuration field is problematic, and `reason`
+ * provides an actionable message.
+ *
+ * @example
+ * ```typescript
+ * import { Effect } from "effect";
+ * import { ConfigurationError, validateChangesetOptions } from "@savvy-web/changesets";
+ *
+ * const program = validateChangesetOptions({ repo: "invalid" }).pipe(
+ * 	Effect.catchTag("ConfigurationError", (err) => {
+ * 		console.error(`Field "${err.field}": ${err.reason}`);
+ * 		return Effect.fail(err);
+ * 	}),
+ * );
+ * ```
+ *
+ * @see `ChangesetOptionsSchema` for the expected configuration shape
+ * @see `validateChangesetOptions` for the validation function that produces this error
+ *
+ * @public
+ */
+export class ConfigurationError extends Data.TaggedError("ConfigurationError")<{
+	/** Configuration field that is invalid or missing. */
+	readonly field: string;
+	/** Human-readable failure reason. */
+	readonly reason: string;
+}> {
+	get message() {
+		return `Configuration error (${this.field}): ${this.reason}`;
+	}
+}
+
+/**
+ * Version file update failure.
+ *
+ * @remarks
+ * Raised when a JSON file targeted by the `versionFiles` configuration option
+ * cannot be read, parsed, or updated at the specified JSONPath. Common causes
+ * include missing files, invalid JSON, or JSONPath expressions that do not
+ * match any field in the target file.
+ *
+ * @example
+ * ```typescript
+ * import { Effect } from "effect";
+ * import { VersionFileError } from "@savvy-web/changesets";
+ *
+ * declare const program: Effect.Effect<void, VersionFileError>;
+ *
+ * const handled = program.pipe(
+ * 	Effect.catchTag("VersionFileError", (err) => {
+ * 		console.error(`Failed to update ${err.filePath}: ${err.reason}`);
+ * 		if (err.jsonPath) {
+ * 			console.error(`  at JSONPath: ${err.jsonPath}`);
+ * 		}
+ * 		return Effect.void;
+ * 	}),
+ * );
+ * ```
+ *
+ * @see `VersionFilesSchema` for the configuration that drives version file updates
+ * @see `JsonPathSchema` for JSONPath expression validation
+ *
+ * @public
+ */
+export class VersionFileError extends Data.TaggedError("VersionFileError")<{
+	/** Absolute path to the file that failed. */
+	readonly filePath: string;
+	/** JSONPath expression that failed, if applicable. */
+	readonly jsonPath?: string | undefined;
+	/** Human-readable failure reason. */
+	readonly reason: string;
+}> {
+	get message() {
+		const path = this.jsonPath ? ` at ${this.jsonPath}` : "";
+		return `Version file error (${this.filePath}${path}): ${this.reason}`;
+	}
+}
+
+/**
+ * Git command failure.
+ *
+ * @remarks
+ * Raised by services that shell out to `git` — `BranchAnalyzer` is the
+ * canonical consumer. Captures the failing command, the working directory
+ * it was invoked in, and the underlying reason (often the captured stderr
+ * from the child process) so callers can produce actionable diagnostics.
+ *
+ * @example
+ * ```typescript
+ * import { Effect } from "effect";
+ * import { GitError } from "@savvy-web/changesets";
+ *
+ * declare const program: Effect.Effect<void, GitError>;
+ *
+ * const handled = program.pipe(
+ *   Effect.catchTag("GitError", (err) =>
+ *     Effect.logError(`git failed in ${err.cwd}: ${err.command}\n${err.reason}`)
+ *   ),
+ * );
+ * ```
+ *
+ * @see `BranchAnalyzer` which produces these errors when computing
+ *   merge bases or running `git diff`
+ *
+ * @public
+ */
+export class GitError extends Data.TaggedError("GitError")<{
+	/** The git command that failed, including arguments. */
+	readonly command: string;
+	/** Working directory in which the command was invoked. */
+	readonly cwd: string;
+	/** Human-readable failure reason — typically the captured stderr or thrown error message. */
+	readonly reason: string;
+}> {
+	get message() {
+		return `git command failed in ${this.cwd}: ${this.command}\n${this.reason}`;
+	}
+}
+
+/**
+ * Changeset file I/O failure.
+ *
+ * @remarks
+ * Raised by `DepsRegen` when reading, writing, listing, or deleting
+ * `.changeset/*.md` files fails. Deletion failures during
+ * `DepsRegenShape.execute` are tolerated (stale changesets are
+ * skip-and-continue, so an interrupted run stays safely re-runnable);
+ * read, list, and write failures are loud.
+ *
+ * @example
+ * ```typescript
+ * import { Effect } from "effect";
+ * import { ChangesetIOError } from "@savvy-web/changesets";
+ *
+ * declare const program: Effect.Effect<void, ChangesetIOError>;
+ *
+ * const handled = program.pipe(
+ *   Effect.catchTag("ChangesetIOError", (err) =>
+ *     Effect.logError(`changeset ${err.operation} failed at ${err.path}: ${err.reason}`)
+ *   ),
+ * );
+ * ```
+ *
+ * @see `DepsRegen` which produces these errors during plan/execute
+ *
+ * @public
+ */
+export class ChangesetIOError extends Data.TaggedError("ChangesetIOError")<{
+	/** Absolute path of the file or directory the operation targeted. */
+	readonly path: string;
+	/** The failed operation. */
+	readonly operation: "read" | "write" | "delete" | "list";
+	/** Human-readable failure reason. */
+	readonly reason: string;
+}> {
+	get message() {
+		return `changeset ${this.operation} failed at ${this.path}: ${this.reason}`;
+	}
+}
+
+/**
+ * A workspace snapshot did not replay the config-dependency hooks the ref
+ * declares.
+ *
+ * @remarks
+ * Raised by `DepsRegen` before diffing when a ref's
+ * `pnpm-workspace.yaml` declares `configDependencies` that the snapshot's
+ * `hookReplays` record does not account for, or records at a different
+ * version. Catalogs that exist only through a config-dependency hook
+ * (`catalog:*:peers`) leave no lockfile trace, so a graph wired with a
+ * non-replaying `ConfigDependencyHooks` layer would diff them as unchanged
+ * and silently drop every `peerDependency` row — the regression this error
+ * exists to make loud (savvy-web/systems#674).
+ *
+ * @public
+ */
+export class HookReplayError extends Data.TaggedError("HookReplayError")<{
+	/** The git ref whose snapshot was checked, or `"worktree"`. */
+	readonly ref: string;
+	/** Config dependencies declared at `ref` (name → declared version). */
+	readonly declared: Readonly<Record<string, string>>;
+	/** Declared names absent from, or mismatched in, the snapshot's replay record. */
+	readonly missing: ReadonlyArray<string>;
+}> {
+	get message() {
+		return `config dependencies declared at ${this.ref} were not replayed into its workspace snapshot (${this.missing.join(", ")}); the DepsRegen graph must be wired with a replaying ConfigDependencyHooks layer, or hook-injected peer catalogs diff as unchanged`;
+	}
+}
+
+/**
+ * Release planning, preview, or apply failure.
+ *
+ * @remarks
+ * Wraps any failure from the release machinery — `\@effected/changesets`'
+ * config, changeset and plan reads, the edit computation, changelog-module
+ * loading and rendering, and the writes `apply` makes — into a typed Effect
+ * error, tagged with the phase that failed.
+ *
+ * @public
+ */
+export class ReleasePlanError extends Data.TaggedError("ReleasePlanError")<{
+	/** The phase that failed. */
+	readonly phase: "plan" | "preview" | "apply";
+	/** Human-readable failure reason. */
+	readonly reason: string;
+}> {
+	get message() {
+		return `Release plan error (${this.phase}): ${this.reason}`;
+	}
+}

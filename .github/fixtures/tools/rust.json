@@ -1,0 +1,26 @@
+{
+	"kind": "build",
+	"name": "rust",
+	"version": "1.88.0",
+	"build": [
+		"export RUSTUP_INIT_SKIP_PATH_CHECK=yes",
+		"curl --proto '=https' --tlsv1.2 -fsSL https://sh.rustup.rs -o rustup-init.sh",
+		"sh rustup-init.sh -y --no-modify-path --profile minimal --default-toolchain @VERSION@",
+		"mkdir -p \"$SILK_TOOL_PREFIX/silk-marker\"",
+		"printf '%s\\n' \"$GITHUB_JOB\" > \"$RUST_MARKER\""
+	],
+	"check": [
+		"actual=\"$(\"$SILK_TOOL_PREFIX/cargo/bin/rustc\" --version)\"",
+		"echo \"expected: rustc @VERSION@\"",
+		"echo \"actual:   $actual\"",
+		"case \"$actual\" in \"rustc @VERSION@ \"*) ;; *) exit 1 ;; esac",
+		"\"$SILK_TOOL_PREFIX/cargo/bin/cargo\" --version"
+	],
+	"path": ["cargo/bin"],
+	"env": {
+		"CARGO_HOME": { "path": "cargo" },
+		"RUSTUP_HOME": { "path": "rustup" },
+		"RUST_MARKER": { "path": "silk-marker/built-by" }
+	},
+	"timeoutSeconds": 900
+}

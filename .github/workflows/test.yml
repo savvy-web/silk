@@ -18,11 +18,34 @@ env:
   TURBO_TELEMETRY_DISABLED: "1"
   DO_NOT_TRACK: "1"
 
+# Every job below installs this repository first. While the kit is linked from a developer's machine (`file:`
+# overrides in `pnpm-workspace.yaml`, the usual state on `dev` during a dogfood round) the install cannot work on a
+# runner, so `link` reads the tree and the jobs below are withheld (skipped, with a notice and a job summary that name
+# the linked packages) instead of failing for a reason that says nothing about the code. `Local Test` runs the
+# committed bundle and stays the check. With no link, nothing here changes.
 jobs:
+  link:
+    name: Kit link
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      linked: ${{ steps.link.outputs.linked }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Look for a local kit link
+        id: link
+        run: bash lib/scripts/kit-link.sh "the unit suite, lint, the typecheck, dist freshness and schema freshness (none of them can install)"
+
   test:
     name: Test
+    needs: link
+    if: ${{ needs.link.outputs.linked != 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -31,6 +54,11 @@ jobs:
         uses: savvy-web/silk-runtime-action@v1
         with:
           install-deps: "true"
+
+      # Every package's dist/prod, so the e2e harness and the plugin build read real
+      # bundles and API Extractor's CI-fatal findings fail here.
+      - name: Build the workspace
+        run: pnpm ci:build
 
       - name: Typecheck
         run: pnpm typecheck
@@ -54,8 +82,14 @@ jobs:
       - name: Validate the action config and the committed bundles
         run: pnpm validate
 
+      # The pluginfinity source against its committed Claude Code and Copilot builds.
+      - name: Check the committed plugin builds
+        run: pnpm --filter @savvy-web/ai-plugins run build:check
+
   dist-freshness:
     name: dist freshness
+    needs: link
+    if: ${{ needs.link.outputs.linked != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -67,7 +101,7 @@ jobs:
         with:
           install-deps: "true"
 
-      # `dist/` and `.github/actions/local/` are COMMITTED — the runner executes
+      # `action/dist/` and `.github/actions/local/` are COMMITTED — the runner executes
       # them, not `src/`. vitest runs source, so the suite can never see a stale
       # bundle: without this gate a merged source change ships an action that
       # still behaves like the previous commit, and nothing reports it.
@@ -76,15 +110,17 @@ jobs:
 
       - name: Fail if the committed bundles are stale
         run: |
-          if ! git diff --quiet --exit-code -- dist .github/actions/local; then
-            echo "::error::dist/ or .github/actions/local/ is out of date. Run \`pnpm build\` and commit the result."
-            git --no-pager diff --stat -- dist .github/actions/local
+          if ! git diff --quiet --exit-code -- action/dist .github/actions/local; then
+            echo "::error::action/dist/ or .github/actions/local/ is out of date. Run \`pnpm build\` and commit the result."
+            git --no-pager diff --stat -- action/dist .github/actions/local
             exit 1
           fi
           echo "Committed bundles match a fresh build."
 
   schema-freshness:
     name: schema freshness
+    needs: link
+    if: ${{ needs.link.outputs.linked != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

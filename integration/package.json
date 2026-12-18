@@ -1,0 +1,17 @@
+{
+	"name": "@integration/silk",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"scenarios": "node src/bin.ts",
+		"types:check": "effect-tsgo tsc --noEmit"
+	},
+	"devDependencies": {
+		"@effect/platform-node": "catalog:effected",
+		"@effect/vitest": "catalog:effected",
+		"@effected/github": "catalog:effected",
+		"@types/node": "catalog:effected",
+		"effect": "catalog:effected",
+		"typescript": "catalog:effected"
+	}
+}

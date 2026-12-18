@@ -1,0 +1,214 @@
+/**
+ * Installing one runtime: resolve where it comes from, settle the digest its archive is checked against, provision it
+ * in the runner's tool cache, and prove the binary answers with the version asked for.
+ *
+ * @remarks
+ * Four steps, in order:
+ *
+ * 1. **Resolve.** `RuntimeDistribution.resolveResult` (from the kit's
+ *    `@effected/runtimes/distribution` subpath, which carries no resolver, no
+ *    HTTP code and no release data) maps the runtime, its exact version and the
+ *    host to an archive: `url`, `format`, `subdirectory` and `binary`, and where the publisher's
+ *    checksum for it is (`checksum`, when the publisher ships one). A version
+ *    or host it has no archive for fails here, before anything is provisioned or asked for.
+ * 2. **Digest.** `runtimeDigest` settles the SHA-256 the archive is checked against: the plan's own `sha256` when it
+ *    gave one (no request is sent, whatever the publisher ships), else the publisher's, which the kit's
+ *    `RuntimeChecksum.sha256` (`@effected/runtimes/checksum`, over the runtime's `HttpClient`) fetches. A publisher that
+ *    ships none is no digest and no message. A file that cannot be fetched (`network`, `timeout`, `status`,
+ *    `too-large`; the kit retries the transient ones, about 32 seconds in the worst case) is one warning and no digest:
+ *    the runtime is installed unverified, as it was before this step existed. A file that arrives and is wrong
+ *    (`malformed`, `missing`, `ambiguous`) is no digest the action can trust, so setup fails before anything is
+ *    provisioned.
+ * 3. **Provision.** `ToolInstaller.provisionArchive` finds the runner's tool cache entry first and downloads only on
+ *    a miss. A hit counts only when the binary is a regular file inside the entry, so a cache entry without it is
+ *    installed again, and, under a digest, only when the entry's integrity record holds that digest: a runtime the
+ *    runner image ships has no record, so it is downloaded again, checked and installed over. The tool name is the
+ *    runtime's name. The `sha256` key is left out of the call when there is no digest, and `verified` in the answer
+ *    is the kit's and nothing this module works out.
+ * 4. **Probe.** `<binDir>/<binary> --version` runs by absolute path in a neutral directory (`setup/probe.ts`: the
+ *    action's inputs, state, credentials and runner command files withheld, at most 1 KiB read,
+ *    30 seconds, `SIGTERM` then `SIGKILL`), and the version it reports must be the one asked for.
+ *    Whatever the cache or the network handed over, a binary that does not say it is that
+ *    version is not put on `PATH`.
+ *
+ * **What a failure or a warning says.** Every message is fixed text plus the plan's runtime
+ * name and version, the host and, for a failed provision, the kit's own
+ * `ToolInstaller.show` line for the error (`reason.ts`: the reason, the subject
+ * quoted with a URL's userinfo, query and fragment removed, and the HTTP status
+ * of a download that failed), and, for a checksum file, the kit's `reason` literal and an HTTP status. It never
+ * carries a child's `stderr`, a `cause`, a response body, a line of the checksum file, a digest it held or a URL.
+ * The version a probe reported is named only when it has the shape of an exact version (`EXACT_VERSION`); anything
+ * else is "could not be read", so a hostile `--version` cannot put its own text in the log.
+ *
+ * Imports nothing from `bot/`, `steps/` or `program.ts`.
+ *
+ * @module setup/runtimes
+ */
+
+import { ToolInstaller } from "@effected/github-actions";
+import type { ChecksumFetchError } from "@effected/runtimes/checksum";
+import { RuntimeChecksum } from "@effected/runtimes/checksum";
+import type { DistributionError } from "@effected/runtimes/distribution";
+import { RuntimeDistribution } from "@effected/runtimes/distribution";
+import { Effect, Option, Result } from "effect";
+import type { HttpClient } from "effect/http";
+import type { ChildProcessSpawner } from "effect/process";
+import type { RuntimeName, SetupRuntime } from "../contract/setup.js";
+import { SetupError } from "./error.js";
+import type { Host } from "./host.js";
+import type { ProbeLimits } from "./probe.js";
+import { DEFAULT_PROBE_LIMITS, exactVersion, linesOf, verifyVersion } from "./probe.js";
+import { installerFailed, onHost } from "./reason.js";
+
+/** A runtime that was installed, and where its executable is. */
+export interface InstalledRuntime {
+	readonly name: RuntimeName;
+	readonly version: string;
+	/** The directory whose executables belong on `PATH`. */
+	readonly binDir: string;
+	/** The kit's answer: true only when the archive was checked against a digest (a fresh download or a record that holds it). */
+	readonly verified: boolean;
+}
+
+/** The runtime's name and exact version, as the messages name it. */
+const named = (runtime: SetupRuntime): string => `${runtime.name} ${runtime.version}`;
+
+/** A failed install, as the setup phase reports it. */
+const failed = (message: string): SetupError => new SetupError({ component: "runtimes", message });
+
+/** Why a distribution could not be resolved: the version or the host is the problem, and which one. */
+const unresolvable = (runtime: SetupRuntime, host: Host, error: DistributionError): SetupError => {
+	const subject = `Cannot install ${named(runtime)} on ${onHost(host)}`;
+	switch (error._tag) {
+		case "InvalidVersionError":
+			return failed(`${subject}: the version is not valid.`);
+		case "UnsupportedVersionError":
+			return failed(`${subject}: the version is not supported (${error.reason}).`);
+		case "UnsupportedHostError":
+			return failed(`${subject}: the host is not supported for this version.`);
+	}
+};
+
+/** What the fetch of the publisher's checksum file says when it failed: the reason, and the status when the server gave one. */
+const fetchProblem = (error: ChecksumFetchError): string =>
+	error.status === undefined ? error.reason : `${error.reason}, HTTP ${error.status}`;
+
+/**
+ * The SHA-256 the runtime's archive is checked against: the plan's own, else the publisher's.
+ *
+ * @remarks
+ * A `sha256` in the plan is used as it is and nothing is requested. Without one, the publisher's checksum file is
+ * fetched through the kit's `RuntimeChecksum.sha256`, which answers `None`, with no request, for a release the publisher
+ * ships no checksum for. A file that cannot be fetched is one warning and `None` (the install goes on unverified); a
+ * file that arrives and does not name exactly one digest for the archive fails with a `SetupError` for the `runtimes`
+ * component. Exported so the retries and the timeout, which take seconds on a real clock, can be tested on `TestClock`.
+ */
+export const runtimeDigest = (
+	runtime: SetupRuntime,
+	host: Host,
+	distribution: RuntimeDistribution,
+): Effect.Effect<Option.Option<string>, SetupError, HttpClient.HttpClient> =>
+	runtime.sha256 !== undefined
+		? Effect.succeed(Option.some(runtime.sha256))
+		: RuntimeChecksum.sha256(distribution).pipe(
+				Effect.catchTag("ChecksumFetchError", (error) =>
+					Effect.as(
+						Effect.logWarning(
+							`The publisher's checksum for ${named(runtime)} on ${onHost(host)} could not be fetched (${fetchProblem(error)}), so the archive is installed without being checked against one.`,
+						),
+						Option.none<string>(),
+					),
+				),
+				Effect.catchTag("ChecksumFileError", (error) =>
+					Effect.fail(
+						failed(
+							`Cannot install ${named(runtime)} on ${onHost(host)}: the publisher's checksum file does not name exactly one digest for the archive (${error.reason}).`,
+						),
+					),
+				),
+			);
+
+/**
+ * The version a runtime's `--version` output states, when it has the shape that
+ * runtime prints and the version is an exact one.
+ *
+ * @remarks
+ * `node` prints `v<version>` and nothing else; `bun` prints `<version>` and
+ * nothing else; `deno` prints `deno <version> (...)` on its first line and more
+ * lines after it. One trailing newline is allowed. Anything else, including a
+ * version followed by text, is `None`.
+ */
+const reportedVersion = (name: RuntimeName, text: string): Option.Option<string> => {
+	const lines = linesOf(text);
+	const first = lines[0] ?? "";
+	const candidate = ((): string | undefined => {
+		switch (name) {
+			case "node":
+				return lines.length === 1 && first.startsWith("v") ? first.slice(1) : undefined;
+			case "bun":
+				return lines.length === 1 ? first : undefined;
+			case "deno":
+				return /^deno (\S+)(?: \(.*\))?$/u.exec(first)?.[1];
+		}
+	})();
+	return exactVersion(candidate);
+};
+
+/**
+ * Installs one runtime for this host: resolves its archive, settles the digest it is checked against, provisions it in
+ * the tool cache, and checks the binary reports the version asked for.
+ *
+ * @remarks
+ * `environment` is the action's whole environment (`ActionEnvironment`'s
+ * `all`), read once by the caller: the probe's own environment is that, with
+ * the action's inputs, state and credentials removed, and `cwd` is the directory
+ * it runs in (the runner's temp directory, never the plan's repository). Fails with a
+ * `SetupError` for the `runtimes` component. See the module doc for what a
+ * message may carry.
+ */
+export const installRuntime = (
+	runtime: SetupRuntime,
+	host: Host,
+	environment: Readonly<Record<string, string>>,
+	cwd: string,
+	limits: ProbeLimits = DEFAULT_PROBE_LIMITS,
+): Effect.Effect<
+	InstalledRuntime,
+	SetupError,
+	ToolInstaller | ChildProcessSpawner.ChildProcessSpawner | HttpClient.HttpClient
+> =>
+	Effect.gen(function* () {
+		const distribution = yield* Result.match(
+			RuntimeDistribution.resolveResult(runtime.name, { version: runtime.version, os: host.platform, arch: host.arch }),
+			{
+				onFailure: (error) => Effect.fail(unresolvable(runtime, host, error)),
+				onSuccess: Effect.succeed,
+			},
+		);
+		const sha256 = yield* runtimeDigest(runtime, host, distribution);
+		const installer = yield* ToolInstaller;
+		// Field by field, never a spread: the distribution also names where the publisher's checksum is published
+		// (`checksum`, since `@effected/runtimes` 0.23.0), which is no option of the installer's. `runtimeDigest` read it.
+		const { url, format, binary, subdirectory } = distribution;
+		const { binDir, verified } = yield* installer
+			.provisionArchive({
+				tool: runtime.name,
+				version: runtime.version,
+				url,
+				format,
+				binary,
+				...(subdirectory === undefined ? {} : { subdirectory }),
+				...(Option.isNone(sha256) ? {} : { sha256: sha256.value }),
+			})
+			.pipe(Effect.mapError((error) => failed(installerFailed(runtime.name, runtime.version, host, error))));
+		yield* verifyVersion(`${binDir}/${distribution.binary}`, {
+			host,
+			environment,
+			cwd,
+			limits,
+			subject: `The installed ${named(runtime)} for ${onHost(host)}`,
+			parse: (text) => reportedVersion(runtime.name, text),
+			expected: runtime.version,
+		}).pipe(Effect.mapError(failed));
+		return { name: runtime.name, version: runtime.version, binDir, verified };
+	});

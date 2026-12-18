@@ -27,17 +27,22 @@ export interface PhaseReport {
 const observedOf = (run: CheckRunRef): string =>
 	run.status === "completed" ? (run.conclusion ?? "completed") : run.status;
 
+/** The newest run (highest id) of each check name. */
+export const newestByName = (runs: ReadonlyArray<CheckRunRef>): Map<string, CheckRunRef> => {
+	const newest = new Map<string, CheckRunRef>();
+	for (const run of runs) {
+		const seen = newest.get(run.name);
+		if (seen === undefined || run.id > seen.id) newest.set(run.name, run);
+	}
+	return newest;
+};
+
 /**
  * Judges the bot's check runs on `headSha`: only runs on that commit count, the newest (highest id) per name; every
  * expected name must carry its conclusion, and any other bot run fails the phase as unexpected.
  */
 export const evaluateChecks = (expect: Expectation, headSha: string, runs: ReadonlyArray<CheckRunRef>): PhaseReport => {
-	const newest = new Map<string, CheckRunRef>();
-	for (const run of runs) {
-		if (run.headSha !== headSha) continue;
-		const seen = newest.get(run.name);
-		if (seen === undefined || run.id > seen.id) newest.set(run.name, run);
-	}
+	const newest = newestByName(runs.filter((run) => run.headSha === headSha));
 	const expectations: Array<ExpectationResult> = [];
 	for (const [name, expected] of Object.entries(expect.checks)) {
 		const run = newest.get(name);

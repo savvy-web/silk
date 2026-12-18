@@ -42,9 +42,9 @@ jobs:
           SILK_BOT_APP_ID: ${{ secrets.SILK_BOT_APP_ID }}
           SCENARIOS: ${{ inputs.scenarios }}
         run: |
-          # SCENARIOS is split into names on purpose.
-          # shellcheck disable=SC2086
-          pnpm --filter @integration/silk run scenarios run $SCENARIOS --report "$GITHUB_WORKSPACE/integration-report.json"
+          # Split SCENARIOS into names without letting the shell expand a glob in it.
+          read -r -a names <<< "${SCENARIOS:-}"
+          pnpm --filter @integration/silk run scenarios run "${names[@]}" --report "$GITHUB_WORKSPACE/integration-report.json"
 
       - name: Upload the report
         if: always()

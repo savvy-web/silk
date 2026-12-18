@@ -16,7 +16,7 @@ A run works like this:
 1. Read the repository's current `main`.
 2. Build one commit with the overlay through the GitHub API, so GitHub signs it. The commit carries a `Signed-off-by` trailer unless the scenario sets `"signoff": false`.
 3. Point a fresh branch `scenario/<name>/<run id>` at that commit, and open a pull request into `main`.
-4. Wait for the bot's `Savvy Web` check run on that commit to complete. The default deadline is 600 seconds per phase.
+4. Wait for the bot's `Savvy Web` check run on that commit to complete, then up to 30 seconds more for the bot's other checks to complete. A check still open after that is judged as it stands. The default deadline is 600 seconds per phase.
 5. Compare every check run the bot App created on that commit with the expectation.
 6. Close the pull request and delete the branch, whatever happened.
 

@@ -142,6 +142,41 @@ describe("ScenarioHost.awaitChecks", () => {
 		}).pipe(Effect.provide(host(calls, answer)));
 	});
 
+	it.effect("waits for the bot's other checks to complete after Savvy Web does", () => {
+		const calls = fresh();
+		let polls = 0;
+		const answer = () => {
+			polls++;
+			return [
+				runRef("Savvy Web", "completed", "success", 2),
+				polls < 2 ? runRef("Markdown", "in_progress", null, 3) : runRef("Markdown", "completed", "success", 3),
+			];
+		};
+		return Effect.gen(function* () {
+			const fiber = yield* Effect.forkChild((yield* ScenarioHost).awaitChecks(REPO, NEW_SHA, "600 seconds"));
+			yield* TestClock.adjust("15 seconds");
+			const runs = yield* Fiber.join(fiber);
+			expect(runs.find((r) => r.name === "Markdown")?.status).toBe("completed");
+			expect(polls).toBe(2);
+		}).pipe(Effect.provide(host(calls, answer)));
+	});
+
+	it.effect("stops waiting for a check that never completes once the settle window passes", () => {
+		const calls = fresh();
+		let polls = 0;
+		const answer = () => {
+			polls++;
+			return [runRef("Savvy Web", "completed", "success", 2), runRef("Markdown", "in_progress", null, 3)];
+		};
+		return Effect.gen(function* () {
+			const fiber = yield* Effect.forkChild((yield* ScenarioHost).awaitChecks(REPO, NEW_SHA, "600 seconds"));
+			yield* TestClock.adjust("60 seconds");
+			const runs = yield* Fiber.join(fiber);
+			expect(runs.find((r) => r.name === "Markdown")?.status).toBe("in_progress");
+			expect(polls).toBeLessThanOrEqual(4);
+		}).pipe(Effect.provide(host(calls, answer)));
+	});
+
 	it.effect("fails at the deadline when Savvy Web never completes", () => {
 		const calls = fresh();
 		return Effect.gen(function* () {

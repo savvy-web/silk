@@ -40,7 +40,7 @@
 		"@types/node": "catalog:effected",
 		"effect": "catalog:effected",
 		"esbuild": "^0.28.2",
-		"fast-check": "^4.11.0",
+		"fast-check": "^5.0.1",
 		"tsx": "catalog:effected",
 		"typescript": "catalog:effected",
 		"vitest": "catalog:vitest"

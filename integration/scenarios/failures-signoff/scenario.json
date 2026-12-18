@@ -14,7 +14,7 @@
 				"checks": {
 					"Savvy Web": "failure",
 					"PR Title": "success",
-					"Conventional Commits": "success",
+					"Conventional Commits": "failure",
 					"DCO": "failure",
 					"Markdown": "success",
 					"Code Quality": "success",

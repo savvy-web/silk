@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { PublishTarget } from "@effected/workspaces/schema";
 import { Option, Schema } from "effect";
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { AnalyzedWorkspace, SilkPublishConfig, WorkspaceAnalysis } from "../../src/index.js";
 
 describe("SilkPublishConfig", () => {
@@ -334,8 +334,8 @@ describe("Arbitrary (property-based tests)", () => {
 				}),
 		);
 
-	it("isReleasable always equals released field", () => {
-		fc.assert(
+	it("isReleasable always equals released field", async () => {
+		await fc.assert(
 			fc.property(arbWorkspace, (ws) => {
 				expect(ws.isReleasable).toBe(ws.released);
 			}),
@@ -343,8 +343,8 @@ describe("Arbitrary (property-based tests)", () => {
 		);
 	});
 
-	it("isRoot always equals root field", () => {
-		fc.assert(
+	it("isRoot always equals root field", async () => {
+		await fc.assert(
 			fc.property(arbWorkspace, (ws) => {
 				expect(ws.isRoot).toBe(ws.root);
 			}),
@@ -352,8 +352,8 @@ describe("Arbitrary (property-based tests)", () => {
 		);
 	});
 
-	it("isPublishable always equals publishable field", () => {
-		fc.assert(
+	it("isPublishable always equals publishable field", async () => {
+		await fc.assert(
 			fc.property(arbWorkspace, (ws) => {
 				expect(ws.isPublishable).toBe(ws.publishable);
 			}),
@@ -361,8 +361,8 @@ describe("Arbitrary (property-based tests)", () => {
 		);
 	});
 
-	it("isFixed is true iff fixed array is non-empty", () => {
-		fc.assert(
+	it("isFixed is true iff fixed array is non-empty", async () => {
+		await fc.assert(
 			fc.property(arbWorkspace, (ws) => {
 				expect(ws.isFixed).toBe(ws.fixed.length > 0);
 			}),
@@ -370,8 +370,8 @@ describe("Arbitrary (property-based tests)", () => {
 		);
 	});
 
-	it("isLinked is true iff linked array is non-empty", () => {
-		fc.assert(
+	it("isLinked is true iff linked array is non-empty", async () => {
+		await fc.assert(
 			fc.property(arbWorkspace, (ws) => {
 				expect(ws.isLinked).toBe(ws.linked.length > 0);
 			}),
@@ -379,8 +379,8 @@ describe("Arbitrary (property-based tests)", () => {
 		);
 	});
 
-	it("toString returns name@version.current", () => {
-		fc.assert(
+	it("toString returns name@version.current", async () => {
+		await fc.assert(
 			fc.property(arbWorkspace, (ws) => {
 				expect(ws.toString()).toBe(`${ws.name}@${ws.version.current}`);
 			}),
@@ -388,8 +388,8 @@ describe("Arbitrary (property-based tests)", () => {
 		);
 	});
 
-	it("publishableWorkspaces only contains publishable workspaces", () => {
-		fc.assert(
+	it("publishableWorkspaces only contains publishable workspaces", async () => {
+		await fc.assert(
 			fc.property(arbAnalysis, (analysis) => {
 				for (const ws of analysis.publishableWorkspaces) {
 					expect(ws.publishable).toBe(true);
@@ -399,8 +399,8 @@ describe("Arbitrary (property-based tests)", () => {
 		);
 	});
 
-	it("releasableWorkspaces only contains released workspaces", () => {
-		fc.assert(
+	it("releasableWorkspaces only contains released workspaces", async () => {
+		await fc.assert(
 			fc.property(arbAnalysis, (analysis) => {
 				for (const ws of analysis.releasableWorkspaces) {
 					expect(ws.released).toBe(true);
@@ -410,8 +410,8 @@ describe("Arbitrary (property-based tests)", () => {
 		);
 	});
 
-	it("findWorkspace returns Some iff name exists in workspaces", () => {
-		fc.assert(
+	it("findWorkspace returns Some iff name exists in workspaces", async () => {
+		await fc.assert(
 			fc.property(arbAnalysis, (analysis) => {
 				for (const ws of analysis.workspaces) {
 					expect(Option.isSome(analysis.findWorkspace(ws.name))).toBe(true);
@@ -422,8 +422,8 @@ describe("Arbitrary (property-based tests)", () => {
 		);
 	});
 
-	it("AnalyzedWorkspace.publishable static filters correctly", () => {
-		fc.assert(
+	it("AnalyzedWorkspace.publishable static filters correctly", async () => {
+		await fc.assert(
 			fc.property(arbAnalysis, (analysis) => {
 				const filtered = AnalyzedWorkspace.publishable(analysis.workspaces);
 				expect(filtered.length).toBe(analysis.publishableWorkspaces.length);

@@ -2,7 +2,7 @@
 	"name": "@savvy-web/silk",
 	"version": "5.1.21",
 	"private": true,
-	"description": "The single Silk Suite dev-tooling package — changeset, commitlint, lint, and biome conventions",
+	"description": "The single Silk Suite dev-tooling package \u2014 changeset, commitlint, lint, and biome conventions",
 	"homepage": "https://github.com/savvy-web/silk/tree/main/packages/silk#readme",
 	"bugs": {
 		"url": "https://github.com/savvy-web/silk/issues"
@@ -23,6 +23,7 @@
 	"exports": {
 		"./changesets/markdownlint": "./src/changesets/markdownlint.ts",
 		"./changelog": "./src/changelog/index.ts",
+		"./changesets/changelog": "./src/changesets/changelog.ts",
 		"./commitlint": "./src/commitlint/index.ts",
 		"./lint": "./src/lint/index.ts",
 		"./biome": "./public/biome/silk.json",

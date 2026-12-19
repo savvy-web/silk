@@ -87,7 +87,7 @@ describe("loadScenarios", () => {
 			expect(loaded?.repository.fullName).toBe("savvy-web/silk-scenario-single");
 			const files = [...(loaded?.overlay ?? [])].sort((a, b) => a.path.localeCompare(b.path));
 			expect(files).toEqual([
-				{ path: "bin/run.sh", content: "#!/bin/sh\necho ok\n", mode: "100755" },
+				{ path: "bin/run", content: "#!/bin/sh\necho ok\n", mode: "100755" },
 				{ path: "note.md", content: "# Scenario note\n", mode: "100644" },
 			]);
 		}).pipe(Effect.provide(NodeFileSystem.layer)),

@@ -124,29 +124,6 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 			value: ["@effected/pnpm-plugin-effected", "@vitest-agent/pnpm-plugin-vitest-agent"],
 			strategy: "merge",
 		},
-		peerDependencyRules: {
-			allowedVersions: {
-				"@typescript/vfs>typescript": "^5.5.0 || ^6.0.0 || ^7.0.0 || ^7.1.0-beta",
-				"@commitlint/load>typescript": "^5.5.0 || ^6.0.0 || ^7.0.0 || ^7.1.0-beta",
-				"@shikijs/twoslash>typescript": "^5.5.0 || ^6.0.0 || ^7.0.0 || ^7.1.0-beta",
-				"tsdown>typescript": "^5.5.0 || ^6.0.0 || ^7.0.0 || ^7.1.0-beta",
-				"twoslash-vue>typescript": "^5.5.0 || ^6.0.0 || ^7.0.0 || ^7.1.0-beta",
-				"twoslash>typescript": "^5.5.0 || ^6.0.0 || ^7.0.0 || ^7.1.0-beta",
-				"cosmiconfig>typescript": "^5.5.0 || ^6.0.0 || ^7.0.0 || ^7.1.0-beta",
-				"vue>typescript": "^5.5.0 || ^6.0.0 || ^7.0.0 || ^7.1.0-beta",
-			},
-			ignoreMissing: [
-				"@changesets/cli",
-				"@commitlint/cli",
-				"@commitlint/config-conventional",
-				"husky",
-				"lint-staged",
-				"markdownlint-cli2",
-				"markdownlint-cli2-formatter-codequality",
-				"tsx",
-				"turbo",
-			],
-		},
 	},
 	publicHoistPattern: {
 		excludeByRepo: {
@@ -183,18 +160,6 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 	},
 	strictDepBuilds: true,
 	blockExoticSubdeps: true,
-	peerDependencyRules: {
-		allowedVersions: {
-			"@typescript/vfs>typescript": "^5.5.0 || ^6.0.0 || ^7.0.0 || ^7.1.0-beta",
-			"@commitlint/load>typescript": "^5.5.0 || ^6.0.0 || ^7.0.0 || ^7.1.0-beta",
-			"@shikijs/twoslash>typescript": "^5.5.0 || ^6.0.0 || ^7.0.0 || ^7.1.0-beta",
-			"tsdown>typescript": "^5.5.0 || ^6.0.0 || ^7.0.0 || ^7.1.0-beta",
-			"twoslash-vue>typescript": "^5.5.0 || ^6.0.0 || ^7.0.0 || ^7.1.0-beta",
-			"twoslash>typescript": "^5.5.0 || ^6.0.0 || ^7.0.0 || ^7.1.0-beta",
-			"cosmiconfig>typescript": "^5.5.0 || ^6.0.0 || ^7.0.0 || ^7.1.0-beta",
-			"vue>typescript": "^5.5.0 || ^6.0.0 || ^7.0.0 || ^7.1.0-beta",
-		},
-	},
 });
 
 export default plugin;

@@ -1,5 +1,50 @@
 # @savvy-web/pnpm-plugin-silk
 
+## 6.0.0
+
+### Breaking Changes
+
+- Silk now ships from one repository, `savvy-web/silk`, and every package, the GitHub Action and the agent plugin release together at one version, starting at 6.0.0.
+
+- The action is used as `savvy-web/silk@<ref>`; its `action.yml` sits at the repository root.
+
+- `@savvy-web/silk-effects` is renamed `@savvy-web/silk-engine`.
+
+- `@savvy-web/templates` is folded into `@savvy-web/silk-core`, which now runs in a Cloudflare Worker with no Node built-ins.
+
+- `@savvy-web/changelog` is replaced by the `@savvy-web/silk/changelog` export. Point `.changeset/config.json`'s `changelog` at `"@savvy-web/silk/changelog"`; `savvy init` writes it and `savvy check` still accepts the old id.
+
+- The interactive commit prompt and the commitlint `emojis` option are removed.
+
+- The action's JSON Schema documents move to `https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/`: `plan.json`, and `action.json`, one document for both events and the run result, which replaces `silk-event` and `silk-result`. Every payload's `$schema` names the new URL.
+
+### Features
+
+- `savvy commit lint` checks a message in-process with the Silk commit rules, now in `@savvy-web/silk-core` as `SilkCommitRules`, instead of spawning commitlint.
+- `SilkConfig` in `@savvy-web/silk-core` is the schema of a repository's `.config/silk.toml`, starting with a `[commit]` table, published as `schemas/6.0/config.json`. [#12][#12]
+
+### Bug Fixes
+
+- The plugin now builds on rolldown-pnpm-config 4.3.0, whose hook is bundled into the published pnpmfile. A setting the plugin manages now applies even where pnpm would otherwise hand the hook its own default for that key. A key the repository sets itself, in `pnpm-workspace.yaml`, the global `config.yaml` or a `pnpm_config_*` variable, still wins.
+- The managed `publicHoistPattern` list now replaces pnpm's default list instead of adding to it.
+- The plugin no longer sets `peerDependencyRules`, which pnpm 12 deprecates and pnpm 13 does not read. Its rules widened the `typescript` peer for packages silk does not manage: the rspress and twoslash packages now come with tsdoctor's pnpm plugin, and `tsdown` comes with `@effected/plugin`. The packages silk installs need no such rule. [#12][#12]
+
+### Maintenance
+
+#### Updates 5 catalog:silk versions
+
+- `@savvy-web/cli` ^3.9.14 -> ^6.0.0 (peer ^6.0.0)
+- `@savvy-web/mcp` ^3.7.8 -> ^6.0.0 (peer ^6.0.0)
+- `@savvy-web/silk` ^5.1.22 -> ^6.0.0 (peer ^6.0.0)
+- `@savvy-web/silk-core` ^0.7.5 -> ^6.0.0 (peer ^6.0.0)
+- `@savvy-web/silk-engine` ^15.0.5 -> ^6.0.0 (peer ^6.0.0) [#12][#12]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#12]: https://github.com/savvy-web/silk/pull/12
+
 ## 0.57.9
 
 ### Maintenance

@@ -931,7 +931,7 @@ importers:
         specifier: catalog:effected
         version: 26.6.12
       rolldown-pnpm-config:
-        specifier: ^4.2.9
+        specifier: ^4.3.0
         version: 4.3.0(@effected/markdown-lint@0.5.7(@effected/toml@0.24.0(effect@4.2.1))(effect@4.2.1))(@effected/markdown@0.43.0(@effected/jsonc@0.27.0(effect@4.2.1))(@effected/toml@0.24.0(effect@4.2.1))(@effected/yaml@0.34.2(effect@4.2.1))(effect@4.2.1))(@types/react@19.3.4)(redis@6.4.0)(rolldown@1.5.1)
       typescript:
         specifier: catalog:effected

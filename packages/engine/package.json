@@ -76,8 +76,7 @@
 	"publishConfig": {
 		"access": "public",
 		"targets": {
-			"npm": true,
-			"github": true
+			"npm": true
 		}
 	}
 }

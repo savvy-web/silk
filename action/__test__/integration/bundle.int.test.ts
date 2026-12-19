@@ -1644,7 +1644,8 @@ describe("dist/ runs a plan's commands", () => {
 				// (an operation's own env is the one way to put it there), and the same `env`
 				// does see what a command is meant to.
 				{ id: "guard-control", command: CREDENTIAL_GUARD, env: { INPUT_PROBE: "x" } },
-				{ id: "control", command: "env | grep -q -E '^(RUNNER_OS=|GITHUB_WORKSPACE=)'" },
+				// Not `grep -q`: under `pipefail` its early exit can end the pipeline 141 (see CREDENTIAL_GUARD).
+				{ id: "control", command: "env | grep -E '^(RUNNER_OS=|GITHUB_WORKSPACE=)' > /dev/null" },
 			],
 			{
 				runner: {

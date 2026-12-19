@@ -35,7 +35,7 @@ catalogs:
     markdownlint-cli2-formatter-codequality: ^0.0.8
     turbo: ^2.11.13
 configDependencies:
-  "@effected/pnpm-plugin-effected": 0.29.16
+  "@effected/pnpm-plugin-effected": 0.30.0
   "@okfit/pnpm-plugin-okfit": 0.1.12
   "@tsdoctor/pnpm-plugin-tsdoctor": 0.2.14
   "@vitest-agent/pnpm-plugin-vitest-agent": 1.0.7

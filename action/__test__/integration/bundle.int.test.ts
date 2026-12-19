@@ -1,12 +1,11 @@
-import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 import { assert, describe, it } from "@effect/vitest";
 import { ToolInstaller } from "@effected/github-actions";
-import { Schema } from "effect";
+import { AjvInstanceValidator, InstanceValidator } from "@effected/plugin/testing/schema";
+import { Effect, Schema } from "effect";
 import { ActionIdentity, PlanIdentity } from "../../src/contract/identity.js";
 import { manifest, runnerInputs } from "../utils/action-manifest.js";
 import { startFakeBot } from "../utils/fake-bot.js";
@@ -56,8 +55,6 @@ const committedDocument = JSON.parse(readFileSync(`${workspaceRoot}schemas/${Act
 	readonly $defs: Record<string, { readonly required: ReadonlyArray<string> }>;
 };
 
-const exec = promisify(execFile);
-
 // The runtime's archive is checked against a digest, the plan's own or else the publisher's, which a bundle cannot be
 // given a fake for (the request would leave the machine). So every plan here that names a runtime gives this `sha256`,
 // and a seeded entry holds the integrity record of it, as one the kit installed would: without the record the kit
@@ -65,29 +62,39 @@ const exec = promisify(execFile);
 // its runtimes are installed gives it too, so no later change to the order of setup's early checks can send a request.
 const NODE_DIGEST = "d".repeat(64);
 
+/** The committed schema documents, keyed by the `$id` a payload names in its `$schema`. */
+const committedDocuments: ReadonlyMap<string, Record<string, unknown>> = new Map(
+	readdirSync(join(workspaceRoot, "schemas/6.0"))
+		.filter((name) => name.endsWith(".json"))
+		.map((name) => {
+			const document = JSON.parse(readFileSync(join(workspaceRoot, "schemas/6.0", name), "utf8")) as Record<
+				string,
+				unknown
+			>;
+			return [String(document.$id), document] as const;
+		}),
+);
+
 /**
  * Asserts that a payload conforms to the committed document its own `$schema`
- * names, by running `effected schema validate` over it.
+ * names, with the engine `effected schema validate` runs, in process.
  *
  * @remarks
- * Gated on the command's exit code, which is the contract; the JSON report is
+ * Gated on an empty findings list, which is the contract; the findings are
  * read only to say what failed.
  */
 const assertConforms = async (payload: unknown, label: string): Promise<void> => {
-	const directory = mkdtempSync(join(tmpdir(), "action-payload-"));
-	try {
-		const file = join(directory, "payload.json");
-		writeFileSync(file, JSON.stringify(payload));
-		try {
-			await exec(`${repoRoot}node_modules/.bin/effected`, ["schema", "validate", file, "--format", "json"], {
-				cwd: repoRoot,
-			});
-		} catch (error) {
-			const stdout = (error as { readonly stdout?: string }).stdout ?? "";
-			assert.fail(`${label} does not conform to the committed document it names: ${stdout}`);
-		}
-	} finally {
-		rmSync(directory, { recursive: true, force: true });
+	const named = (payload as { readonly $schema?: unknown }).$schema;
+	const document = typeof named === "string" ? committedDocuments.get(named) : undefined;
+	assert.isDefined(document, `${label} names no committed document: ${String(named)}`);
+	const findings = await Effect.runPromise(
+		Effect.gen(function* () {
+			const validator = yield* InstanceValidator;
+			return yield* validator.validate(document as Record<string, unknown>, payload);
+		}).pipe(Effect.provide(AjvInstanceValidator.layer)),
+	);
+	if (findings.length > 0) {
+		assert.fail(`${label} does not conform to the committed document it names: ${JSON.stringify(findings)}`);
 	}
 };
 

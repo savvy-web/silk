@@ -1,5 +1,11 @@
 # @savvy-web/ai-plugins
 
+## 6.0.2
+
+### Maintenance
+
+- Released in lockstep with `@savvy-web/pnpm-plugin-silk@6.0.2`, `@savvy-web/silk-engine@6.0.2` (fixed version group).
+
 ## 6.0.1
 
 ### Bug Fixes

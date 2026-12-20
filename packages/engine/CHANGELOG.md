@@ -1,5 +1,21 @@
 # @savvy-web/silk-effects
 
+## 6.0.2
+
+### Bug Fixes
+
+- A bundle that includes `@savvy-web/silk-engine`, such as a GitHub Action's committed `dist`, no longer gets a raw NUL byte from it, so `savvy lint text` accepts the bundle
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @savvy-web/silk-core | dependency | updated | 6.0.1 | 6.0.2 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
 ## 6.0.1
 
 ### Dependencies

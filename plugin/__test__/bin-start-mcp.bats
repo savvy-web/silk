@@ -19,8 +19,8 @@
 
 load common
 
-# The pinned fallback version, as scripts/stamp-mcp-version.mjs stamped it (D5).
-MCP_VERSION=$(sed -n 's/^SAVVY_MCP_VERSION="\(.*\)"$/\1/p' "$PLUGIN_DIR/bin/start-mcp.sh")
+# The fallback version: the plugin and @savvy-web/mcp release at one version (D5).
+MCP_VERSION=$(jq -r .version "$PLUGIN_DIR/../packages/mcp/package.json")
 
 silk_file_setup() {
 	use_stub_bin
@@ -265,19 +265,24 @@ STUB
 	done
 }
 
-# The pin may trail packages/mcp/package.json: the release PR bumps mcp without
-# running the plugin build, and the next local build restamps it (#940). A
-# trailing pin names a published release, so it is safe. A pin AHEAD of the
-# manifest names a release that does not exist, so that is what fails here.
-@test "the fallback pins @savvy-web/mcp to a released version, never ahead of packages/mcp/package.json" {
-	[ -n "$MCP_VERSION" ]
-	[ "$MCP_VERSION" != "0.0.0" ]
-	local manifest
-	manifest=$(jq -r .version "$PLUGIN_DIR/../packages/mcp/package.json")
-	[ "$(printf '%s\n%s\n' "$MCP_VERSION" "$manifest" | sort -V | tail -n1)" = "$manifest" ]
-	# Both builds carry the same stamp.
-	grep -qx "SAVVY_MCP_VERSION=\"${MCP_VERSION}\"" "$PLUGIN_DIR/builds/claude/bin/start-mcp.sh"
-	grep -qx "SAVVY_MCP_VERSION=\"${MCP_VERSION}\"" "$PLUGIN_DIR/builds/copilot/bin/start-mcp.sh"
+@test "a manifest without a version stops the launcher instead of running an unpinned server" {
+	for SILK_TARGET in $SILK_TARGETS; do
+	silk_setup "$SILK_TARGET"
+	_stub_npx
+	local root="${SILK_TMP}/plugin-${SILK_TARGET}"
+	cp -R "$PLUGIN_DIR/builds/$SILK_TARGET" "$root"
+	if [ "$SILK_TARGET" = claude ]; then
+		printf '{\n\t"name": "silk"\n}\n' >"$root/.claude-plugin/plugin.json"
+	else
+		printf '{\n\t"name": "silk"\n}\n' >"$root/plugin.json"
+	fi
+	run --separate-stderr env -i PATH="$PATH" HOME="$HOME" PLUGINFINITY_HOST="$SILK_TARGET" \
+		PLUGINFINITY_PLUGIN=silk PLUGINFINITY_LIB="$root/lib/pluginfinity" \
+		sh -c 'cd "$1" && exec sh bin/start-mcp.sh' _ "$root"
+	[ "$status" -eq 1 ]
+	[ -z "$output" ]
+	[[ "$stderr" == *"silk: no version in "* ]]
+	done
 }
 
 # On Copilot the server cannot find the project, so every skill and agent whose

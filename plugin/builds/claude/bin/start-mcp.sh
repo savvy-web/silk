@@ -30,10 +30,20 @@ if ROOT=$(server_project_dir); then
 	export SAVVY_MCP_PROJECT_DIR="$ROOT"
 fi
 
-# The fallback runs the @savvy-web/mcp release this plugin build was made
-# against, never whatever the registry serves today. Stamped from
-# packages/mcp/package.json by scripts/stamp-mcp-version.mjs on every
-# `pnpm run build`; do not edit by hand.
-SAVVY_MCP_VERSION="6.0.0"
+# The fallback runs the @savvy-web/mcp release this plugin shipped with, never
+# whatever the registry serves today. Both release at one version (the changesets
+# `fixed` group), so the plugin's own manifest names it, and the release that
+# bumps the manifest moves the fallback with it. The manifest is at
+# .claude-plugin/plugin.json on Claude Code and plugin.json on Copilot.
+plugin_root=$(server_plugin_root)
+manifest="$plugin_root/.claude-plugin/plugin.json"
+[ -f "$manifest" ] || manifest="$plugin_root/plugin.json"
+# sed, not jq: jq is not guaranteed on the user's machine. The first "version"
+# line is the manifest's own.
+version=$(sed -n 's/^[[:space:]]*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*$/\1/p' "$manifest" | head -n 1)
+if [ -z "$version" ]; then
+	echo "silk: no version in $manifest, so the savvy-mcp release to run is unknown. Reinstall the plugin." >&2
+	exit 1
+fi
 
-server_exec_bin savvy-mcp "@savvy-web/mcp@${SAVVY_MCP_VERSION}" --install @savvy-web/silk "$@"
+server_exec_bin savvy-mcp "@savvy-web/mcp@${version}" --install @savvy-web/silk "$@"

@@ -55,6 +55,12 @@ jobs:
         with:
           install-deps: "true"
 
+      # The pluginfinity source against its committed Claude Code and Copilot builds. Before the
+      # workspace build on purpose: that build rewrites plugin/builds/ in place, and a check after
+      # it compares the fresh build with itself and can never fail.
+      - name: Check the committed plugin builds
+        run: pnpm --filter @savvy-web/ai-plugins run build:check
+
       # Every package's dist/prod, so the e2e harness and the plugin build read real
       # bundles and API Extractor's CI-fatal findings fail here.
       - name: Build the workspace
@@ -81,10 +87,6 @@ jobs:
       # .github/actions/local/ differs from that fresh build. Writes nothing.
       - name: Validate the action config and the committed bundles
         run: pnpm validate
-
-      # The pluginfinity source against its committed Claude Code and Copilot builds.
-      - name: Check the committed plugin builds
-        run: pnpm --filter @savvy-web/ai-plugins run build:check
 
   dist-freshness:
     name: dist freshness

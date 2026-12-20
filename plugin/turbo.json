@@ -11,8 +11,7 @@
 				"hooks/**",
 				"bin/**",
 				"monitors/**",
-				"scripts/**",
-				"../packages/mcp/package.json"
+				"scripts/**"
 			],
 			"outputs": ["builds/**"]
 		}

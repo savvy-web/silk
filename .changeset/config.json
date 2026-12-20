@@ -3,7 +3,7 @@
 	"access": "restricted",
 	"baseBranch": "main",
 	"changelog": [
-		"@savvy-web/silk/changesets/changelog",
+		"@savvy-web/silk/changelog",
 		{
 			"packages": {
 				"@savvy-web/ai-plugins": {

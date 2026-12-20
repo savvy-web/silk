@@ -34,6 +34,22 @@ const walkShared = (dir: string): ReadonlyArray<string> =>
 		return entry.isFile() && entry.name.endsWith(".ts") ? [full] : [];
 	});
 
+const walkAll = (dir: string): ReadonlyArray<string> =>
+	readdirSync(dir, { recursive: true, withFileTypes: true })
+		.filter((entry) => entry.isFile() && entry.name.endsWith(".ts"))
+		.map((entry) => join(entry.parentPath, entry.name));
+
+/**
+ * Whether a line of code spells a control character as an escape (tab, newline
+ * and CR have their own). rolldown prints most of them raw, and a NUL in a
+ * committed bundle fails `savvy lint text`.
+ */
+const hasControlEscape = (source: string): boolean =>
+	source
+		.split("\n")
+		.filter((line) => !/^\s*(?:\*|\/\*|\/\/)/.test(line))
+		.some((line) => /(?<!\\)(?:\\\\)*\\(?:0(?!\d)|x[01][\da-f]|x7f|u00[01][\da-f]|u007f)/i.test(line));
+
 const sources = (): ReadonlyArray<{ readonly path: string; readonly text: string }> =>
 	walkShared(SRC_ROOT).map((f) => ({ path: relative(SRC_ROOT, f), text: readFileSync(f, "utf8") }));
 
@@ -63,6 +79,20 @@ describe("@savvy-web/silk-engine boundary", () => {
 			.filter((s) => forbiddenSpecifiers(s.text).some((spec) => spec === "process" || spec === "node:process"))
 			.map((s) => s.path);
 		expect(offenders).toEqual([]);
+	});
+
+	it("no file under src/ writes a control character as an escape, which a bundler prints raw", () => {
+		const offenders = walkAll(SRC_ROOT)
+			.filter((f) => hasControlEscape(readFileSync(f, "utf8")))
+			.map((f) => relative(SRC_ROOT, f));
+		expect(offenders).toEqual([]);
+	});
+
+	it("control: the escape check fires on code, and not on a comment or an escaped backslash", () => {
+		expect(hasControlEscape("const key = `a\\0b`;")).toBe(true);
+		expect(hasControlEscape('const esc = "\\u001b[0m";')).toBe(true);
+		expect(hasControlEscape(" * joined as `a\\0b`")).toBe(false);
+		expect(hasControlEscape('const hint = "write it as \\\\0";')).toBe(false);
 	});
 
 	it("control: the specifier check fires on a `node:process` import", () => {

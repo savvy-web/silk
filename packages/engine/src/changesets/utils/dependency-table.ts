@@ -247,12 +247,19 @@ export function serializeDependencyTableToMarkdown(rows: DependencyTableRow[]): 
 const ACTION_ORDER: Record<string, number> = { removed: 0, updated: 1, added: 2 };
 
 /**
+ * The identity of a dependency table row: its dependency and type together.
+ *
+ * @internal
+ */
+export const dependencyRowKey = (row: DependencyTableRow): string => JSON.stringify([row.dependency, row.type]);
+
+/**
  * Collapse dependency table rows with the same `dependency + type` key.
  *
  * @remarks
  * When multiple changelog entries affect the same dependency, this function
  * merges them into a single row using semantic collapse rules. Rows are
- * grouped by a composite key of `dependency\0type` (null-byte separated).
+ * grouped by {@link dependencyRowKey}.
  *
  * The collapse rules applied by `collapseTwo` are:
  *
@@ -289,7 +296,7 @@ export function collapseDependencyRows(rows: DependencyTableRow[]): DependencyTa
 	const groups = new Map<string, DependencyTableRow>();
 
 	for (const row of rows) {
-		const key = `${row.dependency}\0${row.type}`;
+		const key = dependencyRowKey(row);
 		const existing = groups.get(key);
 
 		if (!existing) {
@@ -378,10 +385,9 @@ export function composeDependencyRows(
 	pending: ReadonlyArray<DependencyTableRow>,
 	next: ReadonlyArray<DependencyTableRow>,
 ): DependencyTableRow[] {
-	const keyOf = (row: DependencyTableRow) => `${row.dependency}\0${row.type}`;
-	const composed = new Map(pending.map((row) => [keyOf(row), row] as const));
+	const composed = new Map(pending.map((row) => [dependencyRowKey(row), row] as const));
 	for (const row of next) {
-		const key = keyOf(row);
+		const key = dependencyRowKey(row);
 		const prior = composed.get(key);
 		if (prior === undefined) {
 			composed.set(key, row);

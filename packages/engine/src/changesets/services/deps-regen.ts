@@ -74,6 +74,7 @@ import type { WorkspaceDependencyDiff } from "../utils/dep-diff.js";
 import { computeWorkspaceDependencyDiffs } from "../utils/dep-diff.js";
 import {
 	composeDependencyRows,
+	dependencyRowKey,
 	parseDependencyTable,
 	serializeDependencyTableToMarkdown,
 	sortDependencyRows,
@@ -431,7 +432,7 @@ export function readPendingDependencyChangeset(
 		return Option.none();
 	}
 	if (rows.length === 0) return Option.none();
-	const keys = new Set(rows.map((row) => `${row.dependency}\0${row.type}`));
+	const keys = new Set(rows.map(dependencyRowKey));
 	if (keys.size !== rows.length) return Option.none();
 	return Option.some({ bump, rows });
 }

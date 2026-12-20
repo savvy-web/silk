@@ -46,14 +46,20 @@ jobs:
     if: ${{ needs.link.outputs.linked != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      # Signs the job in to the hosted turbo cache. A push to dev or main writes the lane every run reads; a pull
+      # request writes a lane of its own, and a fork's gets no token and falls back to the embedded cache.
+      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
       - name: Setup runtime
-        uses: savvy-web/silk-runtime-action@v1
+        uses: savvy-web/silk-runtime-action@v2
         with:
           install-deps: "true"
+          turbo-api: https://cache.savvyweb.systems
 
       # The pluginfinity source against its committed Claude Code and Copilot builds. Before the
       # workspace build on purpose: that build rewrites plugin/builds/ in place, and a check after
@@ -99,9 +105,11 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Setup runtime
-        uses: savvy-web/silk-runtime-action@v1
+        uses: savvy-web/silk-runtime-action@v2
         with:
           install-deps: "true"
+          # This job exists to compare the committed bundles with a build that really ran, so it replays nothing.
+          turbo-cache: "off"
 
       # `action/dist/` and `.github/actions/local/` are COMMITTED — the runner executes
       # them, not `src/`. vitest runs source, so the suite can never see a stale
@@ -130,9 +138,10 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Setup runtime
-        uses: savvy-web/silk-runtime-action@v1
+        uses: savvy-web/silk-runtime-action@v2
         with:
           install-deps: "true"
+          turbo-cache: "off" # runs no turbo task
 
       # `effected schema check` is the identical walk to `effected schema build` with no
       # writes. It exits 1 when a build would write anything (a stale or missing

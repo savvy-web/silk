@@ -1,5 +1,13 @@
 # @savvy-web/silk-effects
 
+## 6.0.3
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @savvy-web/silk-core | dependency | updated | 6.0.2 | 6.0.3 |
+
 ## 6.0.2
 
 ### Bug Fixes

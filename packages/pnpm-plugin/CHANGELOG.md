@@ -1,5 +1,21 @@
 # @savvy-web/pnpm-plugin-silk
 
+## 6.0.3
+
+### Maintenance
+
+#### Updates 5 catalog:silk versions
+
+- `@savvy-web/cli` ^6.0.2 -> ^6.0.3 (peer ^6.0.0)
+- `@savvy-web/mcp` ^6.0.2 -> ^6.0.3 (peer ^6.0.0)
+- `@savvy-web/silk` ^6.0.2 -> ^6.0.3 (peer ^6.0.0)
+- `@savvy-web/silk-core` ^6.0.2 -> ^6.0.3 (peer ^6.0.0)
+- `@savvy-web/silk-engine` ^6.0.2 -> ^6.0.3 (peer ^6.0.0)
+
+### Thanks
+
+Thanks to [@savvy-web-bot\[bot\]](<[@savvy-web-bot[bot]](https://github.com/savvy-web-bot%5Bbot%5D)>) for their contributions!
+
 ## 6.0.2
 
 ### Maintenance

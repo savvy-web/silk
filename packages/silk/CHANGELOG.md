@@ -1,5 +1,23 @@
 # @savvy-web/silk
 
+## 6.0.3
+
+### Build System
+
+- Every release is also published to Savvy Web's own registry, `https://registry.savvyweb.systems/npm/~savvy/`, with provenance. npm stays the public source, and nothing changes for an install from npm
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @savvy-web/cli | dependency | updated | 6.0.2 | 6.0.3 |
+| @savvy-web/mcp | dependency | updated | 6.0.2 | 6.0.3 |
+| @savvy-web/silk-engine | dependency | updated | 6.0.2 | 6.0.3 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
 ## 6.0.2
 
 ### Dependencies

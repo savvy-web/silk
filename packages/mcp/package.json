@@ -1,6 +1,6 @@
 {
 	"name": "@savvy-web/mcp",
-	"version": "6.0.2",
+	"version": "6.0.3",
 	"private": true,
 	"description": "The savvy MCP server — Silk Suite tooling and library knowledge for coding agents",
 	"homepage": "https://github.com/savvy-web/silk/tree/main/packages/mcp#readme",

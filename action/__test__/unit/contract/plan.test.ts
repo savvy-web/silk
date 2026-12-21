@@ -213,6 +213,7 @@ describe("setup and cache", () => {
 
 	for (const [label, cache] of [
 		["a cache that does nothing", { read: [] }],
+		["a Turbo-only cache told not to restore, with nothing to save", { read: [], restore: false, turbo }],
 		["a cache with nothing to save and told not to restore", { read: ["deps"], restore: false }],
 		["a cache that names a namespace to read and is told not to", { write: "deps", read: ["deps"], restore: false }],
 		["an http turbo api", { read: [], turbo: { ...turbo, api: "http://cache.savvyweb.systems" } }],

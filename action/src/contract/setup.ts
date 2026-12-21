@@ -17,7 +17,7 @@
  *
  * The patterns carry the `u` flag so the JSON Schema generator emits them. The
  * rules between fields (what a package manager needs, what an install needs,
- * a cache that can do nothing, `restore: false` beside a `read`) are custom checks: the generator leaves them
+ * a cache that can do nothing, `restore: false` with no `write` or beside a `read`) are custom checks: the generator leaves them
  * out of the document and the decoder enforces them. Uniqueness of runtime
  * names is one of them too, because it is by name and not by value.
  *
@@ -755,7 +755,7 @@ export class PlanCache extends Schema.Class<PlanCache>("PlanCache")(
 			.check(Schema.isMaxLength(MAX_READ_NAMESPACES), Schema.isUnique()),
 		restore: Schema.optionalKey(Schema.Boolean).annotateKey({
 			description:
-				"Default true. False saves under write and restores nothing, so read is empty, which this document cannot state.",
+				"Default true. False saves under write and restores nothing, so it needs a write and an empty read, which this document cannot state.",
 		}),
 		turbo: Schema.optionalKey(PlanTurboCache).annotateKey({
 			description: "Access to Turbo's remote cache. Left out means none is given.",
@@ -764,11 +764,14 @@ export class PlanCache extends Schema.Class<PlanCache>("PlanCache")(
 		.annotate({
 			title: "Plan cache",
 			description:
-				"The namespaces the install's store and the trees of the tools the plan builds are written to and read from, and access to Turbo's remote cache. Names write, at least one read or turbo. A write or a read needs setup.install or a tool of kind build in setup.tools, and restore false takes an empty read, neither of which this document can state. A namespace is a name two plans share on purpose, not a boundary: the plan's commands are trusted and can reach the cache.",
+				"The namespaces the install's store and the trees of the tools the plan builds are written to and read from, and access to Turbo's remote cache. Names write, at least one read or turbo. A write or a read needs setup.install or a tool of kind build in setup.tools, and restore false needs a write and an empty read, neither of which this document can state. A namespace is a name two plans share on purpose, not a boundary: the plan's commands are trusted and can reach the cache.",
 		})
 		.check(
 			Schema.makeFilter(
 				(cache) => {
+					if (cache.restore === false && cache.write === undefined) {
+						return "restore: false has nothing to save without a write";
+					}
 					if (cache.restore === false && cache.read.length > 0) {
 						return "restore false reads no namespace, so read must be empty";
 					}
@@ -778,7 +781,7 @@ export class PlanCache extends Schema.Class<PlanCache>("PlanCache")(
 				},
 				{
 					description:
-						"A cache names a namespace to write, at least one to read, or turbo. With restore false, read is empty.",
+						"A cache names a namespace to write, at least one to read, or turbo. With restore false, write is named and read is empty.",
 				},
 			),
 		),

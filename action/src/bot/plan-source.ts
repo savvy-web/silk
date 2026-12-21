@@ -137,14 +137,17 @@ export class PlanSource extends Context.Service<PlanSource, PlanSourceShape>()("
 	 * A 503 from the bot means it is not ready to serve the plan yet (it has
 	 * still to learn from GitHub which run it dispatched), so it is asked again
 	 * every 5 seconds. No further wait starts once more than 60 seconds have
-	 * passed since the first 503, so the last request can leave 65 seconds in.
+	 * passed since the first 503. When every answer is a 503 the last request can
+	 * leave 65 seconds in; with other failures between them, whose retries take
+	 * their own waits, a few seconds after that.
 	 *
 	 * A transport failure, a 429 and any other 5xx are retried, and so is a
 	 * failed token request when the token service gave no answer
 	 * (`unreachable`) or refused with a 429 or a 5xx, a 503 included: the rule
 	 * the action applies to the bot itself. Any other refusal of the token
 	 * request is permanent, as is a job without `id-token: write`
-	 * (`unavailable`). These are three attempts, one second then two apart.
+	 * (`unavailable`). Each of these gets two retries, one second then two apart,
+	 * after the first request and again after each 503.
 	 *
 	 * One 90-second timeout covers the whole resolve, every attempt and wait
 	 * included, and runs on the `Clock`.

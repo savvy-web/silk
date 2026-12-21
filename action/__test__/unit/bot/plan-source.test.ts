@@ -313,6 +313,30 @@ describe("PlanSource.layerRemote", () => {
 		}),
 	);
 
+	it.effect("remote: the short retries are refilled after a 503", () =>
+		Effect.gen(function* () {
+			const { exit, sent } = yield* resolveRemote([status(503), status(500), status(500), status(500), ok()], {
+				advance: "60 seconds",
+			});
+			const error = failureOf(exit);
+			assert.strictEqual(error.reason, "refused");
+			assert.strictEqual(error.detail, "500");
+			assert.strictEqual(sent.length, 4);
+		}),
+	);
+
+	it.effect("remote: a bot that repeats 500, 500, 503 is still given up on inside 90 seconds", () =>
+		Effect.gen(function* () {
+			const answers = Array.from({ length: 20 }, () => [status(500), status(500), status(503)]).flat();
+			// Short of the 90-second timeout, so the resolve settling at all is the bound.
+			const { exit, sent } = yield* resolveRemote(answers, { advance: "89 seconds" });
+			const error = failureOf(exit);
+			assert.strictEqual(error.reason, "refused");
+			assert.strictEqual(error.detail, "503");
+			assert.strictEqual(sent.length, 27);
+		}),
+	);
+
 	it.effect("remote: a 503 then a 404 ends at once", () =>
 		Effect.gen(function* () {
 			const { exit, sent, audiences } = yield* resolveRemote([status(503), status(404), ok()], {

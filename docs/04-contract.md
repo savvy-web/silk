@@ -6,7 +6,7 @@ Three JSON documents cross this action's boundary:
 - the **events** the action posts back while the plan runs,
 - the **result** of the run, which is also the `result` output and the body of the last event.
 
-Each is an Effect Schema in `src/contract/`, published as a JSON Schema document under `schemas/`. This page says what is in them, where the documents live, what the bot must serve, and how the contract changes. The action is unreleased and the contract can still change.
+Each is an Effect Schema in `src/contract/`, published as a JSON Schema document under `schemas/`. This page says what is in them, where the documents live, what the bot must serve, and how the contract changes. The action has been released since 6.0.0, so the contract changes by version (see [Versioning](#versioning)).
 
 ## The pieces
 
@@ -64,7 +64,7 @@ Documents are closed: `additionalProperties` is `false` on every object, so a pa
 
 | Field | Required | Rule |
 | --- | --- | --- |
-| `$schema` | yes | The `$id` of the `6.0` or the `6.1` plan document. Any other string is refused as an unsupported version. |
+| `$schema` | yes | The `$id` of the `6.0` or the `6.1` plan document. Any other string is refused as an unsupported version. A plan that uses `cache.turbo` or `cache.restore` is labelled `6.1` (see [Versioning](#versioning)). |
 | `id` | yes | A non-empty string. With `plan-id`, it must equal the id that was asked for. |
 | `checkout` | no | Absent means no checkout and an empty workspace. |
 | `checkout.ref` | yes | Matches `^refs/.+`: `refs/heads/...`, `refs/tags/...` or `refs/pull/<n>/head`. |
@@ -259,7 +259,7 @@ The install runs after the package manager, and only when the plan names one. Th
 - Its environment is a command's: the action's inputs, state and credentials removed, throwaway runner command files in place of the action's own, and the setup phase's directories in front of `PATH`. That is hygiene, not a boundary. The action adds `NPM_CONFIG_UPDATE_NOTIFIER=false`, `NPM_CONFIG_FUND=false` and `HUSKY=0`, and for `pnpm` the setting above, in both spellings.
 - It has no time limit of its own: the plan has no field for one. A cancelled run stops it: its process group is sent `SIGTERM` and, 5 seconds later, `SIGKILL`.
 
-`result.setup.install` carries `mode`, `ignoreScripts` and `cache`. It is written only when the install ran and succeeded. `cache` says how the install's cache was restored: `exact`, `partial`, `miss`, or `off` when the plan names no namespace to cache in or has `cache.restore` false. A restore that failed is a `miss`.
+`result.setup.install` carries `mode`, `ignoreScripts` and `cache`. It is written only when the install ran and succeeded. `cache` says how the install's cache was restored: `exact`, `partial`, `miss`, or `off` when the plan names no namespace to cache in or has `cache.restore` false. A restore that failed is a `miss`, and so is a key that could not be made.
 
 ### Installing the tools
 
@@ -400,7 +400,7 @@ Rules between the fields. The decoder refuses a plan that breaks one:
 
 A `cache` that holds only `turbo` (`{ "read": [], "turbo": { ... } }`) is accepted. It acts as no dependency cache and no build cache: nothing is restored or saved, the install is told no store directory, nothing is logged about a store, and `setup.install.cache` is `off`.
 
-With `restore: false` the run saves and never restores. The action asks GitHub's cache for nothing before the operations except to save a tool tree it built in this run. `setup.install.cache` is `off`, a built tool says `cache: "off"`, and the store is saved by `post` as after a miss.
+With `restore: false` the run saves and never restores. The action asks GitHub's cache for nothing before the operations except to save a tool tree it built in this run. `setup.install.cache` is `off` and a built tool says `cache: "off"`, unless a key cannot be made (the lockfile cannot be read, or a tool's key would be too long), which says `miss`. The store is saved by `post` as after a miss.
 
 ### Turbo's remote cache
 
@@ -413,11 +413,13 @@ With `restore: false` the run saves and never restores. The action asks GitHub's
 | `TURBO_TEAM` | `silk` |
 
 - They are there with or without a `setup`. The `build` and `check` commands of a `build` tool do not get them.
-- The install runs the repository's own code, so the dependencies' lifecycle scripts see the token unless `ignoreScripts` is `true`, and so does every operation. What the token may read and write is the cache's decision, not the action's.
+- The install runs the repository's own code with the token in its environment, and so does every operation. `ignoreScripts` stops lifecycle scripts only: with `pnpm`, a `.pnpmfile.cjs` or a config dependency's pnpmfile still runs in the install and sees the token. What the token may read and write is the cache's decision, not the action's.
 - They replace a variable of the same name in the job's own environment. An operation's own `env` wins over them, in any case.
 - Nothing is written to `GITHUB_ENV`, so a later step of the workflow does not see them.
 - The action masks the token (`::add-mask::`) as soon as the plan resolves, and never writes it to the log, the outputs, an event or the result. The mask is what the runner does with what the commands print; a command that transforms the token before printing it is not covered.
 - The mask cannot cover what the runner printed before the action started. For an inline plan the runner prints the step's `with:` values first, so a `plan` input with `cache.turbo` must take the token from a value that is already masked, such as a secret.
+
+A plan's Turbo access does not change what the run restores. `{ "write": "deps", "read": [] }` without `restore: false` still restores from `write`. A bot that gives a run a trusted token (one that can write what other runs read) must also set `restore: false` or name no namespace, so that nothing another run wrote is restored beside the token; the action does not enforce it. A trusted token also assumes a fresh, GitHub-hosted runner: the action reuses the tool cache and the store it finds on the runner, whatever the plan's `cache` says.
 
 `result.turboCache` is `true` when the plan gave access and `false` when it did not. It says nothing about whether Turbo used it.
 
@@ -629,7 +631,7 @@ How the action treats the answers:
 - **The plan id** is URL-encoded in the path. The action never requests a plan id of `.` or `..`.
 - **Redirects** are never followed. A 3xx is a refusal, so the token does not travel to a host the action was not pointed at.
 - **The tokens are not registered as log masks.** The action never asks the runner to redact an OIDC token it mints. A plan's commands write to the same log, and one that prints `::stop-commands::<x>` (any marker) makes the runner stop reading workflow commands, so a mask line the action wrote after that would be printed as plain text, with the OIDC token in it. The tokens are short-lived and bound to the audience `api-url`, and the action keeps each one `Redacted`, never writing it to the log.
-- **Retries.** A transport failure, a `429` and any `5xx` are retried. For the plan request a `503` means the bot is not ready to serve the plan yet, so it is asked again every 5 seconds: no further wait starts once more than 60 seconds have passed since the first `503`. Every other transient failure of the plan request keeps two retries, one second then two seconds apart. The whole wait, every attempt included, is at most 90 seconds. The plan request also retries a failed token request, with the same two retries and inside the same limit (a token service's `503` is one of these and does not get the bot's wait), by the rule the action applies to the bot: a token service that gave no answer (the kit's `unreachable`), or answered `429` or any `5xx` (`refused`), is retried with a fresh token; any other refusal, such as a `403`, is permanent and fails at once. A runner that granted no `id-token` permission (`unavailable`) is not retried, and it is the one failure whose message says the job needs `permissions: id-token: write`. For an event it is three attempts, one second apart, inside 10 seconds; an event does not retry a failed token request.
+- **Retries.** A transport failure, a `429` and any `5xx` are retried. For the plan request a `503` means the bot is not ready to serve the plan yet, so it is asked again every 5 seconds: no further wait starts once more than 60 seconds have passed since the first `503`. Every other transient failure of the plan request gets two retries, one second then two seconds apart, after the first request and again after each `503`. The whole wait, every attempt included, is at most 90 seconds. The plan request also retries a failed token request, within the same two retries and the same limit (a token service's `503` is one of these and does not get the bot's wait), by the rule the action applies to the bot: a token service that gave no answer (the kit's `unreachable`), or answered `429` or any `5xx` (`refused`), is retried with a fresh token; any other refusal, such as a `403`, is permanent and fails at once. A runner that granted no `id-token` permission (`unavailable`) is not retried, and it is the one failure whose message says the job needs `permissions: id-token: write`. For an event it is three attempts, one second apart, inside 10 seconds; an event does not retry a failed token request.
 - **A plan answer** must be JSON that decodes strictly as a plan, with a `$schema` naming a plan document this build reads (see [Versioning](#versioning)), and an `id` equal to the id requested. A `$schema` naming any other document is treated like a `409`: the job fails with a message to update the action.
 - **A refused plan request fails the job.** A failed event never does: the action logs one warning with the status (or `oidc`, `timeout`, `transport`) and goes on. The outputs and the job summary carry the same data. The run's conclusion reaches the bot through `workflow_run`, but it is not the verdict (see below).
 - **A bot that stops answering** costs a bounded amount of time. When an event ends with no answer after its full budget (`timeout`, or `transport` from the request itself), the action logs one warning saying events are not reaching the bot. After that, each `operation-started` and `operation-finished` event gets one attempt inside 2 seconds, and a failure is logged at `Info`. The first event the bot accepts ends this. Any answer, including a refusal or a `5xx` after three attempts, does not start it. `run-finished` always gets the full three attempts inside 10 seconds.
@@ -651,7 +653,7 @@ The bot and the action deploy independently, and a client's `silk.yml` pins the 
 
 - The action sends the highest plan version it understands with every plan request, in `silk-plan-version` (`major.minor`, currently `1.1`). The version is `PLAN_VERSION` in `src/contract/identity.ts`. It is the two-part version the two sides negotiate over HTTP; the document labels (`6.0`, `6.1`) are separate.
 - The bot answers with a plan at or below that version, or refuses with `409` when the work cannot be expressed for it. The action then fails with a message that says to update the action. This is the one rule for every version.
-- Two plan documents exist, and this build reads both: a plan whose `$schema` names `6.0` (plan version `1.0`) or `6.1` (plan version `1.1`), and no other. `6.1` adds `cache.restore` and `cache.turbo`. A build that sends a newer version must also accept every earlier label of the same major before it ships; `__test__/unit/contract/identity.test.ts` pins the labels and fails when one is added.
+- Two plan documents exist, and this build reads both: a plan whose `$schema` names `6.0` (plan version `1.0`) or `6.1` (plan version `1.1`), and no other. `6.1` adds `cache.restore` and `cache.turbo`. The action decodes both labels with one schema, but the published `6.0` plan document refuses the new fields, so a bot must label a plan that uses `cache.turbo` or `cache.restore` `6.1`. A build that sends a newer version must also accept every earlier label of the same major before it ships; `__test__/unit/contract/identity.test.ts` pins the labels and fails when one is added.
 - Events and results name the current action document, `6.1`, whatever label the plan had, and a result carries `turboCache`. The documents are closed, so a bot that validates what the action sends must read `6.1` before it receives it.
 - Adding an optional section (for example `setup` or `cache`) is a minor version. Removing or changing a field is a major version and a new hosted document.
 
@@ -670,12 +672,13 @@ Both are the `effected schema` command from [`@effected/plugin`](https://github.
 
 ## `drift`: the lifecycle switch
 
-Each entry in `schemastore.config.ts` ships `drift: "open"`, and **it stays until the first release.** Under the open rules a schema regenerates in place through any change, contract included. That is right while no consumer has fetched the identity. While it is open, change the Effect Schemas freely: `pnpm schema:build` rewrites each current document (`schemas/6.1/plan.json` and `action.json`, `schemas/6.0/config.json`) and you commit it. A label that is no longer the newest is never regenerated.
+`drift: "open"` on an entry of `schemastore.config.ts` lets its current document regenerate in place through any change, contract included. That is right only while no consumer can have fetched the label. 6.0.x is published, so only the `plan` and `action` entries have the key, and only while 6.1 is unreleased: it goes from both once 6.1.0 ships. While they are open, change the Effect Schemas freely: `pnpm schema:build` rewrites `schemas/6.1/plan.json` and `action.json` and you commit them. A label that is no longer the newest is never regenerated.
 
-At the first release, delete `drift: "open"` from all three entries, so each falls back to the default `"semantic"` rules, and commit. From then on a published label never changes its contract in place. A contract change (anything a validator asserts, including `default`, `examples`, `readOnly` and `writeOnly`) makes `build` and `check` exit `1` and write nothing, naming the label to bump to (`needs a version bump`). An annotation-only change, such as a `description` edit, still rewrites the file in place. The response to drift is a version bump, never `--force`:
+An entry without the key falls under the default `"semantic"` rules, as the `config` entry does now, its label `6.0` being published. A published label never changes its contract in place. A contract change (anything a validator asserts, including `default`, `examples`, `readOnly` and `writeOnly`) makes `build` and `check` exit `1` and write nothing, naming the label to bump to (`needs a version bump`). An annotation-only change, such as a `description` edit, still rewrites the file in place. The response to drift is a version bump, never `--force`:
 
-1. Append the suggested label to the identity's `versions` in `src/contract/identity.ts`, for example `["6.0", "6.1", "6.2"]`. The newest label is current. The previous one becomes a **frozen** file the command verifies on every run (it exists and declares its derived `$id`) and never regenerates.
-2. Run `pnpm schema:build` and commit the new document beside the old one. Payloads now carry the new `$id`.
+1. Append the suggested label to the labels in `src/contract/identity.ts`. `PLAN_LABELS` is the list of the plan and the action document, which move together: appending to it gives both a new document, even the one that did not change. The config document has its own list, in `ConfigIdentity`. The newest label is current. The previous one becomes a **frozen** file the command verifies on every run (it exists and declares its derived `$id`) and never regenerates.
+2. When the plan contract changed, raise `PLAN_VERSION` in the same file, and update `__test__/unit/contract/identity.test.ts`, which pins the labels and the version.
+3. Run `pnpm schema:build` and commit the new documents beside the old ones. Payloads now carry the new `$id`.
 
 ## When the check goes red
 

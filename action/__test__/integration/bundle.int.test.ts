@@ -277,7 +277,19 @@ describe("dist/ run as the runner runs it", () => {
 				linesOf(main.stdout).filter((line) => line.includes(TOKEN)),
 				[`::add-mask::${TOKEN}`],
 			);
-			for (const text of [main.stderr, post.stdout, post.stderr, main.summary, JSON.stringify(main.outputs)]) {
+			// The control: the state file was read and holds something.
+			assert.property(main.state, "startTime");
+			for (const text of [
+				main.stderr,
+				post.stdout,
+				post.stderr,
+				main.summary,
+				JSON.stringify(main.outputs),
+				main.environmentFile,
+				post.environmentFile,
+				JSON.stringify(main.state),
+				JSON.stringify(post.state),
+			]) {
 				assert.notInclude(text, TOKEN);
 			}
 			const result = await resultOf(run, "a 6.1 plan with Turbo access");

@@ -2405,7 +2405,7 @@ jobs:
           count="$(printf '%s\n' "$keys" | grep -c . || true)"
           test "$count" = "2" || { echo "::error::expected 2 cache entries under $NAMESPACE, got $count"; exit 1; }
 
-  # `cache.restore: false` against the real service: the first job saves and restores nothing (`off`), and the second,
+  # `cache.restore: false` against the real service: the first job saves under its namespace and never restores (`off`), and the second,
   # on another runner, reads that namespace alone and must find the store under the exact key, which only a save by
   # the first job's `post` can have made. Their namespace is `s<run id>a<attempt>`, apart from the chain's `t…`, so
   # `cache-verify`'s count is not touched; `cache-cleanup` deletes it. Re-run BOTH jobs, never only the second.
@@ -2423,7 +2423,7 @@ jobs:
       - name: Put the fixture project in the workspace
         run: cp -R action/.github/fixtures/install-pnpm/. .
 
-      - name: Run a plan that saves and restores nothing
+      - name: Run a plan that saves under write and never restores
         id: plan
         uses: ./action/.github/actions/local
         with:

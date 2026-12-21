@@ -2,9 +2,10 @@
  * Runs scenarios against their test repositories: one at a time per repository, repositories in parallel, cleanup
  * always.
  */
+import type { CheckRunRef } from "@effected/github";
 import { Effect } from "effect";
 import type { PhaseName, PhaseReport } from "./evaluate.js";
-import { evaluateChecks, pendingReport } from "./evaluate.js";
+import { evaluateChecks, onlyUnfinished, pendingReport } from "./evaluate.js";
 import type { CloseOutcome } from "./host.js";
 import { ScenarioHost } from "./host.js";
 import type { LoadedScenario } from "./load.js";
@@ -73,8 +74,12 @@ const runOne = (loaded: LoadedScenario, runId: string): Effect.Effect<ScenarioRe
 		}
 		const { prNumber, headSha } = opened.success;
 		const deadline = `${checks.deadlineSeconds ?? DEFAULT_DEADLINE_SECONDS} seconds` as const;
-		const verdict = yield* host.awaitChecks(repository, headSha, deadline).pipe(
-			Effect.map((runs) => evaluateChecks(checks.expect, headSha, runs)),
+		const worthWaiting = (runs: ReadonlyArray<CheckRunRef>) => onlyUnfinished(checks.expect, headSha, runs);
+		const verdict = yield* host.awaitChecks(repository, headSha, deadline, worthWaiting).pipe(
+			Effect.map(({ runs, late }): PhaseReport => {
+				const report = evaluateChecks(checks.expect, headSha, runs);
+				return late.length === 0 ? report : { ...report, late };
+			}),
 			Effect.catch((error) =>
 				Effect.succeed<PhaseReport>({ phase: "checks", status: "fail", reason: error.message, expectations: [] }),
 			),

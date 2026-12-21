@@ -15,12 +15,21 @@ export interface ExpectationResult {
 	readonly ok: boolean;
 }
 
+/** A check that was still open when the settle window ended, so the run waited longer for it. */
+export interface LateCheck {
+	readonly name: string;
+	/** Seconds after Savvy Web completed: when the check was seen completed, or how long the run waited for it. */
+	readonly seconds: number;
+	readonly completed: boolean;
+}
+
 /** The verdict on one phase. */
 export interface PhaseReport {
 	readonly phase: PhaseName;
 	readonly status: "pass" | "fail" | "pending";
 	readonly reason?: string;
 	readonly expectations: ReadonlyArray<ExpectationResult>;
+	readonly late?: ReadonlyArray<LateCheck>;
 }
 
 /** What a run reports: its conclusion once completed, otherwise its status. */
@@ -55,6 +64,22 @@ export const evaluateChecks = (expect: Expectation, headSha: string, runs: Reado
 		}
 	}
 	return { phase: "checks", status: expectations.every((e) => e.ok) ? "pass" : "fail", expectations };
+};
+
+/**
+ * Whether the only thing wrong is expected checks that are not completed yet, so that waiting longer could still pass
+ * the phase. A wrong conclusion, a missing check or an unexpected one cannot be waited out.
+ */
+export const onlyUnfinished = (expect: Expectation, headSha: string, runs: ReadonlyArray<CheckRunRef>): boolean => {
+	const newest = newestByName(runs.filter((run) => run.headSha === headSha));
+	const wrong = evaluateChecks(expect, headSha, runs).expectations.filter((e) => !e.ok);
+	return (
+		wrong.length > 0 &&
+		wrong.every((e) => {
+			const run = newest.get(e.name);
+			return e.name in expect.checks && run !== undefined && run.status !== "completed";
+		})
+	);
 };
 
 /** A phase the bot does not handle yet. */

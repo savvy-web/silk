@@ -47,7 +47,7 @@ const fakeHost = (log: Array<string>, over: Partial<ScenarioHostShape> = {}) =>
 				Effect.gen(function* () {
 					log.push(`await ${repo.fullName}`);
 					yield* Effect.yieldNow;
-					return green;
+					return { runs: green, late: [] };
 				}),
 			closeRun: (repo, _pr, branch) =>
 				Effect.sync((): CloseOutcome => {

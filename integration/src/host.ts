@@ -18,6 +18,7 @@ import {
 } from "@effected/github";
 import type { Duration } from "effect";
 import { Clock, Config, Context, Duration as D, Data, Effect, Layer, Schedule } from "effect";
+import type { LateCheck } from "./evaluate.js";
 import { newestByName } from "./evaluate.js";
 import type { OverlayFile } from "./load.js";
 import type { TestRepository } from "./repos.js";
@@ -29,6 +30,12 @@ const READ_RETRY = { times: 2, schedule: Schedule.spaced("2 seconds") } as const
 
 /** How long to keep reading after Savvy Web completes, for the bot's other checks to complete too. */
 const SETTLE_MS = 30_000;
+
+/**
+ * How much longer to read after that, while an open check is all that stands between the run and a pass. The bot can
+ * put a finished check back to in progress, and repairs it with a re-check 60 seconds later.
+ */
+const EXTRA_MS = 90_000;
 
 /** A GitHub call the run needed failed. */
 export class HostError extends Data.TaggedError("HostError")<{ readonly step: string; readonly reason: string }> {
@@ -53,6 +60,12 @@ export interface OpenRunInput {
 	readonly signoff: boolean;
 }
 
+/** The bot's check runs as last read, and the checks the run had to wait extra time for. */
+export interface ChecksRead {
+	readonly runs: ReadonlyArray<CheckRunRef>;
+	readonly late: ReadonlyArray<LateCheck>;
+}
+
 /** What cleanup managed; `error` names what it could not do. */
 export interface CloseOutcome {
 	readonly prClosed: boolean;
@@ -67,14 +80,15 @@ export interface ScenarioHostShape {
 		input: OpenRunInput,
 	) => Effect.Effect<{ readonly prNumber: number; readonly headSha: string }, HostError>;
 	/**
-	 * Reads the bot's check runs on `headSha` until `Savvy Web` completes and the others complete too (waiting at most
-	 * 30 seconds more for them), or the deadline passes.
+	 * Reads the bot's check runs on `headSha` until `Savvy Web` completes and the others complete too, or the deadline
+	 * passes before `Savvy Web` completes. It waits 30 seconds for the others, then 90 more while `worthWaiting` holds.
 	 */
 	readonly awaitChecks: (
 		repo: TestRepository,
 		headSha: string,
 		deadline: Duration.Input,
-	) => Effect.Effect<ReadonlyArray<CheckRunRef>, HostError | DeadlineExpired>;
+		worthWaiting: (runs: ReadonlyArray<CheckRunRef>) => boolean,
+	) => Effect.Effect<ChecksRead, HostError | DeadlineExpired>;
 	/** Closes the PR, then deletes the branch, attempting both whatever the first did. Never fails: it reports. */
 	readonly closeRun: (repo: TestRepository, prNumber: number, branch: string) => Effect.Effect<CloseOutcome>;
 }
@@ -133,11 +147,13 @@ const make = (options: ScenarioHostOptions) =>
 				return { prNumber: pr.number, headSha };
 			}).pipe(inRepo(repo));
 
-		const awaitChecks: ScenarioHostShape["awaitChecks"] = (repo, headSha, deadline) =>
+		const awaitChecks: ScenarioHostShape["awaitChecks"] = (repo, headSha, deadline, worthWaiting) =>
 			Effect.gen(function* () {
 				const limitMs = D.toMillis(D.fromInputUnsafe(deadline));
 				const start = yield* Clock.currentTimeMillis;
 				let overallDoneAt: number | undefined;
+				// Checks that outlived the settle window, each with when it was seen completed, if it has been.
+				const late = new Map<string, number | undefined>();
 				while (true) {
 					const runs = (yield* checks
 						.list(headSha, { appId: options.botAppId, filter: "all" })
@@ -154,10 +170,31 @@ const make = (options: ScenarioHostOptions) =>
 						// The bot can complete Savvy Web a moment before its last operation check: wait a short window for the
 						// rest, then hand back what there is and let the evaluator judge a check still open.
 						overallDoneAt ??= now;
-						if ([...newestByName(runs).values()].every((run) => run.status === "completed")) return runs;
-						if (now - overallDoneAt >= SETTLE_MS) return runs;
+						const waited = now - overallDoneAt;
+						const newest = newestByName(runs);
+						// A completed check can be put back to in progress, so a late check's time only stands while it stays done.
+						for (const [name, at] of late) {
+							late.set(name, newest.get(name)?.status === "completed" ? (at ?? waited) : undefined);
+						}
+						const open = [...newest.values()].filter((run) => run.status !== "completed");
+						const extend = waited >= SETTLE_MS && waited < SETTLE_MS + EXTRA_MS && worthWaiting(runs);
+						if (open.length === 0 || (waited >= SETTLE_MS && !extend)) {
+							return {
+								runs,
+								late: [...late].map(([name, at]) => ({
+									name,
+									seconds: Math.round((at ?? waited) / 1000),
+									completed: at !== undefined,
+								})),
+							};
+						}
+						if (extend) {
+							for (const run of open) if (!late.has(run.name)) late.set(run.name, undefined);
+						}
+					} else if (now - start >= limitMs) {
+						// The deadline is for the bot's answer; once it has answered, the windows above bound the wait.
+						return yield* new DeadlineExpired({ waitedSeconds: Math.round(limitMs / 1000) });
 					}
-					if (now - start >= limitMs) return yield* new DeadlineExpired({ waitedSeconds: Math.round(limitMs / 1000) });
 					yield* Effect.sleep(interval);
 				}
 			}).pipe(inRepo(repo));

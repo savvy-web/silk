@@ -5,7 +5,7 @@ import type { RunReport } from "./run.js";
 
 const icon = (ok: boolean): string => (ok ? "✅" : "❌");
 
-/** The run as markdown: one table row per expectation, pending phases and cleanup as lines. */
+/** The run as markdown: one table row per expectation; pending phases, late checks and cleanup as lines. */
 export const renderMarkdown = (report: RunReport): string => {
 	const lines: Array<string> = [
 		`# Silk scenarios: run ${report.runId}`,
@@ -26,6 +26,10 @@ export const renderMarkdown = (report: RunReport): string => {
 			if (phase.status === "pending") lines.push(`- ${phase.phase}: pending (${phase.reason ?? ""})`);
 			else if (phase.reason !== undefined) lines.push(`- ${phase.phase}: ${phase.status} (${phase.reason})`);
 			else if (phase.expectations.length === 0) lines.push(`- ${phase.phase}: ${phase.status}`);
+			for (const { name, seconds, completed } of phase.late ?? []) {
+				const outcome = completed ? "completed" : "still not completed";
+				lines.push(`- ${phase.phase}: ${name} needed extra time, ${outcome} ${seconds}s after Savvy Web`);
+			}
 		}
 		if (scenario.cleanup !== undefined) {
 			const { prClosed, branchDeleted, error } = scenario.cleanup;

@@ -16,7 +16,7 @@ A run works like this:
 1. Read the repository's current `main`.
 2. Build one commit with the overlay through the GitHub API, so GitHub signs it. The commit carries a `Signed-off-by` trailer unless the scenario sets `"signoff": false`.
 3. Point a fresh branch `scenario/<name>/<run id>` at that commit, and open a pull request into `main`.
-4. Wait for the bot's `Savvy Web` check run on that commit to complete, then up to 30 seconds more for the bot's other checks to complete. A check still open after that is judged as it stands. The default deadline is 600 seconds per phase.
+4. Wait for the bot's `Savvy Web` check run on that commit to complete, then up to 30 seconds more for the bot's other checks to complete. When open checks are the only thing short of the expectation, it waits up to 90 seconds beyond that, long enough for the bot's re-check to repair a check GitHub put back to in progress. A check still open after that is judged as it stands. The default deadline is 600 seconds per phase.
 5. Compare every check run the bot App created on that commit with the expectation.
 6. Close the pull request and delete the branch, whatever happened.
 
@@ -71,4 +71,4 @@ pnpm --filter @integration/silk run scenarios run single-green --report report.j
 
 ## Reading the report
 
-The markdown report has a table per scenario, with one row per expected or unexpected check run: what was expected, what was observed, and whether it matched. Pending phases and the cleanup outcome follow as lines. `--report` writes the same report as JSON, and CI uploads it as the `integration-report` artifact.
+The markdown report has a table per scenario, with one row per expected or unexpected check run: what was expected, what was observed, and whether it matched. Pending phases, any check that needed the extra time (with how long after `Savvy Web` it took) and the cleanup outcome follow as lines. `--report` writes the same report as JSON, and CI uploads it as the `integration-report` artifact.

@@ -4,7 +4,10 @@ import { CheckRun, CheckRunRef, GitBranch, GitCommit, PullRequest } from "@effec
 import { Effect, Exit, Fiber, Layer } from "effect";
 import { TestClock } from "effect/testing";
 import { DeadlineExpired, HostError, ScenarioHost } from "../src/host.js";
+import type { LoadedScenario } from "../src/load.js";
+import { renderMarkdown } from "../src/report.js";
 import type { TestRepository } from "../src/repos.js";
+import { runScenarios } from "../src/run.js";
 
 const REPO: TestRepository = {
 	owner: "savvy-web",
@@ -80,6 +83,8 @@ const doubles = (calls: Calls, listAnswer: () => ReadonlyArray<CheckRunRef>) =>
 		}),
 	);
 
+const never = () => false;
+
 const host = (calls: Calls, listAnswer: () => ReadonlyArray<CheckRunRef> = () => []) =>
 	ScenarioHost.layer({ botAppId: BOT_APP_ID, signoff: SIGNOFF, pollInterval: "15 seconds" }).pipe(
 		Layer.provide(doubles(calls, listAnswer)),
@@ -134,9 +139,9 @@ describe("ScenarioHost.awaitChecks", () => {
 				: [runRef("Savvy Web", "completed", "success", 2), runRef("DCO", "completed", "success", 3)];
 		};
 		return Effect.gen(function* () {
-			const fiber = yield* Effect.forkChild((yield* ScenarioHost).awaitChecks(REPO, NEW_SHA, "600 seconds"));
+			const fiber = yield* Effect.forkChild((yield* ScenarioHost).awaitChecks(REPO, NEW_SHA, "600 seconds", never));
 			yield* TestClock.adjust("30 seconds");
-			const runs = yield* Fiber.join(fiber);
+			const { runs } = yield* Fiber.join(fiber);
 			expect(runs.map((r) => r.name).sort()).toEqual(["DCO", "Savvy Web"]);
 			expect(calls.listOptions[0]).toEqual({ appId: BOT_APP_ID, filter: "all" });
 		}).pipe(Effect.provide(host(calls, answer)));
@@ -153,9 +158,9 @@ describe("ScenarioHost.awaitChecks", () => {
 			];
 		};
 		return Effect.gen(function* () {
-			const fiber = yield* Effect.forkChild((yield* ScenarioHost).awaitChecks(REPO, NEW_SHA, "600 seconds"));
+			const fiber = yield* Effect.forkChild((yield* ScenarioHost).awaitChecks(REPO, NEW_SHA, "600 seconds", never));
 			yield* TestClock.adjust("15 seconds");
-			const runs = yield* Fiber.join(fiber);
+			const { runs } = yield* Fiber.join(fiber);
 			expect(runs.find((r) => r.name === "Markdown")?.status).toBe("completed");
 			expect(polls).toBe(2);
 		}).pipe(Effect.provide(host(calls, answer)));
@@ -169,9 +174,9 @@ describe("ScenarioHost.awaitChecks", () => {
 			return [runRef("Savvy Web", "completed", "success", 2), runRef("Markdown", "in_progress", null, 3)];
 		};
 		return Effect.gen(function* () {
-			const fiber = yield* Effect.forkChild((yield* ScenarioHost).awaitChecks(REPO, NEW_SHA, "600 seconds"));
+			const fiber = yield* Effect.forkChild((yield* ScenarioHost).awaitChecks(REPO, NEW_SHA, "600 seconds", never));
 			yield* TestClock.adjust("60 seconds");
-			const runs = yield* Fiber.join(fiber);
+			const { runs } = yield* Fiber.join(fiber);
 			expect(runs.find((r) => r.name === "Markdown")?.status).toBe("in_progress");
 			expect(polls).toBeLessThanOrEqual(4);
 		}).pipe(Effect.provide(host(calls, answer)));
@@ -180,7 +185,7 @@ describe("ScenarioHost.awaitChecks", () => {
 	it.effect("fails at the deadline when Savvy Web never completes", () => {
 		const calls = fresh();
 		return Effect.gen(function* () {
-			const fiber = yield* Effect.forkChild((yield* ScenarioHost).awaitChecks(REPO, NEW_SHA, "600 seconds"));
+			const fiber = yield* Effect.forkChild((yield* ScenarioHost).awaitChecks(REPO, NEW_SHA, "600 seconds", never));
 			yield* TestClock.adjust("601 seconds");
 			const exit = yield* Fiber.await(fiber);
 			expect(Exit.isFailure(exit)).toBe(true);
@@ -188,6 +193,155 @@ describe("ScenarioHost.awaitChecks", () => {
 			expect(new DeadlineExpired({ waitedSeconds: 600 }).message).toContain("no result from the bot by");
 		}).pipe(Effect.provide(host(calls, () => [runRef("Savvy Web", "in_progress", null, 1)])));
 	});
+});
+
+describe("the extra wait for a check that is not completed", () => {
+	const PENDING = { _tag: "pending", reason: "later" } as const;
+	const scenario = (deadlineSeconds: number): LoadedScenario => ({
+		scenario: {
+			name: "single-green",
+			repo: REPO.fullName,
+			trigger: { _tag: "open-pr", title: "docs: x", commitMessage: "docs: x" },
+			phases: {
+				checks: {
+					_tag: "active",
+					expect: { checks: { "Savvy Web": "success", Markdown: "success", DCO: "success" } },
+					deadlineSeconds,
+				},
+				releasePr: PENDING,
+				publish: PENDING,
+				update: PENDING,
+			},
+		},
+		repository: REPO,
+		overlay: [],
+		directory: "/scenarios/single-green",
+	});
+
+	const done = (name: string, id: number, conclusion: "success" | "failure" = "success") =>
+		new CheckRunRef({ id, name, url: "", status: "completed", headSha: NEW_SHA, conclusion });
+	const open = (name: string, id: number) => runRef(name, "in_progress", null, id);
+
+	/** Runs the scenario against `answer`, which is given the number of the read: read n is at 15(n-1) seconds. */
+	const judge = (answer: (read: number) => ReadonlyArray<CheckRunRef>, deadlineSeconds = 600) => {
+		const calls = fresh();
+		let reads = 0;
+		return Effect.gen(function* () {
+			const fiber = yield* Effect.forkChild(runScenarios([scenario(deadlineSeconds)], "1"));
+			yield* TestClock.adjust("700 seconds");
+			const report = yield* Fiber.join(fiber);
+			return { reads, phase: report.scenarios[0]?.phases[0], markdown: renderMarkdown(report) };
+		}).pipe(Effect.provide(host(calls, () => answer(++reads))));
+	};
+
+	it.effect("passes a check that completes inside the extra time, and says how long it took", () =>
+		Effect.gen(function* () {
+			const { reads, phase, markdown } = yield* judge((read) => [
+				done("Savvy Web", 1),
+				done("DCO", 2),
+				read < 6 ? open("Markdown", 3) : done("Markdown", 3),
+			]);
+			expect(phase?.status).toBe("pass");
+			expect(reads).toBe(6);
+			expect(markdown).toContain(
+				"| checks | DCO | success | success | ✅ |\n\n- checks: Markdown needed extra time, completed 75s after Savvy Web\n",
+			);
+		}),
+	);
+
+	it.effect("fails a check that never completes once the extra time is over", () =>
+		Effect.gen(function* () {
+			const { reads, phase, markdown } = yield* judge(() => [
+				done("Savvy Web", 1),
+				done("DCO", 2),
+				open("Markdown", 3),
+			]);
+			expect(phase?.status).toBe("fail");
+			expect(reads).toBe(9);
+			expect(markdown).toContain("| checks | Markdown | success | in_progress | ❌ |");
+			expect(markdown).toContain("- checks: Markdown needed extra time, still not completed 120s after Savvy Web");
+		}),
+	);
+
+	it.effect("judges at once a check that completed with the wrong conclusion", () =>
+		Effect.gen(function* () {
+			const { reads, phase, markdown } = yield* judge(() => [
+				done("Savvy Web", 1),
+				done("DCO", 2),
+				done("Markdown", 3, "failure"),
+			]);
+			expect(phase?.status).toBe("fail");
+			expect(reads).toBe(1);
+			expect(markdown).not.toContain("extra time");
+		}),
+	);
+
+	it.effect("gives no extra time when a wrong conclusion comes with an open check", () =>
+		Effect.gen(function* () {
+			const { reads, markdown } = yield* judge(() => [
+				done("Savvy Web", 1),
+				done("DCO", 2, "failure"),
+				open("Markdown", 3),
+			]);
+			expect(reads).toBe(3);
+			expect(markdown).not.toContain("extra time");
+		}),
+	);
+
+	it.effect("stops the extra time when the open check completes wrong while another stays open", () =>
+		Effect.gen(function* () {
+			const { reads, markdown } = yield* judge((read) => [
+				done("Savvy Web", 1),
+				open("DCO", 2),
+				read < 5 ? open("Markdown", 3) : done("Markdown", 3, "failure"),
+			]);
+			expect(reads).toBe(5);
+			expect(markdown).toContain("- checks: Markdown needed extra time, completed 60s after Savvy Web");
+		}),
+	);
+
+	it.effect("does not report a check as completed once it is put back to in progress", () =>
+		Effect.gen(function* () {
+			const { markdown } = yield* judge((read) => [
+				done("Savvy Web", 1),
+				open("DCO", 2),
+				read === 4 ? done("Markdown", 3) : open("Markdown", 3),
+			]);
+			expect(markdown).toContain("- checks: Markdown needed extra time, still not completed 120s after Savvy Web");
+		}),
+	);
+
+	it.effect("gives no extra time for a missing check", () =>
+		Effect.gen(function* () {
+			const { reads, phase } = yield* judge(() => [done("Savvy Web", 1), open("Markdown", 3)]);
+			expect(phase?.status).toBe("fail");
+			expect(reads).toBe(3);
+		}),
+	);
+
+	it.effect("takes no extra time and adds no note when every check is complete at once", () =>
+		Effect.gen(function* () {
+			const { reads, phase, markdown } = yield* judge(() => [
+				done("Savvy Web", 1),
+				done("DCO", 2),
+				done("Markdown", 3),
+			]);
+			expect(phase?.status).toBe("pass");
+			expect(reads).toBe(1);
+			expect(markdown).not.toContain("extra time");
+		}),
+	);
+
+	it.effect("judges the checks, not the deadline, once Savvy Web has completed", () =>
+		Effect.gen(function* () {
+			const { reads, phase } = yield* judge(
+				(read) => [done("Savvy Web", 1), done("DCO", 2), read < 6 ? open("Markdown", 3) : done("Markdown", 3)],
+				60,
+			);
+			expect(phase?.status).toBe("pass");
+			expect(reads).toBe(6);
+		}),
+	);
 });
 
 describe("ScenarioHost failures", () => {
@@ -241,9 +395,9 @@ describe("ScenarioHost failures", () => {
 		const log: Array<string> = [];
 		let reads = 0;
 		return Effect.gen(function* () {
-			const fiber = yield* Effect.forkChild((yield* ScenarioHost).awaitChecks(REPO, NEW_SHA, "600 seconds"));
+			const fiber = yield* Effect.forkChild((yield* ScenarioHost).awaitChecks(REPO, NEW_SHA, "600 seconds", never));
 			yield* TestClock.adjust("10 seconds");
-			const runs = yield* Fiber.join(fiber);
+			const { runs } = yield* Fiber.join(fiber);
 			expect(runs.map((r) => r.name)).toEqual(["Savvy Web"]);
 			expect(reads).toBe(2);
 		}).pipe(

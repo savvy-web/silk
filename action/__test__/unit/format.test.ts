@@ -523,6 +523,13 @@ describe("the dependency cache lines", () => {
 		assert.strictEqual(line, "Dependency cache: restored a store, the cache service did not say which entry");
 	});
 
+	it("off says nothing is restored and the store will still be saved", () => {
+		assert.strictEqual(
+			formatCacheRestored(restored("off")),
+			"Dependency cache: nothing is restored, the store will be saved if the install succeeds",
+		);
+	});
+
 	it("names the outcome and, for a hit, the key that matched", () => {
 		assert.strictEqual(formatCacheRestored(restored("exact", "k1")), "Dependency cache: exact hit on k1");
 		assert.strictEqual(

@@ -1,7 +1,7 @@
 /**
  * The `setup` and `cache` sections of a plan: the runtimes, package manager,
- * dependency install and tools an operation runs against, and the cache
- * namespaces the install reads and writes.
+ * dependency install and tools an operation runs against, the cache
+ * namespaces the install reads and writes, and Turbo's remote cache.
  *
  * @remarks
  * A field left out of `setup` means "do not set this up". There is no `auto`:
@@ -17,7 +17,7 @@
  *
  * The patterns carry the `u` flag so the JSON Schema generator emits them. The
  * rules between fields (what a package manager needs, what an install needs,
- * a cache that can do nothing) are custom checks: the generator leaves them
+ * a cache that can do nothing, `restore: false` with no `write` or beside a `read`) are custom checks: the generator leaves them
  * out of the document and the decoder enforces them. Uniqueness of runtime
  * names is one of them too, because it is by name and not by value.
  *
@@ -89,7 +89,7 @@ export const TOOL_NAME = /^[a-z0-9][a-z0-9._-]{0,62}$/u;
 export const TOOL_VERSION = /^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$/u;
 
 /**
- * An address a `download` may name: `https:` and a host with no user or password, no whitespace, no control character
+ * An address a `download` or the Turbo cache may name: `https:` and a host with no user or password, no whitespace, no control character
  * and no backslash. The host is what stands between the scheme and the first `/`, `?` or `#`, and it holds no `@`, so a
  * user cannot be written there. A backslash is refused because a URL parser reads it as a `/`, which would hide an `@`
  * that belongs to the user behind the end of the host; whitespace and every C0 control character (a NUL and a line break
@@ -98,6 +98,12 @@ export const TOOL_VERSION = /^[0-9A-Za-z][0-9A-Za-z.+_-]{0,63}$/u;
  */
 // biome-ignore lint/suspicious/noControlCharactersInRegex: the point of the class is to refuse the control characters.
 export const DOWNLOAD_URL = /^https:\/\/[^\s\\/?#@\u0000-\u001f\u007f]+(?:[/?#][^\s\\\u0000-\u001f\u007f]*)?$/u;
+
+/**
+ * A Turbo cache token: 1 to 4096 printable ASCII characters with no space, so it is one value of an environment
+ * variable and one line of the log mask.
+ */
+export const TURBO_TOKEN = /^[\x21-\x7e]{1,4096}$/u;
 
 /** The longest `build` or `check` command a `build` tool may carry, in characters. */
 export const MAX_COMMAND_LENGTH = 65536;
@@ -714,7 +720,38 @@ export class PlanSetup extends Schema.Class<PlanSetup>("PlanSetup")(
 		),
 ) {}
 
-/** The cache a plan reads and writes: the install's store and the tree of each tool the plan builds. */
+/**
+ * Access to Turbo's remote cache for this run. The token is a credential and nothing may quote it.
+ *
+ * @remarks
+ * The `SchemaError` `decodePlan` fails with still holds the rejected value, token included: a caller must reduce it
+ * with `issuePaths` before showing any of it. `PlanSourceError`, which `PlanSource` makes that way, names the path only.
+ */
+export class PlanTurboCache extends Schema.Class<PlanTurboCache>("PlanTurboCache")(
+	Schema.Struct({
+		api: Schema.String.check(Schema.isPattern(DOWNLOAD_URL), Schema.isMaxLength(MAX_URL_LENGTH)).annotate({
+			description: `The cache's address: an https address with no user or password, no whitespace, no control character and no backslash, at most ${MAX_URL_LENGTH} characters.`,
+		}),
+		token: Schema.String.check(Schema.isPattern(TURBO_TOKEN)).annotate({
+			description: "The token the cache accepts: 1 to 4096 printable ASCII characters with no space.",
+		}),
+	}).annotate({
+		title: "Plan Turbo cache",
+		description: "Access to Turbo's remote cache for this run.",
+	}),
+) {}
+
+/**
+ * Whether the cache names a namespace. Without one there is no dependency cache and no build cache, only whatever
+ * else the section holds (Turbo access).
+ */
+export const namesNamespace = (cache: { readonly write?: string; readonly read: ReadonlyArray<string> }): boolean =>
+	cache.write !== undefined || cache.read.length > 0;
+
+/**
+ * The cache a plan reads and writes: the install's store and the tree of each tool the plan builds, and access to
+ * Turbo's remote cache.
+ */
 export class PlanCache extends Schema.Class<PlanCache>("PlanCache")(
 	Schema.Struct({
 		write: Schema.optionalKey(Namespace).annotateKey({
@@ -726,19 +763,36 @@ export class PlanCache extends Schema.Class<PlanCache>("PlanCache")(
 				description: `The namespaces to restore from, in order, when nothing is found under write: the newest entry of the same identity wins, the write namespace's first. At most ${MAX_READ_NAMESPACES}, each once.`,
 			})
 			.check(Schema.isMaxLength(MAX_READ_NAMESPACES), Schema.isUnique()),
+		restore: Schema.optionalKey(Schema.Boolean).annotateKey({
+			description:
+				"Default true. False saves under write and restores nothing, so it needs a write and an empty read, which this document does not state.",
+		}),
+		turbo: Schema.optionalKey(PlanTurboCache).annotateKey({
+			description: "Access to Turbo's remote cache. Left out means none is given.",
+		}),
 	})
 		.annotate({
 			title: "Plan cache",
 			description:
-				"The namespaces the install's store and the trees of the tools the plan builds are written to and read from. Needs setup.install or a tool of kind build in setup.tools, which this document cannot state, and write or at least one read. A namespace is a name two plans share on purpose, not a boundary: the plan's commands are trusted and can reach the cache.",
+				"The namespaces the install's store and the trees of the tools the plan builds are written to and read from, and access to Turbo's remote cache. Names write, at least one read or turbo. A write or a read needs setup.install or a tool of kind build in setup.tools, and restore false needs a write and an empty read, neither of which this document states. A namespace is a name two plans share on purpose, not a boundary: the plan's commands are trusted and can reach the cache.",
 		})
 		.check(
 			Schema.makeFilter(
-				(cache) =>
-					cache.write === undefined && cache.read.length === 0
-						? "a cache with no write and no read does nothing"
-						: undefined,
-				{ description: "A cache names a namespace to write or at least one to read." },
+				(cache) => {
+					if (cache.restore === false && cache.write === undefined) {
+						return "restore: false has nothing to save without a write";
+					}
+					if (cache.restore === false && cache.read.length > 0) {
+						return "restore false reads no namespace, so read must be empty";
+					}
+					return !namesNamespace(cache) && cache.turbo === undefined
+						? "a cache with no write, no read and no turbo does nothing"
+						: undefined;
+				},
+				{
+					description:
+						"A cache names a namespace to write, at least one to read, or turbo. With restore false, write is named and read is empty.",
+				},
 			),
 		),
 ) {}

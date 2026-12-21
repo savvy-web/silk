@@ -36,6 +36,9 @@
  *   save under a generation that sorts older, which changes nothing: the service orders by when an entry was created,
  *   and the generation exists to make the key new.
  *
+ * **Save without restoring.** A plan's `cache.restore: false` answers `off` once the key is made: the backend is
+ * asked for nothing, not even a lookup, and the tree built in this run is saved under that key.
+ *
  * **Which namespace answers.** The rungs are the write namespace's identity first, then each read namespace's in the
  * plan's order (a namespace named twice once), so within one cache scope a restore finds the newest tree of the identity
  * under the first namespace that has one. With no `write` the first read namespace stands in for the primary key, and no key to save under
@@ -166,7 +169,7 @@ export interface BuildRequest {
 	readonly prefix: string;
 }
 
-/** How the cache served a tool: it restored an entry, it was asked and had none (or failed), or it was not asked. */
+/** How the cache served a tool: it restored an entry, it was asked and had none (or failed), or nothing was asked to be restored. */
 export type BuildCacheOutcome = "hit" | "miss" | "off";
 
 /** What a restore answered. */
@@ -207,7 +210,8 @@ export class BuildCache extends Context.Service<BuildCache, BuildCacheShape>()("
 	 * `restore` reads the clock once for the generation, asks the backend for the key of the write namespace's identity
 	 * at that generation (the first read namespace's with no `write`) and, as restore keys, each namespace's identity. Any
 	 * hit is `hit`, whichever key matched (the generation is fresh, so none is the primary key's own); no hit is `miss`; a
-	 * failure is `miss` with the problem. A plan with no namespace at all is `off` (the decoder refuses it).
+	 * failure is `miss` with the problem. A plan with `restore: false` is
+	 * `off` with its key, and one with no namespace at all is `off` with none (setup does not ask for it).
 	 */
 	static readonly layerActions: Layer.Layer<BuildCache, never, ActionCache> = Layer.effect(
 		BuildCache,
@@ -248,6 +252,8 @@ export class BuildCache extends Context.Service<BuildCache, BuildCacheShape>()("
 						}
 						const primary = buildKey(identityOf(primaryNamespace), generation);
 						const key = write === undefined ? Option.none<string>() : Option.some(primary);
+						// Save only: the backend is asked for nothing, and the tree is built and saved under this key.
+						if (request.cache.restore === false) return { outcome: "off", key, problem: Option.none() };
 						const answer = yield* Effect.result(
 							cache.restore([ActionCache.literalPath(request.prefix)], primary, {
 								restoreKeys: namespaces.map((namespace) => buildRung(identityOf(namespace))),

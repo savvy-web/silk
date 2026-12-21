@@ -18,6 +18,7 @@ import type { SetupTool } from "../../../src/contract/setup.js";
 import {
 	PlanCache,
 	PlanSetup,
+	PlanTurboCache,
 	SetupBats,
 	SetupBatsLibraries,
 	SetupBiomeConfig,
@@ -65,7 +66,7 @@ import {
 
 const host: Host = { platform: "linux", arch: "x64" };
 
-const context = { host, environment: {} } as const;
+const context = { host, environment: {}, turboEnvironment: {} } as const;
 
 /** The digest the plan's runtimes give, so that no run here asks the publisher for one (a request would die). */
 const DIGEST = Sha256Hex.make("d".repeat(64));
@@ -903,6 +904,65 @@ describe("runSetup", () => {
 					assert.deepStrictEqual(requests, []);
 					assert.deepStrictEqual(saved, []);
 					assert.isFalse(lines.some((line) => line.message.startsWith("Dependency cache")));
+				}),
+			);
+
+			it.live("a plan told not to restore says off without a HOME too, and still warns that nothing is saved", () =>
+				Effect.gen(function* () {
+					const { exit, lines, requests } = yield* setUp(withInstall("frozen", true), {
+						managerScript: managerWithInstallScript("12.10.1", recordsInstall),
+						cache: new PlanCache({ write: "deps", read: [], restore: false }),
+						restore: () => answer("exact"),
+						environment: {},
+					});
+					assert.isTrue(Exit.isSuccess(exit), Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "");
+					if (!Exit.isSuccess(exit)) return;
+					assert.strictEqual(exit.value.report.install?.cache, "off");
+					assert.deepStrictEqual(requests, []);
+					assert.isTrue(lines.some((line) => line.level === "Warn" && line.message.includes("HOME is not set")));
+				}),
+			);
+
+			// Turbo access alone names no namespace: there is no dependency cache, so setup acts as for no `cache` at all.
+			const turboOnly = new PlanCache({
+				read: [],
+				turbo: new PlanTurboCache({ api: "https://turbo.example.test", token: "t0ken" }),
+			});
+
+			it.live("a Turbo-only cache names no store to the install and hands none on, as no cache does", () =>
+				Effect.gen(function* () {
+					const { exit, written, requests, saved } = yield* run(() => answer("exact"), { cache: turboOnly });
+					assert.isTrue(Exit.isSuccess(exit), Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "");
+					if (!Exit.isSuccess(exit)) return;
+					assert.notInclude(written.env ?? "", "store_dir");
+					assert.deepStrictEqual(exit.value.environment, {});
+					assert.deepStrictEqual(requests, []);
+					assert.deepStrictEqual(saved, []);
+				}),
+			);
+
+			it.live("a Turbo-only cache reports the install's cache as off", () =>
+				Effect.gen(function* () {
+					const { exit } = yield* run(() => answer("exact"), { cache: turboOnly });
+					assert.isTrue(Exit.isSuccess(exit), Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "");
+					if (!Exit.isSuccess(exit)) return;
+					assert.strictEqual(exit.value.report.install?.cache, "off");
+				}),
+			);
+
+			it.live("a Turbo-only cache logs nothing about a dependency cache, and no HOME is no warning", () =>
+				Effect.gen(function* () {
+					const { exit, lines } = yield* setUp(withInstall("frozen", true), {
+						managerScript: managerWithInstallScript("12.10.1", recordsInstall),
+						cache: turboOnly,
+						environment: {},
+					});
+					assert.isTrue(Exit.isSuccess(exit), Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "");
+					assert.isFalse(lines.some((line) => line.message.startsWith("Dependency cache")));
+					assert.deepStrictEqual(
+						lines.filter((line) => line.level === "Warn"),
+						[],
+					);
 				}),
 			);
 
@@ -2044,6 +2104,50 @@ describe("runSetup", () => {
 					assert.isTrue(Exit.isSuccess(exit), Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "");
 					assert.deepStrictEqual([cache.requests, cache.saves], [[], []]);
 					if (Exit.isSuccess(exit)) assert.strictEqual(exit.value.report.tools?.[0]?.kind, "build");
+				}),
+			);
+
+			it.live("a Turbo-only cache never asks the build cache and logs nothing about it, as no cache does", () =>
+				Effect.gen(function* () {
+					const cache = recordingBuildCache();
+					const { exit, lines } = yield* setUp(new PlanSetup({ tools: [buildOf("kcov")] }), {
+						withToolCache: true,
+						environment: base,
+						cache: new PlanCache({
+							read: [],
+							turbo: new PlanTurboCache({ api: "https://turbo.example.test", token: "t0ken" }),
+						}),
+						buildCache: cache.layer,
+					});
+					assert.isTrue(Exit.isSuccess(exit), Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "");
+					if (!Exit.isSuccess(exit)) return;
+					assert.deepStrictEqual([cache.requests, cache.saves], [[], []]);
+					assert.deepStrictEqual(exit.value.report.tools, [
+						{ kind: "build", name: "kcov", version: "1", origin: "build", cache: "off" },
+					]);
+					assert.isFalse(lines.some((line) => line.message.includes("in the cache")));
+				}),
+			);
+
+			it.live("a tool not restored because the plan said so is built, saved and not logged as a miss", () =>
+				Effect.gen(function* () {
+					const cache = recordingBuildCache(() =>
+						Effect.succeed({ outcome: "off", key: Option.some("k1"), problem: Option.none() }),
+					);
+					const { exit, lines, toolCache } = yield* setUp(new PlanSetup({ tools: [buildOf("kcov")] }), {
+						withToolCache: true,
+						environment: base,
+						cache: new PlanCache({ write: "main", read: [], restore: false }),
+						buildCache: cache.layer,
+					});
+					assert.isTrue(Exit.isSuccess(exit), Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "");
+					if (!Exit.isSuccess(exit)) return;
+					assert.deepStrictEqual(cache.saves, [{ prefix: prefixIn(toolCache, "kcov"), key: "k1" }]);
+					assert.deepStrictEqual(exit.value.report.tools, [
+						{ kind: "build", name: "kcov", version: "1", origin: "build", cache: "off" },
+					]);
+					assert.isFalse(lines.some((line) => line.message.includes("nothing in the cache to restore")));
+					assert.isTrue(lines.some((line) => line.message === "Build tool kcov 1: the plan says not to restore"));
 				}),
 			);
 

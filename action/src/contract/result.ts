@@ -3,7 +3,8 @@
  * `run-finished` event, the `result` output and the job summary.
  *
  * @remarks
- * Ids, conclusions, exit codes, durations, the checked-out ref and sha, and the names, versions and closed
+ * Ids, conclusions, exit codes, durations, the checked-out ref and sha, whether Turbo access was given (a boolean,
+ * never the token), and the names, versions and closed
  * words of what setup did (the package manager's integrity as the plan gave it, `verified`, the install's mode and
  * cache outcome) only. No field here carries command output: the runner masks secrets in its own
  * log but cannot mask a body this action posts elsewhere, so output never
@@ -105,7 +106,7 @@ const SetupResult = Schema.Struct({
 			ignoreScripts: Schema.Boolean.annotate({ description: "Whether lifecycle scripts were skipped." }),
 			cache: Schema.Literals(["exact", "partial", "miss", "off"]).annotate({
 				description:
-					"How the cache served the install: exact (the store of this very key), partial (any other hit: an older store of the same identity, as after a lockfile change, or one from another namespace, or a hit the service did not name), miss (nothing restored, and also a restore that failed or a store that could not be placed because HOME is not set), or off when the plan named no cache.",
+					"How the cache served the install: exact (the store of this very key), partial (any other hit: an older store of the same identity, as after a lockfile change, or one from another namespace, or a hit the service did not name), miss (nothing restored, and also a restore that failed or a store that could not be placed because HOME is not set), or off when nothing was asked to be restored: the plan named no namespace to cache in, or said not to restore.",
 			}),
 		}).annotate({ description: "The dependency install that finished." }),
 	).annotateKey({ description: "Absent when none was named or it did not finish." }),
@@ -151,7 +152,7 @@ const SetupResult = Schema.Struct({
 					}),
 					cache: Schema.Literals(["hit", "miss", "off"]).annotate({
 						description:
-							"What the cache answered: hit (an entry was restored, even when it then failed its check and was built again), miss (it was asked and gave nothing, or failed) or off (it was not asked: the plan has no cache, or the tree was already on the runner).",
+							"What the cache answered: hit (an entry was restored, even when it then failed its check and was built again), miss (it was asked and gave nothing, or failed) or off (no restore was asked for: the plan names no namespace to cache in or said not to restore, or the tree was already on the runner).",
 					}),
 				}).annotate({ description: "A tool the plan builds, set up under this name and version." }),
 			]),
@@ -184,6 +185,9 @@ export class RunResult extends Schema.Class<RunResult>("RunResult")(
 				sha: Schema.String.annotate({ description: "The commit the ref resolved to." }),
 			}).annotate({ description: "What was checked out." }),
 		).annotateKey({ description: "Absent when the plan named no checkout or the checkout did not happen." }),
+		turboCache: Schema.optionalKey(Schema.Boolean).annotateKey({
+			description: "Whether the plan gave access to Turbo's remote cache. Absent when the run does not say.",
+		}),
 		setup: Schema.optionalKey(SetupResult).annotateKey({
 			description: "Absent when the plan named no setup, or the run stopped before the setup phase.",
 		}),

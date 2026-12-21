@@ -1,11 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
 import { ActionsOidc } from "@effected/github";
 import { ActionEnvironment, OidcTokenError, OidcTokenIssuer, TestOidcRunner } from "@effected/github-actions";
+import type { Duration } from "effect";
 import { Effect, Fiber, Layer, Redacted } from "effect";
 import { SecureRandom, Signature } from "effect/crypto";
 import { TestClock } from "effect/testing";
 import { PlanSource, PlanSourceError } from "../../../src/bot/plan-source.js";
-import { PlanIdentity } from "../../../src/contract/identity.js";
+import { PLAN_SCHEMA_IDS, PlanIdentity } from "../../../src/contract/identity.js";
 import { Plan, decodePlan } from "../../../src/contract/plan.js";
 import type { Answer, SentRequest } from "../../utils/bot.js";
 import { ISSUED, fakeBot, okJson, recordingIssuer, status } from "../../utils/bot.js";
@@ -32,9 +33,12 @@ const ok = (body: unknown = planJson()): Answer => okJson(body);
 /**
  * Resolves a plan from the remote layer over a fake bot, and hands back the
  * exit beside what the doubles recorded. Retry waits run on the `TestClock`,
- * which this advances until the resolve settles.
+ * which this advances by `advance`, long enough for the resolve to settle.
  */
-const resolveRemote = (answers: ReadonlyArray<Answer>, options: { readonly planId?: string } = {}) =>
+const resolveRemote = (
+	answers: ReadonlyArray<Answer>,
+	options: { readonly planId?: string; readonly advance?: Duration.Input } = {},
+) =>
 	Effect.gen(function* () {
 		const sent: Array<SentRequest> = [];
 		const audiences: Array<string | undefined> = [];
@@ -45,7 +49,7 @@ const resolveRemote = (answers: ReadonlyArray<Answer>, options: { readonly planI
 			const source = yield* PlanSource;
 			return yield* source.resolve;
 		}).pipe(Effect.exit, Effect.provide(layer), Effect.forkChild);
-		yield* TestClock.adjust("10 seconds");
+		yield* TestClock.adjust(options.advance ?? "10 seconds");
 		const exit = yield* Fiber.join(fiber);
 		return { exit, sent, audiences };
 	});
@@ -91,12 +95,32 @@ describe("PlanSource.layerInline", () => {
 				resolveInline(JSON.stringify(planJson({ $schema: "https://example.test/silk-plan/2.0.0.json" }))),
 			);
 			assert.strictEqual(error.reason, "unsupported-version");
-			assert.include(error.message, PlanIdentity.$id);
+			for (const id of PLAN_SCHEMA_IDS) assert.include(error.message, id);
 			// There may be no bot: an inline plan has none.
 			assert.notInclude(error.message, "bot");
 			assert.notInclude(error.message, "example.test");
 		}),
 	);
+
+	for (const [label, token] of [
+		["with a line break", "secret\ntoken"],
+		["with a space", "secret token"],
+		["that is too long", "secret".repeat(700)],
+		["that is not a string", ["secret"]],
+	] as const) {
+		it.effect(`inline: a turbo token ${label} is refused by its path and never quoted`, () =>
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(
+					resolveInline(
+						JSON.stringify(planJson({ cache: { read: [], turbo: { api: "https://cache.example.test", token } } })),
+					),
+				);
+				assert.strictEqual(error.reason, "malformed");
+				assert.include(error.message, "cache.turbo.token");
+				assert.notInclude(error.message, "secret");
+			}),
+		);
+	}
 
 	it.effect("inline: a rule violation names the failing path and never the value", () =>
 		Effect.gen(function* () {
@@ -144,7 +168,7 @@ describe("PlanSource.layerRemote", () => {
 			assert.strictEqual(exit._tag, "Success");
 			assert.strictEqual(sent.length, 1);
 			assert.strictEqual(sent[0]?.url, `${API_URL}/plans/pln_1`);
-			assert.strictEqual(sent[0]?.headers["silk-plan-version"], "1.0");
+			assert.strictEqual(sent[0]?.headers["silk-plan-version"], "1.1");
 			assert.strictEqual(sent[0]?.headers.authorization, `Bearer ${ISSUED}`);
 			assert.strictEqual(sent[0]?.headers.accept, "application/json");
 			assert.deepStrictEqual(audiences, [API_URL]);
@@ -215,7 +239,7 @@ describe("PlanSource.layerRemote", () => {
 		Effect.gen(function* () {
 			const sent: Array<SentRequest> = [];
 			const layer = PlanSource.layerRemote({ apiUrl: API_URL, planId: "pln_1" }).pipe(
-				Layer.provide(Layer.mergeAll(fakeBot([status(503), status(503), ok()], sent), recordingIssuer([]))),
+				Layer.provide(Layer.mergeAll(fakeBot([status(500), status(500), ok()], sent), recordingIssuer([]))),
 			);
 			const fiber = yield* Effect.gen(function* () {
 				const source = yield* PlanSource;
@@ -235,13 +259,92 @@ describe("PlanSource.layerRemote", () => {
 		}),
 	);
 
-	it.effect("remote: gives up after three attempts", () =>
+	it.effect("remote: a 500 keeps its two retries", () =>
 		Effect.gen(function* () {
-			const { exit, sent } = yield* resolveRemote([status(503), status(503), status(503), ok()]);
+			const { exit, sent } = yield* resolveRemote([status(500), status(500), status(500), ok()], {
+				advance: "2 minutes",
+			});
+			const error = failureOf(exit);
+			assert.strictEqual(error.reason, "refused");
+			assert.strictEqual(error.detail, "500");
+			assert.strictEqual(sent.length, 3);
+		}),
+	);
+
+	/** `count` answers saying the bot is not ready. */
+	const notReady = (count: number): ReadonlyArray<Answer> => Array.from({ length: count }, () => status(503));
+
+	it.effect("remote: a 503 is asked again until the bot is ready", () =>
+		Effect.gen(function* () {
+			const { exit, sent, audiences } = yield* resolveRemote([...notReady(10), ok()], { advance: "60 seconds" });
+			assert.strictEqual(exit._tag, "Success");
+			assert.strictEqual(sent.length, 11);
+			assert.strictEqual(audiences.length, sent.length);
+		}),
+	);
+
+	it.effect("remote: a 503 is asked again after five seconds", () =>
+		Effect.gen(function* () {
+			const sent: Array<SentRequest> = [];
+			const layer = PlanSource.layerRemote({ apiUrl: API_URL, planId: "pln_1" }).pipe(
+				Layer.provide(Layer.mergeAll(fakeBot([status(503), ok()], sent), recordingIssuer([]))),
+			);
+			const fiber = yield* Effect.gen(function* () {
+				return yield* (yield* PlanSource).resolve;
+			}).pipe(Effect.provide(layer), Effect.forkChild);
+			yield* TestClock.adjust("4999 millis");
+			assert.strictEqual(sent.length, 1);
+			yield* TestClock.adjust("1 millis");
+			assert.strictEqual(sent.length, 2);
+			yield* Fiber.join(fiber);
+		}),
+	);
+
+	it.effect("remote: a 503 for ever gives up after a minute", () =>
+		Effect.gen(function* () {
+			const { exit, sent, audiences } = yield* resolveRemote(notReady(30), { advance: "2 minutes" });
 			const error = failureOf(exit);
 			assert.strictEqual(error.reason, "refused");
 			assert.strictEqual(error.detail, "503");
-			assert.strictEqual(sent.length, 3);
+			assert.strictEqual(error.message, "The bot was not ready to serve the plan (HTTP 503).");
+			assert.isAtLeast(sent.length, 12);
+			assert.isAtMost(sent.length, 14);
+			assert.strictEqual(audiences.length, sent.length);
+		}),
+	);
+
+	it.effect("remote: the short retries are refilled after a 503", () =>
+		Effect.gen(function* () {
+			const { exit, sent } = yield* resolveRemote([status(503), status(500), status(500), status(500), ok()], {
+				advance: "60 seconds",
+			});
+			const error = failureOf(exit);
+			assert.strictEqual(error.reason, "refused");
+			assert.strictEqual(error.detail, "500");
+			assert.strictEqual(sent.length, 4);
+		}),
+	);
+
+	it.effect("remote: a bot that repeats 500, 500, 503 is still given up on inside 90 seconds", () =>
+		Effect.gen(function* () {
+			const answers = Array.from({ length: 20 }, () => [status(500), status(500), status(503)]).flat();
+			// Short of the 90-second timeout, so the resolve settling at all is the bound.
+			const { exit, sent } = yield* resolveRemote(answers, { advance: "89 seconds" });
+			const error = failureOf(exit);
+			assert.strictEqual(error.reason, "refused");
+			assert.strictEqual(error.detail, "503");
+			assert.strictEqual(sent.length, 27);
+		}),
+	);
+
+	it.effect("remote: a 503 then a 404 ends at once", () =>
+		Effect.gen(function* () {
+			const { exit, sent, audiences } = yield* resolveRemote([status(503), status(404), ok()], {
+				advance: "60 seconds",
+			});
+			assert.strictEqual(failureOf(exit).reason, "not-found");
+			assert.strictEqual(sent.length, 2);
+			assert.strictEqual(audiences.length, sent.length);
 		}),
 	);
 
@@ -291,6 +394,15 @@ describe("PlanSource.layerRemote", () => {
 			assert.strictEqual(error.reason, "unsupported-version");
 			assert.include(error.message, PlanIdentity.$id);
 			assert.include(error.message, "Update the action");
+		}),
+	);
+
+	it.effect("remote: a plan labelled 6.0 resolves", () =>
+		Effect.gen(function* () {
+			const $schema = PlanIdentity.idFor("6.0");
+			const { exit } = yield* resolveRemote([ok(planJson({ $schema }))]);
+			assert.strictEqual(exit._tag, "Success");
+			if (exit._tag === "Success") assert.strictEqual(exit.value.$schema, $schema);
 		}),
 	);
 
@@ -457,7 +569,7 @@ describe("PlanSource.layerRemote", () => {
 		}),
 	);
 
-	it.effect("remote: a hung bot is timeout after 30 seconds", () =>
+	it.effect("remote: a hung bot is timeout after 90 seconds", () =>
 		Effect.gen(function* () {
 			const sent: Array<SentRequest> = [];
 			const layer = PlanSource.layerRemote({ apiUrl: API_URL, planId: "pln_1" }).pipe(
@@ -467,29 +579,31 @@ describe("PlanSource.layerRemote", () => {
 				const source = yield* PlanSource;
 				return yield* source.resolve;
 			}).pipe(Effect.exit, Effect.provide(layer), Effect.forkChild);
-			yield* TestClock.adjust("29 seconds");
+			yield* TestClock.adjust("89 seconds");
 			assert.isUndefined(fiber.pollUnsafe());
 			yield* TestClock.adjust("1 second");
 			const exit = yield* Fiber.join(fiber);
-			assert.strictEqual(failureOf(exit).reason, "timeout");
+			const error = failureOf(exit);
+			assert.strictEqual(error.reason, "timeout");
+			assert.strictEqual(error.message, "The bot did not answer within 90 seconds.");
 		}),
 	);
 
 	it.effect("remote: the timeout covers the retries as a whole", () =>
 		Effect.gen(function* () {
 			const sent: Array<SentRequest> = [];
-			// Every attempt answers 503, but the waits are cut short by the bound only
-			// if it spans them: a bot that hangs on the last attempt is the proof.
+			// A 503's wait, then a 500's, then a bot that hangs: the bound ends it at 90
+			// seconds only if it spans both kinds of retry.
 			const layer = PlanSource.layerRemote({ apiUrl: API_URL, planId: "pln_1" }).pipe(
 				Layer.provide(
-					Layer.mergeAll(fakeBot([status(503), status(503), { kind: "never" }], sent), recordingIssuer([])),
+					Layer.mergeAll(fakeBot([status(503), status(500), { kind: "never" }], sent), recordingIssuer([])),
 				),
 			);
 			const fiber = yield* Effect.gen(function* () {
 				const source = yield* PlanSource;
 				return yield* source.resolve;
 			}).pipe(Effect.exit, Effect.provide(layer), Effect.forkChild);
-			yield* TestClock.adjust("29 seconds");
+			yield* TestClock.adjust("89 seconds");
 			assert.isUndefined(fiber.pollUnsafe());
 			yield* TestClock.adjust("1 second");
 			assert.strictEqual(failureOf(yield* Fiber.join(fiber)).reason, "timeout");

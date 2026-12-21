@@ -25,31 +25,45 @@ import { HostedSchema } from "@effected/schemastore";
  * release (`6.0`); this is the two-part version a bot and an action negotiate
  * over HTTP, and it moves only when the plan contract does.
  */
-export const PLAN_VERSION = "1.0";
+export const PLAN_VERSION = "1.1";
 
 /**
  * The hosted documents' shared shape: hosted raw in the `savvy-web/silk` repository under
  * `schemas/<version>/<name>.json`, the version directory alone naming the
- * release (`appendVersion: false`). The label is the Silk release's
- * `major.minor`, so every document of one release sits in one directory.
+ * release (`appendVersion: false`). The label is the `major.minor` of the Silk
+ * release that last changed the document, so an unchanged document keeps its
+ * label. `versions` lists every label the document has had, oldest first; the
+ * last is current.
  */
-const silkSchema = (name: string): HostedSchema =>
+const silkSchema = (name: string, versions: ReadonlyArray<string>): HostedSchema =>
 	HostedSchema.github({
 		repo: "savvy-web/silk",
 		path: "schemas",
 		name,
-		versions: ["6.0"],
+		versions,
 		appendVersion: false,
 	});
 
+/** The labels of the plan and action documents, which move together. */
+const PLAN_LABELS: ReadonlyArray<string> = ["6.0", "6.1"];
+
 /** The hosted JSON Schema of a plan. */
-export const PlanIdentity: HostedSchema = silkSchema("plan");
+export const PlanIdentity: HostedSchema = silkSchema("plan", PLAN_LABELS);
+
+/**
+ * The `$schema` of every plan this build reads, oldest first.
+ *
+ * @remarks
+ * The bot may answer with any plan at or below {@link PLAN_VERSION}, so every
+ * listed label is accepted, not the current one alone.
+ */
+export const PLAN_SCHEMA_IDS: ReadonlyArray<string> = PLAN_LABELS.map((label) => PlanIdentity.idFor(label));
 
 /**
  * The hosted JSON Schema of what the action sends the bot: an event, or the
  * run result. Both payloads stamp this one identity.
  */
-export const ActionIdentity: HostedSchema = silkSchema("action");
+export const ActionIdentity: HostedSchema = silkSchema("action", PLAN_LABELS);
 
 /** The hosted JSON Schema of a repository's `.config/silk.toml` (`SilkConfig` in `@savvy-web/silk-core`). */
-export const ConfigIdentity: HostedSchema = silkSchema("config");
+export const ConfigIdentity: HostedSchema = silkSchema("config", ["6.0"]);

@@ -19,9 +19,9 @@
 
 import type { Effect } from "effect";
 import { Schema, SchemaIssue } from "effect";
-import { PlanIdentity } from "./identity.js";
+import { PLAN_SCHEMA_IDS } from "./identity.js";
 import * as setupContract from "./setup.js";
-import { PlanCache, PlanSetup } from "./setup.js";
+import { PlanCache, PlanSetup, namesNamespace } from "./setup.js";
 
 /** The checkout depth used when a plan's `checkout` omits `depth`. */
 export const DEFAULT_CHECKOUT_DEPTH = 1;
@@ -99,7 +99,7 @@ export type Operation = RunOperation;
 /** A plan: what to check out, and the operations to run against it. */
 export class Plan extends Schema.Class<Plan>("Plan")(
 	Schema.Struct({
-		$schema: Schema.Literal(PlanIdentity.$id).annotate({
+		$schema: Schema.Literals(PLAN_SCHEMA_IDS).annotate({
 			description: "URL of the JSON Schema document that validates this plan.",
 		}),
 		id: Schema.String.check(Schema.isMinLength(1)).annotate({
@@ -114,7 +114,7 @@ export class Plan extends Schema.Class<Plan>("Plan")(
 		}),
 		cache: Schema.optionalKey(PlanCache).annotateKey({
 			description:
-				"The cache the install's store and every build tool's tree are read from and written to. Needs setup.install or a tool of kind build in setup.tools. Absent means no cache.",
+				"The cache the install's store and every build tool's tree are read from and written to, and Turbo's remote cache. A write or a read needs setup.install or a tool of kind build in setup.tools. Absent means no cache.",
 		}),
 		failFast: Schema.optionalKey(Schema.Boolean).annotateKey({
 			description:
@@ -149,13 +149,15 @@ export class Plan extends Schema.Class<Plan>("Plan")(
 			Schema.makeFilter(
 				(plan) =>
 					plan.cache !== undefined &&
+					// Turbo access alone names no namespace, so it needs nothing from setup.
+					namesNamespace(plan.cache) &&
 					plan.setup?.install === undefined &&
 					!(plan.setup?.tools ?? []).some((tool) => tool.kind === "build")
 						? { path: ["cache"], issue: "cache needs setup.install or a build tool" }
 						: undefined,
 				{
 					description:
-						"A cache needs setup.install or a tool of kind build in setup.tools: the cache is the install's store or a built tool's tree.",
+						"A cache that names a namespace needs setup.install or a tool of kind build in setup.tools: what is cached is the install's store or a built tool's tree.",
 				},
 			),
 		),

@@ -20,7 +20,8 @@
  *    check: `verify` fails with the kit's `VerifyInconclusive`, the kit keeps the entry, and setup fails with
  *    `Checking <name> <version> failed: its check command could not be run.`
  * 2. **Then the cache, when the plan has a `cache`**, inside the kit's `build`, which hands the empty prefix
- *    (`setup/build-cache.ts` holds the key and the reasoning). A tree on the runner never touches it (`cache: "off"`).
+ *    (`setup/build-cache.ts` holds the key and the reasoning). A tree on the runner never touches it (`cache: "off"`),
+ *    and a plan with `restore: false` restores nothing (`cache: "off"`) and still saves what it builds.
  *    A restored tree loses the record it was saved with at once, so a process killed before the kit writes its own
  *    leaves an entry that is not a hit. It is checked: a pass uses it (`origin: "cache"`, `cache: "hit"`) and it is not
  *    saved again. A restored tree whose `check` fails, or one that is not a directory, is one warning, and the prefix is
@@ -204,6 +205,13 @@ const logWay = (tool: SetupBuild, way: string, prefix: string) =>
 /** The reason of a cache problem and its status, as one parenthesis: `(refused with status 403)`. */
 const reasonOf = (problem: CacheProblem): string =>
 	`(${problem.reason}${problem.status === undefined ? "" : ` with status ${problem.status}`})`;
+
+/** What the log says of a restore that had no problem. */
+const RESTORED: Readonly<Record<BuildCacheOutcome, string>> = {
+	hit: "restored its tree from the cache",
+	miss: "nothing in the cache to restore",
+	off: "the plan says not to restore",
+};
 
 /**
  * The one warning for a restore that went wrong, or for a key that could not be made. Closed words only: the tool's
@@ -397,12 +405,7 @@ export const installBuild = (
 					});
 					yield* Ref.set(way, { origin: "build", cache: restored.outcome, key: restored.key } satisfies Way);
 					yield* Option.match(restored.problem, {
-						onNone: () =>
-							Effect.logInfo(
-								restored.outcome === "hit"
-									? `Build tool ${label}: restored its tree from the cache`
-									: `Build tool ${label}: nothing in the cache to restore`,
-							),
+						onNone: () => Effect.logInfo(`Build tool ${label}: ${RESTORED[restored.outcome]}`),
 						onSome: (problem) => Effect.logWarning(restoreProblem(label, problem)),
 					});
 					if (restored.outcome === "hit") {

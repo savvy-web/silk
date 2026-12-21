@@ -41,6 +41,16 @@ describe("RunResult", () => {
 		}),
 	);
 
+	it.effect("carries whether Turbo access was given", () =>
+		Effect.gen(function* () {
+			const decoded = yield* Schema.decodeUnknownEffect(RunResult)({ ...example, turboCache: true });
+			assert.strictEqual(decoded.turboCache, true);
+			const encoded = yield* Schema.encodeUnknownEffect(RunResult)(decoded);
+			assert.strictEqual(JSON.parse(JSON.stringify(encoded)).turboCache, true);
+			assert.notProperty(emptyResult, "turboCache");
+		}),
+	);
+
 	it("names its hosted document", () => {
 		assert.strictEqual(emptyResult.$schema, ActionIdentity.$id);
 	});

@@ -67,6 +67,8 @@ export interface PhaseRun {
 	readonly state: Readonly<Record<string, string>>;
 	/** `GITHUB_STEP_SUMMARY`, raw. */
 	readonly summary: string;
+	/** `GITHUB_ENV`, raw: what the phase set for later steps of the job. */
+	readonly environmentFile: string;
 }
 
 /** A full `main` → runner → `post` run. */
@@ -344,6 +346,7 @@ const runPhase = (
 				outputs: parseRunnerFile(readFileSync(files.GITHUB_OUTPUT, "utf8")),
 				state: parseRunnerFile(readFileSync(files.GITHUB_STATE, "utf8")),
 				summary: readFileSync(files.GITHUB_STEP_SUMMARY, "utf8"),
+				environmentFile: readFileSync(files.GITHUB_ENV, "utf8"),
 			});
 		});
 	});

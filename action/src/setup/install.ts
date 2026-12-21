@@ -25,7 +25,8 @@
  * `ignoreScripts`, so the install is trusted exactly as a plan's command is. It gets the environment a
  * command gets (`isolatedChild`: the action's inputs, state and credentials withheld, throwaway runner command
  * files, the setup phase's directories in front of `PATH`) plus `NPM_CONFIG_UPDATE_NOTIFIER=false`,
- * `NPM_CONFIG_FUND=false` and `HUSKY=0` (and, for pnpm, the setting above). Its output goes to the log unchanged and the action reads none of it.
+ * `NPM_CONFIG_FUND=false` and `HUSKY=0` (and, for pnpm, the setting above), over the caller's `variables` (the
+ * plan's Turbo access). Its output goes to the log unchanged and the action reads none of it.
  * It has no deadline of its own (the plan has no field for one); a cancelled run closes the scope that holds it,
  * which sends its process group `SIGTERM` and `SIGKILL` after five seconds (`ChildSpawn.defaultKillGrace`), so a manager that ignores
  * `SIGTERM` cannot outlive the action. Its throwaway runner files are in a directory of their own under `<temp>/silk/_install/`, a name no
@@ -120,7 +121,8 @@ type Ended =
  * `workspace` is where it runs and `tempDirectory` is where its throwaway runner files go. `store` is the directory the
  * manager is told to keep its store in, in every spelling it reads (`PackageManagerCache.environment`), so the path the dependency
  * cache saves is the path the install writes; a plan with no cache passes none and the manager keeps its own. `killGrace` is the
- * time a stopped install has to exit on `SIGTERM` before it is killed (a test passes a short one).
+ * time a stopped install has to exit on `SIGTERM` before it is killed (a test passes a short one). `variables` are
+ * added to its environment over the action's own and under the install's own settings and the store variables.
  *
  * Fails with a `SetupError` for the `install` component: a non-zero exit, a signal, or an install that could
  * not be started (a workspace that is not there). Interruption is not a failure; it stops the install.
@@ -135,6 +137,7 @@ export const installDependencies = (params: {
 	readonly platform: string;
 	readonly pathPrepends: ReadonlyArray<string>;
 	readonly store?: string;
+	readonly variables?: Readonly<Record<string, string>>;
 	readonly killGrace?: Duration.Duration;
 }): Effect.Effect<void, SetupError, ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
@@ -152,6 +155,7 @@ export const installDependencies = (params: {
 					base: params.environment,
 					platform: params.platform,
 					extra: {
+						...params.variables,
 						...INSTALL_ENVIRONMENT,
 						...PackageManagerPin.keepInstalledEnvironment(params.manager.name),
 						...(params.store === undefined ? {} : PackageManagerCache.environment(params.manager.name, params.store)),

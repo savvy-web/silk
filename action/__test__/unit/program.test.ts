@@ -142,6 +142,8 @@ interface Arrangement {
 	readonly onSecret?: (value: string) => void;
 	/** Takes every command the run spawns, as it is spawned. */
 	readonly commands?: Array<ChildProcess.Command>;
+	/** Takes every log line as it is written, for a test that looks before the run ends. */
+	readonly lines?: Array<LogLine>;
 }
 
 /**
@@ -166,7 +168,7 @@ const runProgram = (arrangement: Arrangement) =>
 				...(arrangement.onSecret === undefined ? {} : { onSecret: arrangement.onSecret }),
 			};
 			const state: ActionStateRecording = { entries: new Map() };
-			const lines: Array<LogLine> = [];
+			const lines: Array<LogLine> = arrangement.lines ?? [];
 			const events: Array<PlanEvent> = [];
 			const groups: Array<string> = [];
 			const phases: Array<string> = [];
@@ -282,6 +284,23 @@ const failureOf = (exit: Exit.Exit<unknown, unknown>): unknown => {
 	return Option.getOrUndefined(failure);
 };
 
+/** Asserts that `secret` is in no log line, output, job summary, event or failure of a run. */
+const assertNowhere = (
+	secret: string,
+	run: {
+		readonly lines: ReadonlyArray<LogLine>;
+		readonly outputs: ActionOutputsRecording;
+		readonly events: ReadonlyArray<PlanEvent>;
+		readonly exit: Exit.Exit<unknown, unknown>;
+	},
+): void => {
+	for (const line of run.lines) assert.notInclude(line.message, secret, `a ${line.level} line carries the secret`);
+	assert.notInclude(JSON.stringify(run.outputs.sets), secret);
+	assert.notInclude(JSON.stringify(run.outputs.summaries), secret);
+	assert.notInclude(JSON.stringify(run.events), secret);
+	assert.notInclude(Exit.isFailure(run.exit) ? Cause.pretty(run.exit.cause) : "", secret);
+};
+
 const isDebugInputs = (line: LogLine) => line.level === "Debug" && line.message.startsWith("Decoded inputs:");
 
 /**
@@ -370,18 +389,26 @@ describe("program", () => {
 			Effect.gen(function* () {
 				const checkout = Checkout.recording(landed);
 				const commands: Array<ChildProcess.Command> = [];
-				const masked: Array<{ value: string; checkouts: number; commands: number }> = [];
+				const lines: Array<LogLine> = [];
+				const masked: Array<{ value: string; checkouts: number; commands: number; lines: number }> = [];
 				const { exit } = yield* runProgram({
 					plan: planOf([op("a", "true")], { ...withCheckout, cache: TURBO_ONLY }),
 					checkout,
 					commands,
+					lines,
 					onSecret: (value) => {
-						masked.push({ value, checkouts: checkout.checkouts().length, commands: commands.length });
+						masked.push({
+							value,
+							checkouts: checkout.checkouts().length,
+							commands: commands.length,
+							lines: lines.length,
+						});
 					},
 				});
 				assert.isTrue(Exit.isSuccess(exit), Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "");
-				assert.deepStrictEqual(masked, [{ value: TURBO.token, checkouts: 0, commands: 0 }]);
-				// The control: the run did check out and did spawn afterwards.
+				assert.deepStrictEqual(masked, [{ value: TURBO.token, checkouts: 0, commands: 0, lines: 0 }]);
+				// The control: the run did log, check out and spawn afterwards.
+				assert.isTrue(lines.some((line) => line.message.startsWith("Plan resolved")));
 				assert.strictEqual(checkout.checkouts().length, 1);
 				assert.strictEqual(commands.length, 1);
 			}),
@@ -424,13 +451,7 @@ describe("program", () => {
 						assert.isNotEmpty(outputs.sets);
 						assert.isNotEmpty(outputs.summaries);
 						assert.isNotEmpty(events);
-						for (const line of lines) {
-							assert.notInclude(line.message, TURBO.token, `a ${line.level} line carries the token`);
-						}
-						assert.notInclude(JSON.stringify(outputs.sets), TURBO.token);
-						assert.notInclude(JSON.stringify(outputs.summaries), TURBO.token);
-						assert.notInclude(JSON.stringify(events), TURBO.token);
-						assert.notInclude(Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "", TURBO.token);
+						assertNowhere(TURBO.token, { lines, outputs, events, exit });
 					}
 				}
 			}),
@@ -1687,7 +1708,11 @@ describe("program", () => {
 			 */
 			const runWithInstall = (
 				installBody: (out: string) => string,
-				extra: { readonly cache?: PlanCache; readonly dependencyCache?: Layer.Layer<DependencyCache> } = {},
+				extra: {
+					readonly cache?: PlanCache;
+					readonly dependencyCache?: Layer.Layer<DependencyCache>;
+					readonly stepDebug?: boolean;
+				} = {},
 			) =>
 				Effect.scoped(
 					Effect.gen(function* () {
@@ -1711,6 +1736,7 @@ describe("program", () => {
 							installer: recordingInstaller([], () => node),
 							managerInstaller: recordingManagerInstaller([], () => pnpm),
 							runner: { HOME: "/home/runner" },
+							...(extra.stepDebug === undefined ? {} : { stepDebug: extra.stepDebug }),
 							...(extra.dependencyCache === undefined ? {} : { dependencyCache: extra.dependencyCache }),
 						});
 						const read = (file: string) =>
@@ -1903,6 +1929,22 @@ describe("program", () => {
 					assert.strictEqual(installTurbo, GIVEN);
 					assert.strictEqual(operationTurbo, GIVEN);
 					for (const line of lines) assert.notInclude(line.message, TURBO.token);
+				}),
+			);
+
+			it.live("a failing install puts the Turbo token nowhere, at Debug too", () =>
+				Effect.gen(function* () {
+					const run = yield* runWithInstall((out) => `${printTurbo(`${out}/installturbo`)}\nexit 1`, {
+						cache: TURBO_ONLY,
+						stepDebug: true,
+					});
+					// The controls: the install had the token and failed, and the run logged at Debug and reported.
+					assert.strictEqual(run.installTurbo, GIVEN);
+					assert.instanceOf(failureOf(run.exit), SetupStepError);
+					assert.isTrue(run.lines.some(isDebugInputs));
+					assert.isNotEmpty(run.outputs.summaries);
+					assert.isNotEmpty(run.events);
+					assertNowhere(TURBO.token, run);
 				}),
 			);
 

@@ -75,7 +75,7 @@ Set exactly one of `plan-id` and `plan`.
 | Input | Required | Default | Description |
 | --- | --- | --- | --- |
 | `plan-id` | no | | The plan to fetch from the bot. Exactly one of `plan-id` and `plan` is set. |
-| `plan` | no | | A whole plan, inline, as JSON. For this repository's own tests, local runs, and a manual run when the bot is unreachable. Nothing is fetched and nothing is reported to a bot. |
+| `plan` | no | | A whole plan, inline, as JSON. For this repository's own tests, local runs, and a manual run when the bot is unreachable. Nothing is fetched and nothing is reported to a bot. An inline plan with `cache.turbo` must take the token from a value that is already masked, such as a secret, because the runner prints this input before the action starts. |
 | `api-url` | no | | The bot's origin. Required with `plan-id`. Must be https; plain http is accepted only for localhost, 127.0.0.1 and [::1]. Ignored with `plan`. |
 | `token` | no | `${{ github.token }}` | Token for the checkout. |
 

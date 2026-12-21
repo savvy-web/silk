@@ -191,9 +191,11 @@ const runPhases = (
 			logger.group(
 				"Plan",
 				source.resolve.pipe(
-					// The Turbo token is a credential, so it is masked the moment the plan is here, before anything that
-					// could print it or run. A mask is safe now: no command of the plan has run, so none has stopped the
-					// runner reading workflow commands (the reason `layers/app.ts` leaves the OIDC tokens unmasked).
+					// The Turbo token is a credential, so it is masked the moment the plan is here, before anything the
+					// action prints or runs. It cannot cover what the runner printed before the action started: the step's
+					// `with:` values, an inline plan among them, so that plan's token must already be masked. A mask is
+					// safe now: no command of the plan has run, so none has stopped the runner reading workflow commands
+					// (the reason `layers/app.ts` leaves the OIDC tokens unmasked).
 					Effect.tap((resolvedPlan) => {
 						const access = resolvedPlan.cache?.turbo;
 						return access === undefined ? Effect.void : outputs.setSecret(access.token);

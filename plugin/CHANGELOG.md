@@ -1,5 +1,18 @@
 # @savvy-web/ai-plugins
 
+## 6.0.4
+
+### Bug Fixes
+
+- The commit-create scripts find the repository's commitlint config the way commitlint does (`lib/configs/commitlint.config.ts`, then a root `commitlint.config.*`, a `.commitlintrc*` or a `commitlint` key in `package.json`), fall back to the Silk preset when there is none, and otherwise stop with a plain message instead of refusing every commit.
+- `commit.sh` refuses to commit, and names `pnpm run prepare`, when the repository has husky but its git hooks are not installed, as in a worktree installed with `--ignore-scripts`. Before, the commit went through without its pre-commit and commit-msg hooks.
+
+* The `.repos` Bash guard no longer denies a command that writes outside `.repos/` and only reads inside it, such as `sed -i '' 's/a/b/' packages/x.ts && sed -n '1,20p' .repos/effect/src/Schema.ts`. Its quoted-prose pass now pairs each quote with its own closing quote, so the empty `''` suffix of BSD `sed -i` no longer fuses two commands into one. A write whose own target is under `.repos/` is still denied.
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
 ## 6.0.3
 
 ### Maintenance

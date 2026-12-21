@@ -1,5 +1,28 @@
 # @savvy-web/silk-effects
 
+## 6.0.4
+
+### Bug Fixes
+
+- `changeset deps detect` and `changeset deps regen` no longer diff from a stale local base branch. When the local `main` (or the configured `baseBranch`) is behind its remote-tracking branch, the merge-base is taken against the remote-tracking branch instead, so every dependency row no longer reads as `added`. A local base branch with commits its remote lacks is still used as it is, and nothing is fetched.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/files | dependency | updated | 0.14.0 | 0.15.1 |
+| @effected/glob | dependency | updated | 0.27.0 | 0.27.1 |
+| @effected/package-json | dependency | updated | 0.35.9 | 0.35.13 |
+| @effected/walker | dependency | updated | 0.38.0 | 0.38.1 |
+| @savvy-web/silk-core | dependency | updated | 6.0.3 | 6.0.4 |
+| @effected/changesets | peerDependency | updated | ^0.23.0 | ^0.24.0 |
+| @effected/github | peerDependency | updated | ^0.40.0 | ^0.42.0 |
+| @effected/npm | peerDependency | updated | ^0.40.0 | ^0.41.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
 ## 6.0.3
 
 ### Dependencies

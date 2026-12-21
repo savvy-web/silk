@@ -18,17 +18,14 @@
  * The config composes no layers; the command supplies the engine and the
  * platform.
  *
- * **`drift: "open"` is only for a label nobody has fetched.** Under the open
- * rules a schema regenerates IN PLACE through any change, contract included.
- * The `plan` and `action` entries keep it while their current label, 6.1, is
- * unreleased; delete the key from both once 6.1.0 ships. An entry without it,
- * as `config` is (its label 6.0 is published), falls under the default
- * `"semantic"` rules: a contract change at the current label is DRIFT, and the
- * command refuses every write (exit 1) and names the label to bump to. The
- * response is to append that label in `src/contract/identity.ts`; the previous
- * label becomes a frozen file the command verifies on every run but never
- * regenerates. Never `--force` a schema consumers pin. See
- * `docs/04-contract.md`.
+ * No entry sets `drift`, so all three fall under the default `"semantic"`
+ * rules: their current labels are published. A contract change at the current
+ * label is DRIFT, and the command refuses every write (exit 1) and names the
+ * label to bump to. The response is to append that label in
+ * `src/contract/identity.ts`; the previous label becomes a frozen file the
+ * command verifies on every run but never regenerates. `drift: "open"`
+ * (regenerate in place) is only for a label nobody has fetched. Never
+ * `--force` a schema consumers pin. See `docs/04-contract.md`.
  *
  * `name` is the config's own identity (the base name of its catalog slice).
  *
@@ -56,8 +53,8 @@ export default defineConfig({
 	name: "silk",
 	outputDir: "../schemas",
 	schemas: {
-		[PlanIdentity.name]: { schema: Plan, hosted: PlanIdentity, drift: "open" },
-		[ActionIdentity.name]: { schema: ActionPayload, hosted: ActionIdentity, drift: "open" },
+		[PlanIdentity.name]: { schema: Plan, hosted: PlanIdentity },
+		[ActionIdentity.name]: { schema: ActionPayload, hosted: ActionIdentity },
 		[ConfigIdentity.name]: { schema: SilkConfig, hosted: ConfigIdentity },
 	},
 });

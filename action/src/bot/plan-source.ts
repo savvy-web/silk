@@ -11,7 +11,7 @@
 import { OidcTokenError, OidcTokenIssuer } from "@effected/github-actions";
 import { Context, Data, Effect, Layer, Predicate, Schedule } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
-import { PLAN_VERSION, PlanIdentity } from "../contract/identity.js";
+import { PLAN_SCHEMA_IDS, PLAN_VERSION } from "../contract/identity.js";
 import type { IssuePath, Plan } from "../contract/plan.js";
 import { decodePlan, issuePaths } from "../contract/plan.js";
 import { formatPlanInvalid } from "../format.js";
@@ -85,7 +85,7 @@ const describe = (
 		case "not-found":
 			return "The bot has no such plan.";
 		case "unsupported-version":
-			return `The plan is for a contract version this build of silk-action cannot read. It reads plans whose $schema is ${PlanIdentity.$id}. Update the action to read a newer plan.`;
+			return `The plan is for a contract version this build of silk-action cannot read. It reads plans whose $schema is ${PLAN_SCHEMA_IDS.join(" or ")}. Update the action to read a newer plan.`;
 		case "timeout":
 			return "The bot did not answer within 30 seconds.";
 		case "transport":
@@ -192,7 +192,7 @@ const isTransient = (error: PlanSourceError | BotRequestError): boolean =>
  * Reads plan text into a {@link Plan}.
  *
  * @remarks
- * A `$schema` that is a string other than the plan identity's `$id` is a newer
+ * A `$schema` that is a string outside {@link PLAN_SCHEMA_IDS} is a newer
  * or foreign contract, and is told apart from a plan that is merely wrong
  * before the strict decode can fold both into `malformed`.
  */
@@ -203,7 +203,7 @@ const parsePlan = (text: string): Effect.Effect<Plan, PlanSourceError> =>
 			catch: () => new PlanSourceError({ reason: "malformed" }),
 		});
 		const declared = Predicate.hasProperty(raw, "$schema") ? raw.$schema : undefined;
-		if (typeof declared === "string" && declared !== PlanIdentity.$id) {
+		if (typeof declared === "string" && !PLAN_SCHEMA_IDS.includes(declared)) {
 			return yield* new PlanSourceError({ reason: "unsupported-version" });
 		}
 		return yield* decodePlan(raw).pipe(

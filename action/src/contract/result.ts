@@ -3,7 +3,8 @@
  * `run-finished` event, the `result` output and the job summary.
  *
  * @remarks
- * Ids, conclusions, exit codes, durations, the checked-out ref and sha, and the names, versions and closed
+ * Ids, conclusions, exit codes, durations, the checked-out ref and sha, whether Turbo access was given (a boolean,
+ * never the token), and the names, versions and closed
  * words of what setup did (the package manager's integrity as the plan gave it, `verified`, the install's mode and
  * cache outcome) only. No field here carries command output: the runner masks secrets in its own
  * log but cannot mask a body this action posts elsewhere, so output never
@@ -184,6 +185,9 @@ export class RunResult extends Schema.Class<RunResult>("RunResult")(
 				sha: Schema.String.annotate({ description: "The commit the ref resolved to." }),
 			}).annotate({ description: "What was checked out." }),
 		).annotateKey({ description: "Absent when the plan named no checkout or the checkout did not happen." }),
+		turboCache: Schema.optionalKey(Schema.Boolean).annotateKey({
+			description: "Whether the plan gave access to Turbo's remote cache. Absent when the run does not say.",
+		}),
 		setup: Schema.optionalKey(SetupResult).annotateKey({
 			description: "Absent when the plan named no setup, or the run stopped before the setup phase.",
 		}),

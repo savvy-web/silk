@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
-import { PlanIdentity } from "../../../src/contract/identity.js";
+import { PLAN_SCHEMA_IDS, PlanIdentity } from "../../../src/contract/identity.js";
 import type { IssuePath } from "../../../src/contract/plan.js";
 import * as planContract from "../../../src/contract/plan.js";
 import {
@@ -174,6 +174,81 @@ describe("setup and cache", () => {
 	const key = (name: string) => ({ _tag: "Key", name }) as const;
 	const index = (at: number) => ({ _tag: "Index", index: at }) as const;
 	const other = (name: string) => ({ _tag: "Other", name }) as const;
+
+	for (const id of PLAN_SCHEMA_IDS) {
+		it.effect(`decodes a plan labelled ${id}`, () =>
+			Effect.gen(function* () {
+				const plan = yield* decodePlan({ ...valid, setup: setupFull, $schema: id });
+				assert.strictEqual(plan.$schema, id);
+			}),
+		);
+	}
+
+	it.effect("refuses a plan labelled with a version that is not listed", () =>
+		Effect.gen(function* () {
+			const $schema = PlanIdentity.$id.replace(/\/schemas\/[^/]+\//, "/schemas/7.0/");
+			assert.include($schema, "/schemas/7.0/plan.json");
+			assert.deepStrictEqual(yield* refusedAt({ ...valid, setup: setupFull, $schema }), [[key("$schema")]]);
+		}),
+	);
+
+	const turbo = { api: "https://cache.savvyweb.systems", token: "secret-token" };
+
+	for (const cache of [
+		{ read: ["deps"], turbo },
+		{ write: "deps", read: [], restore: false },
+		{ write: "deps", read: [], restore: false, turbo },
+		{ write: "deps", read: ["deps"], restore: true },
+		{ read: [], turbo: { ...turbo, token: "!".repeat(4096) } },
+	]) {
+		it.effect(`accepts the cache ${JSON.stringify(cache).slice(0, 120)}`, () =>
+			Effect.gen(function* () {
+				const plan = yield* decodePlan(withCache(cache));
+				assert.strictEqual(plan.cache?.restore, cache.restore);
+				assert.strictEqual(plan.cache?.turbo?.api, cache.turbo?.api);
+				assert.strictEqual(plan.cache?.turbo?.token, cache.turbo?.token);
+			}),
+		);
+	}
+
+	for (const [label, cache] of [
+		["a cache that does nothing", { read: [] }],
+		["a cache with nothing to save and told not to restore", { read: ["deps"], restore: false }],
+		["a cache that names a namespace to read and is told not to", { write: "deps", read: ["deps"], restore: false }],
+		["an http turbo api", { read: [], turbo: { ...turbo, api: "http://cache.savvyweb.systems" } }],
+		["a turbo api with a user", { read: [], turbo: { ...turbo, api: "https://user:pw@cache.savvyweb.systems" } }],
+		["a turbo api that is too long", { read: [], turbo: { ...turbo, api: `https://a.test/${"a".repeat(2048)}` } }],
+		["an empty turbo token", { read: [], turbo: { ...turbo, token: "" } }],
+		["a turbo token with a line break", { read: [], turbo: { ...turbo, token: "a\nb" } }],
+		["a turbo token with a space", { read: [], turbo: { ...turbo, token: "a b" } }],
+		["a turbo token of 4097 characters", { read: [], turbo: { ...turbo, token: "a".repeat(4097) } }],
+		["an unknown key in turbo", { read: [], turbo: { ...turbo, extra: 1 } }],
+		["a turbo with no api", { read: [], turbo: { token: "t" } }],
+	] as const) {
+		it.effect(`refuses ${label}`, () =>
+			Effect.gen(function* () {
+				const paths = yield* refusedAt(withCache(cache));
+				for (const path of paths) {
+					assert.deepStrictEqual(path[0], key("cache"));
+				}
+				assert.isNotEmpty(paths);
+			}),
+		);
+	}
+
+	it.effect("decodes a cache that is Turbo access alone, on a plan with no setup", () =>
+		Effect.gen(function* () {
+			const plan = yield* decodePlan({ ...valid, cache: { read: [], turbo } });
+			assert.strictEqual(plan.cache?.turbo?.token, turbo.token);
+		}),
+	);
+
+	it.effect("still refuses a namespace with no setup, at cache", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(yield* refusedAt({ ...valid, cache: { read: ["deps"] } }), [[key("cache")]]);
+			assert.deepStrictEqual(yield* refusedAt({ ...valid, cache: { read: ["deps"], turbo } }), [[key("cache")]]);
+		}),
+	);
 
 	it.effect("decodes a plan with a full setup and a cache", () =>
 		Effect.gen(function* () {
@@ -1110,6 +1185,7 @@ describe("the keys the contract defines", () => {
 			"BuildEnvPath",
 			"BuildEnvLiteral",
 			"PlanCache",
+			"PlanTurboCache",
 		]) {
 			assert.include(names, expected);
 		}

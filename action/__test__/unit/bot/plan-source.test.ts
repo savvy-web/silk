@@ -5,7 +5,7 @@ import { Effect, Fiber, Layer, Redacted } from "effect";
 import { SecureRandom, Signature } from "effect/crypto";
 import { TestClock } from "effect/testing";
 import { PlanSource, PlanSourceError } from "../../../src/bot/plan-source.js";
-import { PlanIdentity } from "../../../src/contract/identity.js";
+import { PLAN_SCHEMA_IDS, PlanIdentity } from "../../../src/contract/identity.js";
 import { Plan, decodePlan } from "../../../src/contract/plan.js";
 import type { Answer, SentRequest } from "../../utils/bot.js";
 import { ISSUED, fakeBot, okJson, recordingIssuer, status } from "../../utils/bot.js";
@@ -91,12 +91,32 @@ describe("PlanSource.layerInline", () => {
 				resolveInline(JSON.stringify(planJson({ $schema: "https://example.test/silk-plan/2.0.0.json" }))),
 			);
 			assert.strictEqual(error.reason, "unsupported-version");
-			assert.include(error.message, PlanIdentity.$id);
+			for (const id of PLAN_SCHEMA_IDS) assert.include(error.message, id);
 			// There may be no bot: an inline plan has none.
 			assert.notInclude(error.message, "bot");
 			assert.notInclude(error.message, "example.test");
 		}),
 	);
+
+	for (const [label, token] of [
+		["with a line break", "secret\ntoken"],
+		["with a space", "secret token"],
+		["that is too long", "secret".repeat(700)],
+		["that is not a string", ["secret"]],
+	] as const) {
+		it.effect(`inline: a turbo token ${label} is refused by its path and never quoted`, () =>
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(
+					resolveInline(
+						JSON.stringify(planJson({ cache: { read: [], turbo: { api: "https://cache.example.test", token } } })),
+					),
+				);
+				assert.strictEqual(error.reason, "malformed");
+				assert.include(error.message, "cache.turbo.token");
+				assert.notInclude(error.message, "secret");
+			}),
+		);
+	}
 
 	it.effect("inline: a rule violation names the failing path and never the value", () =>
 		Effect.gen(function* () {
@@ -144,7 +164,7 @@ describe("PlanSource.layerRemote", () => {
 			assert.strictEqual(exit._tag, "Success");
 			assert.strictEqual(sent.length, 1);
 			assert.strictEqual(sent[0]?.url, `${API_URL}/plans/pln_1`);
-			assert.strictEqual(sent[0]?.headers["silk-plan-version"], "1.0");
+			assert.strictEqual(sent[0]?.headers["silk-plan-version"], "1.1");
 			assert.strictEqual(sent[0]?.headers.authorization, `Bearer ${ISSUED}`);
 			assert.strictEqual(sent[0]?.headers.accept, "application/json");
 			assert.deepStrictEqual(audiences, [API_URL]);
@@ -291,6 +311,15 @@ describe("PlanSource.layerRemote", () => {
 			assert.strictEqual(error.reason, "unsupported-version");
 			assert.include(error.message, PlanIdentity.$id);
 			assert.include(error.message, "Update the action");
+		}),
+	);
+
+	it.effect("remote: a plan labelled 6.0 resolves", () =>
+		Effect.gen(function* () {
+			const $schema = PlanIdentity.idFor("6.0");
+			const { exit } = yield* resolveRemote([ok(planJson({ $schema }))]);
+			assert.strictEqual(exit._tag, "Success");
+			if (exit._tag === "Success") assert.strictEqual(exit.value.$schema, $schema);
 		}),
 	);
 

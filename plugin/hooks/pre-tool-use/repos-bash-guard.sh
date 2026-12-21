@@ -32,7 +32,7 @@ set -euo pipefail
 #      preserving) so the intro regex can't mistake the trailing `<<` of a
 #      `<<<` for a heredoc intro and swallow the rest of the command as a
 #      never-closing "heredoc body" (#436).
-#   2. Whitespace-quoted-payload exclusion: a best-effort sed pass then
+#   2. Whitespace-quoted-payload exclusion: a best-effort, quote-pairing awk pass then
 #      drops double- and single-quoted segments that contain whitespace --
 #      prose like `--body "run rm -rf .repos/x to reproduce"` (#423, #357)
 #      -- while leaving whitespace-free quoted paths like ".repos/effect"
@@ -102,16 +102,49 @@ SCAN=$(printf '%s' "$COMMAND" | awk '
 	}
 ')
 
-# Pass 2 (whitespace-quoted-payload exclusion): best-effort sed, run after
+# Pass 2 (whitespace-quoted-payload exclusion): best-effort, run after
 # heredoc stripping. Drops any double- or single-quoted segment that
 # contains at least one whitespace character -- prose like
 # `--body "run rm -rf .repos/x to reproduce"` -- while leaving a
 # whitespace-free quoted segment like ".repos/effect" untouched, so a
-# quoted vendored path still reaches the matchers below. $sq holds a literal
-# single quote so the sed script can stay double-quoted (a bash single-
-# quoted string can't itself contain an unescaped `'`).
-sq="'"
-SCAN=$(printf '%s' "$SCAN" | sed -E "s/\"[^\"]*[[:space:]][^\"]*\"//g; s/${sq}[^${sq}]*[[:space:]][^${sq}]*${sq}//g")
+# quoted vendored path still reaches the matchers below.
+#
+# The pass walks each line left to right and pairs a quote with its OWN
+# closing quote (a backslash escapes the next character, in double quotes
+# and outside quotes; a single quote has no escapes), so a quote of one kind
+# inside the other is literal and an empty `''` is a balanced pair. Pairing
+# the quote characters by regex instead let the BSD `sed -i ''` empty-suffix
+# argument shift every later pair by one: the segment boundary between two
+# commands then fell inside a "quoted" span, the stripped text fused their
+# scripts into one segment, and `sed -i '' s/a/b/ <outside> && sed -n 1p
+# .repos/x` read as a sed -i on a vendored file (#36). An unclosed quote
+# stays as plain text (the stricter direction).
+SCAN=$(printf '%s' "$SCAN" | awk '
+	{
+		n = length($0); out = ""; i = 1
+		while (i <= n) {
+			c = substr($0, i, 1)
+			if (c == "\\") { out = out substr($0, i, 2); i += 2; continue }
+			if (c == "\047" || c == "\"") {
+				j = i + 1; closed = 0
+				while (j <= n) {
+					d = substr($0, j, 1)
+					if (c == "\"" && d == "\\") { j += 2; continue }
+					if (d == c) { closed = 1; break }
+					j++
+				}
+				if (closed) {
+					span = substr($0, i, j - i + 1)
+					if (span !~ /[[:space:]]/) out = out span
+					i = j + 1
+					continue
+				}
+			}
+			out = out c; i++
+		}
+		print out
+	}
+')
 
 # Cheap early-out (mirrors biome-prefer-mcp.sh's *biome* substring guard):
 # every branch below only fires when ".repos" appears literally in SCAN.

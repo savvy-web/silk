@@ -1624,3 +1624,53 @@ _make_proj_with_submodule() {
 	assert_allow
 	done
 }
+
+# #36: the write target is decided per command segment. A `.repos/` path that
+# only reaches a read-only segment never counts, however the rest of the line
+# writes. The BSD `sed -i ''` empty-suffix argument used to unbalance the
+# quote-stripping pass and fuse the two segments' scripts into one.
+@test "sed -i outside .repos/ then a sed -n read of a vendored file: allowed (#36)" {
+	for SILK_TARGET in $SILK_TARGETS; do
+	silk_setup "$SILK_TARGET"
+	run_guard_with_command "sed -i '' 's/a/b/' packages/foo/src/x.ts && sed -n '1,20p' .repos/effect/packages/effect/src/Schema.ts"
+	assert_allow
+	done
+}
+
+@test "sed -i outside .repos/ then a grep over vendored paths: allowed (#36)" {
+	for SILK_TARGET in $SILK_TARGETS; do
+	silk_setup "$SILK_TARGET"
+	run_guard_with_command "sed -i '' 's/a/b/' packages/foo/src/x.ts && grep -rn 'Schema.Struct' .repos/effect/packages/effect/src"
+	assert_allow
+	run_guard_with_command "sed -i 's/a/b/' packages/foo/src/x.ts && grep -rn Schema .repos/effect/packages"
+	assert_allow
+	run_guard_with_command "sed -i '' 's/a/b/' packages/foo/src/x.ts; grep -rn 'two words' .repos/effect"
+	assert_allow
+	done
+}
+
+@test "sed -i on a vendored file then a read elsewhere: still denies (#36)" {
+	for SILK_TARGET in $SILK_TARGETS; do
+	silk_setup "$SILK_TARGET"
+	run_guard_with_command "sed -i '' 's/a/b/' .repos/effect/x.ts && sed -n 1p packages/foo/x.ts"
+	assert_deny
+	done
+}
+
+@test "a redirect into a vendored file from an outside source: still denies (#36)" {
+	for SILK_TARGET in $SILK_TARGETS; do
+	silk_setup "$SILK_TARGET"
+	run_guard_with_command "cat packages/a.ts > .repos/effect/b.ts"
+	assert_deny
+	done
+}
+
+@test "a vendored read followed by rm -rf of a vendored tree: still denies (#36)" {
+	for SILK_TARGET in $SILK_TARGETS; do
+	silk_setup "$SILK_TARGET"
+	run_guard_with_command "sed -n '1,20p' .repos/effect/README.md && rm -rf .repos/effect"
+	assert_deny
+	run_guard_with_command "sed -i '' 's/a/b/' packages/foo/src/x.ts && sed -n '1,20p' .repos/effect/README.md && rm -rf .repos/effect"
+	assert_deny
+	done
+}

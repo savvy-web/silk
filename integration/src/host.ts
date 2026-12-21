@@ -37,6 +37,9 @@ const SETTLE_MS = 30_000;
  */
 const EXTRA_MS = 90_000;
 
+/** The whole wait for an open check, from when Savvy Web first completed. */
+const WINDOW_MS = SETTLE_MS + EXTRA_MS;
+
 /** A GitHub call the run needed failed. */
 export class HostError extends Data.TaggedError("HostError")<{ readonly step: string; readonly reason: string }> {
 	override get message(): string {
@@ -80,8 +83,9 @@ export interface ScenarioHostShape {
 		input: OpenRunInput,
 	) => Effect.Effect<{ readonly prNumber: number; readonly headSha: string }, HostError>;
 	/**
-	 * Reads the bot's check runs on `headSha` until `Savvy Web` completes and the others complete too, or the deadline
-	 * passes before `Savvy Web` completes. It waits 30 seconds for the others, then 90 more while `worthWaiting` holds.
+	 * Reads the bot's check runs on `headSha` until `Savvy Web` completes and the others complete too. It waits 30
+	 * seconds for the others, then 90 more while `worthWaiting` holds. Fails if the deadline passes before `Savvy Web`
+	 * first completes; if it is put back to in progress and is still open at the deadline, returns the runs as they are.
 	 */
 	readonly awaitChecks: (
 		repo: TestRepository,
@@ -152,48 +156,49 @@ const make = (options: ScenarioHostOptions) =>
 				const limitMs = D.toMillis(D.fromInputUnsafe(deadline));
 				const start = yield* Clock.currentTimeMillis;
 				let overallDoneAt: number | undefined;
-				// Checks that outlived the settle window, each with when it was seen completed, if it has been.
+				// Checks held up by the race, each with when it was seen completed, if it has been.
 				const late = new Map<string, number | undefined>();
 				while (true) {
 					const runs = (yield* checks
 						.list(headSha, { appId: options.botAppId, filter: "all" })
 						// Two more tries for one read: a transient 5xx must not fail the scenario. The scenario is never re-run.
 						.pipe(Effect.retry(READ_RETRY), step("read the check runs"))).filter((run) => run.headSha === headSha);
-					const overall = runs
-						.filter((run) => run.name === OVERALL_CHECK)
-						.reduce<CheckRunRef | undefined>(
-							(newest, run) => (newest === undefined || run.id > newest.id ? run : newest),
-							undefined,
-						);
+					const newest = newestByName(runs);
+					const answered = newest.get(OVERALL_CHECK)?.status === "completed";
 					const now = yield* Clock.currentTimeMillis;
-					if (overall?.status === "completed") {
-						// The bot can complete Savvy Web a moment before its last operation check: wait a short window for the
-						// rest, then hand back what there is and let the evaluator judge a check still open.
-						overallDoneAt ??= now;
+					if (answered) overallDoneAt ??= now;
+					const expired = now - start >= limitMs;
+					if (overallDoneAt === undefined) {
+						// The deadline is for the bot's first answer.
+						if (expired) return yield* new DeadlineExpired({ waitedSeconds: Math.round(limitMs / 1000) });
+					} else {
 						const waited = now - overallDoneAt;
-						const newest = newestByName(runs);
+						// The bot can put Savvy Web back to in progress too: record that, so the report shows it.
+						if (!answered) late.set(OVERALL_CHECK, undefined);
 						// A completed check can be put back to in progress, so a late check's time only stands while it stays done.
 						for (const [name, at] of late) {
 							late.set(name, newest.get(name)?.status === "completed" ? (at ?? waited) : undefined);
 						}
 						const open = [...newest.values()].filter((run) => run.status !== "completed");
-						const extend = waited >= SETTLE_MS && waited < SETTLE_MS + EXTRA_MS && worthWaiting(runs);
-						if (open.length === 0 || (waited >= SETTLE_MS && !extend)) {
+						// The bot can complete Savvy Web a moment before its last operation check: wait a short window for the
+						// rest, then longer while that can still pass the phase. Those windows bound the wait only while Savvy Web
+						// stays completed; reopened, it is waited for until the deadline.
+						const extend = answered && waited >= SETTLE_MS && waited < WINDOW_MS && worthWaiting(runs);
+						const over = answered ? open.length === 0 || (waited >= SETTLE_MS && !extend) : expired;
+						if (over) {
 							return {
 								runs,
 								late: [...late].map(([name, at]) => ({
 									name,
 									seconds: Math.round((at ?? waited) / 1000),
 									completed: at !== undefined,
+									cutShort: at === undefined && waited < WINDOW_MS,
 								})),
 							};
 						}
 						if (extend) {
 							for (const run of open) if (!late.has(run.name)) late.set(run.name, undefined);
 						}
-					} else if (now - start >= limitMs) {
-						// The deadline is for the bot's answer; once it has answered, the windows above bound the wait.
-						return yield* new DeadlineExpired({ waitedSeconds: Math.round(limitMs / 1000) });
 					}
 					yield* Effect.sleep(interval);
 				}

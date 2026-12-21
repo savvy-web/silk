@@ -259,7 +259,7 @@ describe("the extra wait for a check that is not completed", () => {
 			expect(phase?.status).toBe("fail");
 			expect(reads).toBe(9);
 			expect(markdown).toContain("| checks | Markdown | success | in_progress | ❌ |");
-			expect(markdown).toContain("- checks: Markdown needed extra time, still not completed 120s after Savvy Web");
+			expect(markdown).toContain("- checks: Markdown needed extra time, still not completed 120s after Savvy Web\n");
 		}),
 	);
 
@@ -296,7 +296,10 @@ describe("the extra wait for a check that is not completed", () => {
 				read < 5 ? open("Markdown", 3) : done("Markdown", 3, "failure"),
 			]);
 			expect(reads).toBe(5);
-			expect(markdown).toContain("- checks: Markdown needed extra time, completed 60s after Savvy Web");
+			expect(markdown).toContain("- checks: Markdown needed extra time, completed 60s after Savvy Web\n");
+			expect(markdown).toContain(
+				"- checks: DCO needed extra time, still not completed 60s after Savvy Web, when the run stopped waiting before its extra time was up\n",
+			);
 		}),
 	);
 
@@ -308,6 +311,50 @@ describe("the extra wait for a check that is not completed", () => {
 				read === 4 ? done("Markdown", 3) : open("Markdown", 3),
 			]);
 			expect(markdown).toContain("- checks: Markdown needed extra time, still not completed 120s after Savvy Web");
+		}),
+	);
+
+	it.effect("gives no extra time for an open check the scenario does not expect", () =>
+		Effect.gen(function* () {
+			const { reads, phase, markdown } = yield* judge(() => [
+				done("Savvy Web", 1),
+				done("DCO", 2),
+				done("Markdown", 3),
+				open("Surprise", 4),
+			]);
+			expect(phase?.status).toBe("fail");
+			expect(reads).toBe(3);
+			expect(markdown).not.toContain("extra time");
+		}),
+	);
+
+	it.effect("reports Savvy Web being put back to in progress and completing again", () =>
+		Effect.gen(function* () {
+			const { phase, markdown } = yield* judge((read) => [
+				read === 2 ? open("Savvy Web", 1) : done("Savvy Web", 1),
+				done("Markdown", 3),
+				read === 1 ? open("DCO", 2) : done("DCO", 2),
+			]);
+			expect(phase?.status).toBe("pass");
+			expect(markdown).toContain(
+				"- checks: Savvy Web was reopened after completing, completed again 30s after it first completed\n",
+			);
+		}),
+	);
+
+	it.effect("says Savvy Web was reopened, not that the bot never answered, when it is still open at the deadline", () =>
+		Effect.gen(function* () {
+			const { reads, phase, markdown } = yield* judge(
+				(read) => [read === 1 ? done("Savvy Web", 1) : open("Savvy Web", 1), done("Markdown", 3), open("DCO", 2)],
+				60,
+			);
+			expect(phase?.status).toBe("fail");
+			expect(reads).toBe(5);
+			expect(markdown).not.toContain("no result from the bot");
+			expect(markdown).toContain("| checks | Savvy Web | success | in_progress | ❌ |");
+			expect(markdown).toContain(
+				"- checks: Savvy Web was reopened after completing, still not completed 60s after it first completed\n",
+			);
 		}),
 	);
 

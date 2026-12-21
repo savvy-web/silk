@@ -15,12 +15,17 @@ export interface ExpectationResult {
 	readonly ok: boolean;
 }
 
-/** A check that was still open when the settle window ended, so the run waited longer for it. */
+/**
+ * A check the bot's race held up: one still open when the settle window ended, or `Savvy Web` put back to in progress
+ * after it completed.
+ */
 export interface LateCheck {
 	readonly name: string;
 	/** Seconds after Savvy Web completed: when the check was seen completed, or how long the run waited for it. */
 	readonly seconds: number;
 	readonly completed: boolean;
+	/** The run stopped waiting for this open check before its extra time was up. */
+	readonly cutShort: boolean;
 }
 
 /** The verdict on one phase. */

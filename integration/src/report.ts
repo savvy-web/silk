@@ -1,9 +1,22 @@
 /**
  * Renders a run report as markdown for a job summary.
  */
+import type { LateCheck } from "./evaluate.js";
+import { OVERALL_CHECK } from "./host.js";
 import type { RunReport } from "./run.js";
 
 const icon = (ok: boolean): string => (ok ? "✅" : "❌");
+
+const lateLine = ({ name, seconds, completed, cutShort }: LateCheck): string => {
+	// Savvy Web is only ever late by being reopened: the other times are measured from when it first completed.
+	if (name === OVERALL_CHECK) {
+		const outcome = completed ? "completed again" : "still not completed";
+		return `${name} was reopened after completing, ${outcome} ${seconds}s after it first completed`;
+	}
+	const outcome = completed ? "completed" : "still not completed";
+	const early = cutShort ? ", when the run stopped waiting before its extra time was up" : "";
+	return `${name} needed extra time, ${outcome} ${seconds}s after Savvy Web${early}`;
+};
 
 /** The run as markdown: one table row per expectation; pending phases, late checks and cleanup as lines. */
 export const renderMarkdown = (report: RunReport): string => {
@@ -26,10 +39,7 @@ export const renderMarkdown = (report: RunReport): string => {
 			if (phase.status === "pending") lines.push(`- ${phase.phase}: pending (${phase.reason ?? ""})`);
 			else if (phase.reason !== undefined) lines.push(`- ${phase.phase}: ${phase.status} (${phase.reason})`);
 			else if (phase.expectations.length === 0) lines.push(`- ${phase.phase}: ${phase.status}`);
-			for (const { name, seconds, completed } of phase.late ?? []) {
-				const outcome = completed ? "completed" : "still not completed";
-				lines.push(`- ${phase.phase}: ${name} needed extra time, ${outcome} ${seconds}s after Savvy Web`);
-			}
+			for (const late of phase.late ?? []) lines.push(`- ${phase.phase}: ${lateLine(late)}`);
 		}
 		if (scenario.cleanup !== undefined) {
 			const { prClosed, branchDeleted, error } = scenario.cleanup;

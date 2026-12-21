@@ -71,4 +71,4 @@ pnpm --filter @integration/silk run scenarios run single-green --report report.j
 
 ## Reading the report
 
-The markdown report has a table per scenario, with one row per expected or unexpected check run: what was expected, what was observed, and whether it matched. Pending phases, any check that needed the extra time (with how long after `Savvy Web` it took) and the cleanup outcome follow as lines. `--report` writes the same report as JSON, and CI uploads it as the `integration-report` artifact.
+The markdown report has a table per scenario, with one row per expected or unexpected check run: what was expected, what was observed, and whether it matched. Pending phases, any check that needed the extra time (with how long after `Savvy Web` it took), a `Savvy Web` check that was put back to in progress and the cleanup outcome follow as lines. `--report` writes the same report as JSON, and CI uploads it as the `integration-report` artifact.

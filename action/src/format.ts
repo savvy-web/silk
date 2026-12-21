@@ -114,8 +114,9 @@ export const formatCacheRestored = (restored: CacheRestored): string => {
 			});
 		case "miss":
 			return "Dependency cache: miss, nothing was restored";
+		// Only a plan that says `restore: false` is asked and answers this, and `post` still saves its store.
 		case "off":
-			return "Dependency cache: off";
+			return "Dependency cache: nothing is restored, the store will be saved if the install succeeds";
 	}
 };
 

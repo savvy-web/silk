@@ -324,7 +324,8 @@ const restoreStore = (
  * tool that failed (BATS is reported only when its libraries finished too).
  *
  * A `cache` that names no namespace (Turbo access alone) is no cache here: nothing is restored, saved, named to the
- * install or logged. A plan with a `cache` has the store restored just before the install ({@link restoreStore}), and
+ * install or logged. A plan with a `cache` that names a namespace has the store restored just before the install
+ * ({@link restoreStore}), except that `restore: false` restores nothing and only saves, and
  * the install is told the store directory. The state `post` saves from is written twice: after the
  * restore with `installed` false, and again with it true once the install succeeded, so a run that
  * failed or was cancelled in between saves nothing. A `cache` with no install restores and saves only the trees of the

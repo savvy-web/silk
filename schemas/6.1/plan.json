@@ -556,7 +556,7 @@
 					"type": "boolean",
 					"allOf": [
 						{
-							"description": "Default true. False saves under write and restores nothing, so it needs a write and an empty read, which this document cannot state."
+							"description": "Default true. False saves under write and restores nothing, so it needs a write and an empty read, which this document does not state."
 						}
 					]
 				},
@@ -569,7 +569,7 @@
 			],
 			"additionalProperties": false,
 			"title": "Plan cache",
-			"description": "The namespaces the install's store and the trees of the tools the plan builds are written to and read from, and access to Turbo's remote cache. Names write, at least one read or turbo. A write or a read needs setup.install or a tool of kind build in setup.tools, and restore false needs a write and an empty read, neither of which this document can state. A namespace is a name two plans share on purpose, not a boundary: the plan's commands are trusted and can reach the cache."
+			"description": "The namespaces the install's store and the trees of the tools the plan builds are written to and read from, and access to Turbo's remote cache. Names write, at least one read or turbo. A write or a read needs setup.install or a tool of kind build in setup.tools, and restore false needs a write and an empty read, neither of which this document states. A namespace is a name two plans share on purpose, not a boundary: the plan's commands are trusted and can reach the cache."
 		},
 		"RunOperationEncoded": {
 			"type": "object",

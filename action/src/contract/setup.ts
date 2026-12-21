@@ -721,8 +721,11 @@ export class PlanSetup extends Schema.Class<PlanSetup>("PlanSetup")(
 ) {}
 
 /**
- * Access to Turbo's remote cache for this run. The token is a credential: a decode failure names its path only, and
- * nothing may quote it.
+ * Access to Turbo's remote cache for this run. The token is a credential and nothing may quote it.
+ *
+ * @remarks
+ * The `SchemaError` `decodePlan` fails with still holds the rejected value, token included: a caller must reduce it
+ * with `issuePaths` before showing any of it. `PlanSourceError`, which `PlanSource` makes that way, names the path only.
  */
 export class PlanTurboCache extends Schema.Class<PlanTurboCache>("PlanTurboCache")(
 	Schema.Struct({
@@ -762,7 +765,7 @@ export class PlanCache extends Schema.Class<PlanCache>("PlanCache")(
 			.check(Schema.isMaxLength(MAX_READ_NAMESPACES), Schema.isUnique()),
 		restore: Schema.optionalKey(Schema.Boolean).annotateKey({
 			description:
-				"Default true. False saves under write and restores nothing, so it needs a write and an empty read, which this document cannot state.",
+				"Default true. False saves under write and restores nothing, so it needs a write and an empty read, which this document does not state.",
 		}),
 		turbo: Schema.optionalKey(PlanTurboCache).annotateKey({
 			description: "Access to Turbo's remote cache. Left out means none is given.",
@@ -771,7 +774,7 @@ export class PlanCache extends Schema.Class<PlanCache>("PlanCache")(
 		.annotate({
 			title: "Plan cache",
 			description:
-				"The namespaces the install's store and the trees of the tools the plan builds are written to and read from, and access to Turbo's remote cache. Names write, at least one read or turbo. A write or a read needs setup.install or a tool of kind build in setup.tools, and restore false needs a write and an empty read, neither of which this document can state. A namespace is a name two plans share on purpose, not a boundary: the plan's commands are trusted and can reach the cache.",
+				"The namespaces the install's store and the trees of the tools the plan builds are written to and read from, and access to Turbo's remote cache. Names write, at least one read or turbo. A write or a read needs setup.install or a tool of kind build in setup.tools, and restore false needs a write and an empty read, neither of which this document states. A namespace is a name two plans share on purpose, not a boundary: the plan's commands are trusted and can reach the cache.",
 		})
 		.check(
 			Schema.makeFilter(

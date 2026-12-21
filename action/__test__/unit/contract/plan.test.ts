@@ -211,28 +211,43 @@ describe("setup and cache", () => {
 		);
 	}
 
-	for (const [label, cache] of [
-		["a cache that does nothing", { read: [] }],
-		["a Turbo-only cache told not to restore, with nothing to save", { read: [], restore: false, turbo }],
-		["a cache with nothing to save and told not to restore", { read: ["deps"], restore: false }],
-		["a cache that names a namespace to read and is told not to", { write: "deps", read: ["deps"], restore: false }],
-		["an http turbo api", { read: [], turbo: { ...turbo, api: "http://cache.savvyweb.systems" } }],
-		["a turbo api with a user", { read: [], turbo: { ...turbo, api: "https://user:pw@cache.savvyweb.systems" } }],
-		["a turbo api that is too long", { read: [], turbo: { ...turbo, api: `https://a.test/${"a".repeat(2048)}` } }],
-		["an empty turbo token", { read: [], turbo: { ...turbo, token: "" } }],
-		["a turbo token with a line break", { read: [], turbo: { ...turbo, token: "a\nb" } }],
-		["a turbo token with a space", { read: [], turbo: { ...turbo, token: "a b" } }],
-		["a turbo token of 4097 characters", { read: [], turbo: { ...turbo, token: "a".repeat(4097) } }],
-		["an unknown key in turbo", { read: [], turbo: { ...turbo, extra: 1 } }],
-		["a turbo with no api", { read: [], turbo: { token: "t" } }],
+	const atCache = [key("cache")];
+	const atApi = [...atCache, key("turbo"), key("api")];
+	const atToken = [...atCache, key("turbo"), key("token")];
+	for (const [label, cache, path] of [
+		["a cache that does nothing", { read: [] }, atCache],
+		["a Turbo-only cache told not to restore, with nothing to save", { read: [], restore: false, turbo }, atCache],
+		["a cache with nothing to save and told not to restore", { read: ["deps"], restore: false }, atCache],
+		[
+			"a cache that names a namespace to read and is told not to",
+			{ write: "deps", read: ["deps"], restore: false },
+			atCache,
+		],
+		["an http turbo api", { read: [], turbo: { ...turbo, api: "http://cache.savvyweb.systems" } }, atApi],
+		[
+			"a turbo api with a user",
+			{ read: [], turbo: { ...turbo, api: "https://user:pw@cache.savvyweb.systems" } },
+			atApi,
+		],
+		[
+			"a turbo api that is too long",
+			{ read: [], turbo: { ...turbo, api: `https://a.test/${"a".repeat(2048)}` } },
+			atApi,
+		],
+		["an empty turbo token", { read: [], turbo: { ...turbo, token: "" } }, atToken],
+		["a turbo token with a line break", { read: [], turbo: { ...turbo, token: "a\nb" } }, atToken],
+		["a turbo token with a space", { read: [], turbo: { ...turbo, token: "a b" } }, atToken],
+		["a turbo token of 4097 characters", { read: [], turbo: { ...turbo, token: "a".repeat(4097) } }, atToken],
+		[
+			"an unknown key in turbo",
+			{ read: [], turbo: { ...turbo, extra: 1 } },
+			[...atCache, key("turbo"), other("extra")],
+		],
+		["a turbo with no api", { read: [], turbo: { token: "t" } }, atApi],
 	] as const) {
 		it.effect(`refuses ${label}`, () =>
 			Effect.gen(function* () {
-				const paths = yield* refusedAt(withCache(cache));
-				for (const path of paths) {
-					assert.deepStrictEqual(path[0], key("cache"));
-				}
-				assert.isNotEmpty(paths);
+				assert.deepStrictEqual(yield* refusedAt(withCache(cache)), [path]);
 			}),
 		);
 	}

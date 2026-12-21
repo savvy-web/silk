@@ -294,7 +294,8 @@ export class DependencyCache extends Context.Service<DependencyCache, Dependency
 	 * write key and, as its restore keys, each namespace's newest store, and answers `exact` only when the kit says
 	 * the service named the write key itself (`ActionCacheHit.exact`), `partial` for any other hit (including one
 	 * the service did not name), `miss` for none. With no `write` the first read namespace stands in for the
-	 * primary key, and no state is kept. `save` is skipped unless the install finished, the restore was not exact
+	 * primary key, and no state is kept. With `restore: false` the backend is not asked: it answers `off` once the key
+	 * is made, with the state a miss leaves, so `post` still saves. `save` is skipped unless the install finished, the restore was not exact
 	 * and the store directory holds something, and says whether the kit wrote the entry or found the key taken.
 	 */
 	static readonly layerActions: Layer.Layer<DependencyCache, never, ActionCache | FileSystem.FileSystem | Path.Path> =

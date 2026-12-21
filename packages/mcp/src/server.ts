@@ -126,10 +126,7 @@ import { CURRENT_MCP_VERSION } from "./version.js";
  * @public
  */
 export type PlatformServices =
-	| FileSystem.FileSystem
-	| Path.Path
-	| ChildProcessSpawner.ChildProcessSpawner
-	| Stdio.Stdio;
+	FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner | Stdio.Stdio;
 
 /**
  * The agent-facing orientation every client receives: in the `initialize`

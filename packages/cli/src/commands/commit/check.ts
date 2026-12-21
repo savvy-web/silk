@@ -122,11 +122,7 @@ const detectReleaseFormat = Effect.gen(function* () {
 
 /** What {@link commitCheckSection} needs from the environment. */
 type CommitCheckRequirements =
-	| ManagedSection
-	| FileSystem.FileSystem
-	| ChangesetConfigReader
-	| PublishabilityDetector
-	| WorkspaceDiscovery;
+	ManagedSection | FileSystem.FileSystem | ChangesetConfigReader | PublishabilityDetector | WorkspaceDiscovery;
 
 /**
  * Check the commitlint setup and return it as a {@link CheckSection}.

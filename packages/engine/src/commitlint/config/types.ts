@@ -22,9 +22,7 @@ export type RuleApplicability = "always" | "never";
  * @public
  */
 export type RuleConfigTuple<T = unknown> =
-	| readonly [RuleSeverity]
-	| readonly [RuleSeverity, RuleApplicability]
-	| readonly [RuleSeverity, RuleApplicability, T];
+	readonly [RuleSeverity] | readonly [RuleSeverity, RuleApplicability] | readonly [RuleSeverity, RuleApplicability, T];
 
 /**
  * Commitlint rules configuration.

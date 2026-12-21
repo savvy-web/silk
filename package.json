@@ -47,6 +47,7 @@
 		"validate": "pnpm --filter @savvy-web/silk-action run validate"
 	},
 	"devDependencies": {
+		"@biomejs/biome": "catalog:lint",
 		"@effected/plugin": "catalog:effected:exact",
 		"@okfit/plugin": "catalog:okfit",
 		"@savvy-web/silk": "workspace:*",

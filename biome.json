@@ -1,5 +1,5 @@
 {
-	"$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
+	"$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
 	"extends": ["./packages/silk/public/biome/silk.json"],
 	"files": { "includes": ["!!**/.github/fixtures/tools-biome"] },
 	"overrides": [

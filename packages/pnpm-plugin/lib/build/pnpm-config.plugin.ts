@@ -18,27 +18,27 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 		silk: {
 			packages: {
 				"@savvy-web/cli": {
-					dependency: "^6.0.4",
+					dependency: "^6.0.5",
 					peer: { value: "^6.0.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@savvy-web/mcp": {
-					dependency: "^6.0.4",
+					dependency: "^6.0.5",
 					peer: { value: "^6.0.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@savvy-web/silk": {
-					dependency: "^6.0.4",
+					dependency: "^6.0.5",
 					peer: { value: "^6.0.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@savvy-web/silk-core": {
-					dependency: "^6.0.4",
+					dependency: "^6.0.5",
 					peer: { value: "^6.0.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@savvy-web/silk-engine": {
-					dependency: "^6.0.4",
+					dependency: "^6.0.5",
 					peer: { value: "^6.0.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
@@ -47,8 +47,8 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 		lint: {
 			packages: {
 				"@biomejs/biome": {
-					dependency: "2.6.9",
-					peer: { value: "2.6.9", strategy: "lock" },
+					dependency: "2.6.11",
+					peer: { value: "2.6.11", strategy: "lock" },
 				},
 				"@changesets/cli": {
 					dependency: "^3.2.0",

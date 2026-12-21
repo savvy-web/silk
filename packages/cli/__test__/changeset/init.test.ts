@@ -317,6 +317,8 @@ describe("handleConfig", () => {
 			expect(config.updateInternalDependencies).toBe("patch");
 			expect(config.ignore).toEqual([]);
 			expect(config.privatePackages).toEqual({ tag: true, version: true });
+			// Biome cannot format CHANGELOG.md; @changesets/cli >= 3.2 would hand it the files.
+			expect(config.format).toBe(false);
 		}),
 	);
 

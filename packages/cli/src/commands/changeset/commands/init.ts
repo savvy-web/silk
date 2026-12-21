@@ -98,6 +98,10 @@ const DEFAULT_CONFIG = {
 	updateInternalDependencies: "patch",
 	ignore: [],
 	privatePackages: { tag: true, version: true },
+	// Off: @changesets/cli >= 3.2 auto-detects Biome and hands it the CHANGELOG.md
+	// files, which Biome does not format, so `changeset version` fails. Markdown is
+	// markdownlint's.
+	format: false,
 } as const;
 
 /**

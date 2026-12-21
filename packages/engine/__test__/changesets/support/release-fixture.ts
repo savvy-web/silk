@@ -60,6 +60,10 @@ export function makeReleaseFixture(spec: FixtureSpec): string {
 				baseBranch: "main",
 				updateInternalDependencies: "patch",
 				ignore: [],
+				// As the host repo's own config does: @changesets/cli >= 3.2 otherwise
+				// auto-detects Biome through the symlinked node_modules and hands it
+				// CHANGELOG.md, which Biome does not format, failing `changeset version`.
+				format: false,
 				...(spec.configExtra ?? {}),
 			},
 			null,

@@ -7,25 +7,75 @@
 // `ChildProcessSpawner`, provided at the app edge).
 
 import { basename } from "node:path";
+import type { GitShape } from "@effected/git";
 import { Git } from "@effected/git";
 import { Effect, Option } from "effect";
 
 import { GitError } from "../errors.js";
 
+/** The `Git` members the base-ref resolver reads. */
+type BaseRefReads = Pick<GitShape, "refExists" | "aheadBehind" | "configGet">;
+
 /**
- * Run `git merge-base <base> HEAD`, returning the SHA. Errors propagate
- * as `GitError`.
+ * Resolve the ref to merge-base against for a base branch name: the
+ * remote-tracking ref when it is ahead of the local branch, else `base` as
+ * given.
+ *
+ * @remarks
+ * A checkout's local `<base>` is often stale (a long-lived clone that only
+ * ever fetches), and a merge-base against it lands far behind the branch's
+ * true fork point, so every dependency row diffs as `added`. The rule:
+ *
+ * 1. The remote is `branch.<base>.remote` when configured (never `.`, the
+ *    local remote), else `origin`.
+ * 2. `refs/remotes/<remote>/<base>` must exist; otherwise `base` is returned.
+ * 3. A missing local branch, or one that is an ancestor of (or equal to) the
+ *    remote-tracking ref, yields the remote-tracking ref.
+ * 4. A local branch holding commits the remote lacks (ahead or diverged) is
+ *    the user's intent and is kept.
+ *
+ * Never fetches. Tolerant: any git failure answers `base`, so the merge-base
+ * that follows reports the failure in its own terms. A `base` that is not a
+ * local branch name (a SHA, a tag, `origin/main`) has no
+ * `refs/remotes/<remote>/<base>` and passes through untouched.
+ *
+ * @internal
+ */
+export function resolveBaseRef(git: BaseRefReads, cwd: string, base: string): Effect.Effect<string> {
+	return Effect.gen(function* () {
+		const configured = yield* git
+			.configGet(cwd, `branch.${base}.remote`)
+			.pipe(Effect.map(Option.filter((remote) => remote.trim().length > 0 && remote.trim() !== ".")));
+		const remote = Option.match(configured, { onNone: () => "origin", onSome: (value) => value.trim() });
+		const remoteRef = `refs/remotes/${remote}/${base}`;
+		if (!(yield* git.refExists(cwd, remoteRef))) return base;
+
+		const localRef = `refs/heads/${base}`;
+		if (!(yield* git.refExists(cwd, localRef))) return remoteRef;
+
+		// `ahead` counts commits on the local branch that the remote-tracking
+		// ref lacks: zero means local is an ancestor of (or equal to) it.
+		const { ahead } = yield* git.aheadBehind(cwd, localRef, remoteRef);
+		return ahead === 0 ? remoteRef : base;
+	}).pipe(Effect.catch(() => Effect.succeed(base)));
+}
+
+/**
+ * Run `git merge-base <base> HEAD`, returning the SHA. `base` goes through
+ * {@link resolveBaseRef} first, so a stale local base branch does not drag
+ * the merge-base back. Errors propagate as `GitError`.
  *
  * @internal
  */
 export function gitMergeBase(cwd: string, base: string): Effect.Effect<string, GitError, Git> {
 	return Effect.gen(function* () {
 		const git = yield* Git;
-		return yield* git.mergeBase(cwd, base, "HEAD").pipe(
+		const ref = yield* resolveBaseRef(git, cwd, base);
+		return yield* git.mergeBase(cwd, ref, "HEAD").pipe(
 			Effect.mapError(
 				(error) =>
 					new GitError({
-						command: `git merge-base ${base} HEAD`,
+						command: `git merge-base ${ref} HEAD`,
 						cwd,
 						reason: error.message,
 					}),

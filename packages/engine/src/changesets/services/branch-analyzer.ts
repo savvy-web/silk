@@ -17,7 +17,9 @@
 //
 // Diff resolution covers everything the user might commit before merging:
 //
-// 1. `git merge-base <base> HEAD` finds the common ancestor.
+// 1. `git merge-base <base> HEAD` finds the common ancestor. `<base>` is the
+//    remote-tracking `refs/remotes/<remote>/<base>` when it is ahead of a
+//    stale local branch (`resolveBaseRef`), else the local branch.
 // 2. `git diff --name-status <merge-base>` (working tree vs merge-base)
 //    returns every committed, staged, AND unstaged change since the
 //    branch diverged. The two-arg `<merge-base>...HEAD` form would miss
@@ -46,6 +48,7 @@ import { Context, Effect, Layer, Option, Schema } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import type { ConfigurationError } from "../errors.js";
 import { GitError } from "../errors.js";
+import { resolveBaseRef } from "../utils/git.js";
 import type { ConfigInspectorShape } from "./config-inspector.js";
 import { ClassificationReasonSchema, ConfigInspector } from "./config-inspector.js";
 
@@ -201,11 +204,14 @@ function toFileStatus(status: NameStatusEntry["status"]): FileStatus {
  * ----------------------------------------------------------------- */
 
 /**
- * The analyzer reads four methods off the kit's full `GitShape` contract
- * (`defaultBranch`, `mergeBase`, `nameStatus`, `untrackedFiles`); the local
- * re-typing this alias replaces was round-3 kit item 3.
+ * The analyzer reads seven methods off the kit's full `GitShape` contract
+ * (`defaultBranch`, `mergeBase`, `nameStatus`, `untrackedFiles`, plus the three
+ * `resolveBaseRef` reads); the local re-typing this alias replaces was round-3 kit item 3.
  */
-type GitReads = Pick<GitShape, "defaultBranch" | "mergeBase" | "nameStatus" | "untrackedFiles">;
+type GitReads = Pick<
+	GitShape,
+	"defaultBranch" | "mergeBase" | "nameStatus" | "untrackedFiles" | "refExists" | "aheadBehind" | "configGet"
+>;
 
 /**
  * Resolve the base branch using the documented priority order.
@@ -250,9 +256,12 @@ function makeShape(inspector: ConfigInspectorShape, git: GitReads): BranchAnalyz
 				cwd,
 			});
 
+			// The base's remote-tracking ref when it is ahead of a stale local
+			// branch (see `resolveBaseRef`); `baseBranch` stays the name reported.
+			const baseRef = yield* resolveBaseRef(git, cwd, baseBranch);
 			const mergeBaseSha = (yield* git
-				.mergeBase(cwd, baseBranch, "HEAD")
-				.pipe(Effect.mapError(toGitError(`git merge-base ${baseBranch} HEAD`, cwd)))).trim();
+				.mergeBase(cwd, baseRef, "HEAD")
+				.pipe(Effect.mapError(toGitError(`git merge-base ${baseRef} HEAD`, cwd)))).trim();
 
 			// Diff the working tree (not just HEAD) against the merge base —
 			// the head-less `nameStatus` form — so committed, staged, and

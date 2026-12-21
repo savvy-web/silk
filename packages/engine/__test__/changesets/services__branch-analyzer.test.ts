@@ -289,6 +289,48 @@ describe("BranchAnalyzer.analyzeBranch", () => {
 		}),
 	);
 
+	it.effect("merge-bases against origin/<base> when the local base branch is stale", () =>
+		Effect.gen(function* () {
+			const { dir, layer } = setupGitFixture({
+				inspectedFor: (d) => inspectedConfig(d),
+				baseFiles: [{ path: "README.md", content: "base" }],
+				featureChanges: [{ kind: "add", path: "released.md", content: "unique-released-content-klmno" }],
+			});
+			trash.push(dir);
+			// The remote-tracking main is where the release landed; local main never moved.
+			const release = git(dir, "rev-parse", "HEAD").trim();
+			git(dir, "update-ref", "refs/remotes/origin/main", release);
+			writeFileSync(join(dir, "branch-only.md"), "unique-branch-content-pqrst");
+			git(dir, "add", "-A");
+			git(dir, "commit", "--quiet", "-m", "branch work");
+
+			const result = yield* runAnalyze(layer, dir);
+			expect(result.baseBranch).toBe("main");
+			expect(result.mergeBaseSha).toBe(release);
+			expect(result.files.map((f) => f.path)).toEqual(["branch-only.md"]);
+		}),
+	);
+
+	it.effect("keeps a local base branch that is ahead of origin/<base>", () =>
+		Effect.gen(function* () {
+			const { dir, layer } = setupGitFixture({
+				inspectedFor: (d) => inspectedConfig(d),
+				baseFiles: [{ path: "README.md", content: "base" }],
+				featureChanges: [{ kind: "add", path: "feature.md", content: "unique-feature-content-uvwxy" }],
+			});
+			trash.push(dir);
+			// Local main carries the feature commit; the remote-tracking ref is still the root commit.
+			const remote = git(dir, "rev-parse", "main").trim();
+			git(dir, "update-ref", "refs/remotes/origin/main", remote);
+			git(dir, "branch", "-f", "main", "HEAD");
+			const local = git(dir, "rev-parse", "HEAD").trim();
+
+			const result = yield* runAnalyze(layer, dir);
+			expect(result.mergeBaseSha).toBe(local);
+			expect(result.mergeBaseSha).not.toBe(remote);
+		}),
+	);
+
 	it.effect("uses the explicit baseBranch option when provided", () =>
 		Effect.gen(function* () {
 			const { dir, layer } = setupGitFixture({

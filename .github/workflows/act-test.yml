@@ -2532,7 +2532,16 @@ jobs:
   # the run would go red for it: the job is skipped there, and the entries expire on their own.
   cache-cleanup:
     if: ${{ always() && !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork) }}
-    needs: [cache-save, cache-restore, cache-grow, cache-verify, cache-save-only, cache-save-only-read, install-repo, tools-save, tools-restore]
+    needs:
+      - cache-save
+      - cache-restore
+      - cache-grow
+      - cache-verify
+      - cache-save-only
+      - cache-save-only-read
+      - install-repo
+      - tools-save
+      - tools-restore
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

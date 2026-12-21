@@ -18,27 +18,27 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 		silk: {
 			packages: {
 				"@savvy-web/cli": {
-					dependency: "^6.0.3",
+					dependency: "^6.0.4",
 					peer: { value: "^6.0.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@savvy-web/mcp": {
-					dependency: "^6.0.3",
+					dependency: "^6.0.4",
 					peer: { value: "^6.0.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@savvy-web/silk": {
-					dependency: "^6.0.3",
+					dependency: "^6.0.4",
 					peer: { value: "^6.0.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@savvy-web/silk-core": {
-					dependency: "^6.0.3",
+					dependency: "^6.0.4",
 					peer: { value: "^6.0.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@savvy-web/silk-engine": {
-					dependency: "^6.0.3",
+					dependency: "^6.0.4",
 					peer: { value: "^6.0.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
@@ -51,8 +51,8 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					peer: { value: "2.6.9", strategy: "lock" },
 				},
 				"@changesets/cli": {
-					dependency: "^3.1.0",
-					peer: { value: "^3.1.0", strategy: "lock" },
+					dependency: "^3.2.0",
+					peer: { value: "^3.2.0", strategy: "lock" },
 				},
 				"@commitlint/cli": {
 					dependency: "^21.3.0",
@@ -67,20 +67,20 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 					peer: { value: "^9.1.7", strategy: "lock" },
 				},
 				"lint-staged": {
-					dependency: "^17.6.3",
-					peer: { value: "^17.6.3", strategy: "lock" },
+					dependency: "^17.7.0",
+					peer: { value: "^17.7.0", strategy: "lock" },
 				},
 				"markdownlint-cli2": {
-					dependency: "^0.24.2",
-					peer: { value: "^0.24.2", strategy: "lock" },
+					dependency: "^0.25.0",
+					peer: { value: "^0.25.0", strategy: "lock" },
 				},
 				"markdownlint-cli2-formatter-codequality": {
 					dependency: "^0.0.8",
 					peer: { value: "^0.0.8", strategy: "lock" },
 				},
 				turbo: {
-					dependency: "^2.11.13",
-					peer: { value: "^2.11.13", strategy: "lock" },
+					dependency: "^2.11.17",
+					peer: { value: "^2.11.17", strategy: "lock" },
 				},
 			},
 		},

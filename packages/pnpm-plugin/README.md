@@ -62,7 +62,6 @@ The `build`, `docs` and `test` catalogs are gone. Effect and the build toolchain
 - **Build allowlist** — an `allowBuilds` map controls which packages may run install scripts; consuming repos extend it per key
 - **Security defaults** — `strictDepBuilds`, `blockExoticSubdeps` and `minimumReleaseAge` are enforced by default; weakening one triggers a warning
 - **Workspace settings inheritance** — `publicHoistPattern` and `allowedDeprecatedVersions` merge into consuming workspaces
-- **Peer dependency rules** — `peerDependencyRules.allowedVersions` suppresses common peer-dependency warnings
 - **Non-destructive merging** — local definitions always win, with warnings when they diverge from the shared defaults
 
 ## License

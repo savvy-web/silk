@@ -1,6 +1,6 @@
 {
 	"name": "@savvy-web/silk-action",
-	"version": "6.0.5",
+	"version": "6.1.0",
 	"private": true,
 	"description": "The Savvy Web plan executor: runs bot-dispatched plans on a GitHub Actions runner.",
 	"homepage": "https://github.com/savvy-web/silk/tree/main/action#readme",

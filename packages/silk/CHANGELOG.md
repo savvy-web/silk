@@ -1,5 +1,15 @@
 # @savvy-web/silk
 
+## 6.1.0
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @savvy-web/cli | dependency | updated | 6.0.5 | 6.1.0 |
+| @savvy-web/mcp | dependency | updated | 6.0.5 | 6.1.0 |
+| @savvy-web/silk-engine | dependency | updated | 6.0.5 | 6.1.0 |
+
 ## 6.0.5
 
 ### Dependencies

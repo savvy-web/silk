@@ -30,11 +30,11 @@ import { OIDC_UNAVAILABLE, planRoute, sendWithToken } from "./request.js";
  *   status). The request is retried when the token service gave no answer or
  *   answered 429 or 5xx, and not otherwise.
  * - `refused`: the bot answered outside 2xx (and not 404 or 409). `detail` is
- *   the status.
+ *   the status. A 503 here means the bot was still not ready after the wait.
  * - `not-found`: the bot has no such plan (404).
  * - `unsupported-version`: the bot cannot serve this contract version (409), or
  *   sent a plan whose `$schema` names another one.
- * - `timeout`: resolving took longer than 30 seconds in total.
+ * - `timeout`: resolving took longer than 90 seconds in total.
  * - `transport`: the request never got an answer.
  * - `malformed`: an answer that is not a plan, or an inline plan that is not.
  *   `paths` names where the plan failed to decode, when it was JSON.
@@ -81,13 +81,16 @@ const describe = (
 		case "oidc":
 			return `Could not get a GitHub OIDC token to ask the bot for the plan${detail === undefined ? "" : ` (${detail})`}.${detail === OIDC_UNAVAILABLE ? ' The job needs "permissions: id-token: write".' : ""}`;
 		case "refused":
+			if (detail === NOT_READY) {
+				return `The bot was not ready to serve the plan (HTTP ${NOT_READY}).`;
+			}
 			return `The bot refused the plan request${detail === undefined ? "" : ` (HTTP ${detail})`}.`;
 		case "not-found":
 			return "The bot has no such plan.";
 		case "unsupported-version":
 			return `The plan is for a contract version this build of silk-action cannot read. It reads plans whose $schema is ${PLAN_SCHEMA_IDS.join(" or ")}. Update the action to read a newer plan.`;
 		case "timeout":
-			return "The bot did not answer within 30 seconds.";
+			return "The bot did not answer within 90 seconds.";
 		case "transport":
 			return "Could not reach the bot.";
 		case "malformed":
@@ -129,13 +132,22 @@ export class PlanSource extends Context.Service<PlanSource, PlanSourceShape>()("
 	 * `apiUrl` is what `parseApiUrl` returned; this layer does not re-check it.
 	 *
 	 * The token is minted inside each attempt, so a retried request never
-	 * reuses the earlier one. A transport failure, a 429 and a 5xx are retried,
-	 * and so is a failed token request when the token service gave no answer
-	 * (`unreachable`) or refused with a 429 or a 5xx: the rule the action applies
-	 * to the bot itself. Any other refusal of the token request is permanent, as
-	 * is a job without `id-token: write` (`unavailable`). Retries are three
-	 * attempts, one second then two apart. One 30-second timeout covers the
-	 * whole resolve, every attempt and wait included, and runs on the `Clock`.
+	 * reuses the earlier one.
+	 *
+	 * A 503 from the bot means it is not ready to serve the plan yet (it has
+	 * still to learn from GitHub which run it dispatched), so it is asked again
+	 * every 5 seconds. No further wait starts once more than 60 seconds have
+	 * passed since the first 503, so the last request can leave 65 seconds in.
+	 *
+	 * A transport failure, a 429 and any other 5xx are retried, and so is a
+	 * failed token request when the token service gave no answer
+	 * (`unreachable`) or refused with a 429 or a 5xx, a 503 included: the rule
+	 * the action applies to the bot itself. Any other refusal of the token
+	 * request is permanent, as is a job without `id-token: write`
+	 * (`unavailable`). These are three attempts, one second then two apart.
+	 *
+	 * One 90-second timeout covers the whole resolve, every attempt and wait
+	 * included, and runs on the `Clock`.
 	 *
 	 * @param options - the bot's base URL and the plan to ask for
 	 */
@@ -155,13 +167,22 @@ export class PlanSource extends Context.Service<PlanSource, PlanSourceShape>()("
 }
 
 /** How long the whole resolve may take: every attempt and every wait. */
-const RESOLVE_TIMEOUT = "30 seconds";
+const RESOLVE_TIMEOUT = "90 seconds";
 
 /** The wait before the first retry; each one after doubles it. */
 const RETRY_BASE = "1 second";
 
 /** Retries after the first attempt: three attempts in all. */
 const RETRIES = 2;
+
+/** The status the bot answers with while it cannot serve the plan yet. */
+const NOT_READY = "503";
+
+/** The wait between requests to a bot that is not ready. */
+const NOT_READY_INTERVAL = "5 seconds";
+
+/** How long a bot that is not ready goes on being asked. */
+const NOT_READY_WINDOW = "60 seconds";
 
 const refusal = (status: number): PlanSourceError => {
 	switch (status) {
@@ -173,6 +194,10 @@ const refusal = (status: number): PlanSourceError => {
 			return new PlanSourceError({ reason: "refused", detail: String(status) });
 	}
 };
+
+/** The bot's own "not yet", and no other failure: a token service's 503 is not this. */
+const isNotReady = (error: PlanSourceError | BotRequestError): boolean =>
+	error._tag === "PlanSourceError" && error.reason === "refused" && error.detail === NOT_READY;
 
 /**
  * A failure worth another attempt: no answer from the bot, a transient status
@@ -245,7 +270,16 @@ const resolveRemote = (
 	});
 
 	return attempt.pipe(
-		Effect.retry({ schedule: Schedule.exponential(RETRY_BASE), times: RETRIES, while: isTransient }),
+		Effect.retry({
+			schedule: Schedule.exponential(RETRY_BASE),
+			times: RETRIES,
+			while: (error) => isTransient(error) && !isNotReady(error),
+		}),
+		// Outside the short retries, so each request to a bot that was not ready has its own.
+		Effect.retry({
+			schedule: Schedule.spaced(NOT_READY_INTERVAL).pipe(Schedule.upTo({ duration: NOT_READY_WINDOW })),
+			while: isNotReady,
+		}),
 		Effect.mapError((error) =>
 			error._tag === "PlanSourceError"
 				? error

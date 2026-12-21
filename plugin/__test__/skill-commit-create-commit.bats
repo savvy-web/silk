@@ -316,3 +316,114 @@ _write_msg() {
 	[ "$status" -ne 0 ]
 	done
 }
+
+# --- the repository's hooks must be installed (savvy-web/silk#33) ------------
+#
+# A worktree installed with `pnpm install --ignore-scripts` never ran husky's
+# prepare, so git would commit without running pre-commit or commit-msg. The
+# helper below lays out husky 9's shape: hook sources in .husky/ and the shims
+# git runs in .husky/_ (what core.hooksPath names), the latter untracked.
+_install_husky() {
+	local repo="$1"
+	mkdir -p "${repo}/.husky/_"
+	local hook
+	for hook in pre-commit commit-msg; do
+		printf '#!/bin/sh\n' >"${repo}/.husky/${hook}"
+		printf '#!/bin/sh\ntouch "%s/ran-%s"\n' "$SILK_TMP" "$hook" >"${repo}/.husky/_/${hook}"
+		chmod +x "${repo}/.husky/_/${hook}"
+	done
+	git -C "$repo" config core.hooksPath .husky/_
+}
+
+_hooks_msg() {
+	_write_msg $'chore: add test file\n\nSigned-off-by: Silk Test <test@example.com>\n'
+}
+
+@test "a .husky directory with core.hooksPath unset: refuses, names pnpm run prepare, nothing committed" {
+	for SILK_TARGET in $SILK_TARGETS; do
+	silk_setup "$SILK_TARGET"
+	_stub_commitlint 0
+	mkdir -p "${GIT_PROJECT}/.husky"
+	silk_script skills/commit-create/scripts/commit.sh "$(_hooks_msg)"
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *"core.hooksPath is not set"* ]]
+	[[ "$stderr" == *"pnpm run prepare"* ]]
+	run git -C "$GIT_PROJECT" log --oneline
+	[ "$status" -ne 0 ]
+	# The staged file is still staged.
+	run git -C "$GIT_PROJECT" diff --cached --name-only
+	[[ "$output" == *"file.txt"* ]]
+	done
+}
+
+@test "core.hooksPath pointing at a directory that does not exist: refuses, nothing committed" {
+	for SILK_TARGET in $SILK_TARGETS; do
+	silk_setup "$SILK_TARGET"
+	_stub_commitlint 0
+	mkdir -p "${GIT_PROJECT}/.husky"
+	git -C "$GIT_PROJECT" config core.hooksPath .husky/_
+	silk_script skills/commit-create/scripts/commit.sh "$(_hooks_msg)"
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *"which does not exist here"* ]]
+	[[ "$stderr" == *"pnpm run prepare"* ]]
+	run git -C "$GIT_PROJECT" log --oneline
+	[ "$status" -ne 0 ]
+	done
+}
+
+@test "core.hooksPath directory missing a hook the repository defines: refuses" {
+	for SILK_TARGET in $SILK_TARGETS; do
+	silk_setup "$SILK_TARGET"
+	_stub_commitlint 0
+	_install_husky "$GIT_PROJECT"
+	rm "${GIT_PROJECT}/.husky/_/commit-msg"
+	silk_script skills/commit-create/scripts/commit.sh "$(_hooks_msg)"
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *"has no commit-msg hook"* ]]
+	run git -C "$GIT_PROJECT" log --oneline
+	[ "$status" -ne 0 ]
+	done
+}
+
+@test "hooks installed: the commit is created and the hooks run" {
+	for SILK_TARGET in $SILK_TARGETS; do
+	silk_setup "$SILK_TARGET"
+	_stub_commitlint 0
+	_install_husky "$GIT_PROJECT"
+	silk_script skills/commit-create/scripts/commit.sh "$(_hooks_msg)"
+	[ "$status" -eq 0 ]
+	run git -C "$GIT_PROJECT" log -1 --format='%s'
+	[ "$output" = "chore: add test file" ]
+	[ -e "${SILK_TMP}/ran-pre-commit" ]
+	[ -e "${SILK_TMP}/ran-commit-msg" ]
+	done
+}
+
+@test "a linked worktree without the generated .husky/_ refuses while the shared hooksPath is set" {
+	for SILK_TARGET in $SILK_TARGETS; do
+	silk_setup "$SILK_TARGET"
+	_stub_commitlint 0
+	_install_husky "$GIT_PROJECT"
+	# Track the hook sources, as a repository does; .husky/_ stays untracked, so
+	# the new worktree gets .husky/ but not the shims its inherited hooksPath names.
+	git -C "$GIT_PROJECT" add .husky/pre-commit .husky/commit-msg lib
+	git -C "$GIT_PROJECT" -c core.hooksPath=/dev/null commit -q -m "chore: seed"
+	local wt="${SILK_TMP}/wt"
+	git -C "$GIT_PROJECT" worktree add -q -b feature "$wt" main
+	echo "wt-only" >"${wt}/wt-file.txt"
+	git -C "$wt" add wt-file.txt
+	cd "$wt"
+	silk_script skills/commit-create/scripts/commit.sh "$(_hooks_msg)"
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *"which does not exist here"* ]]
+	[[ "$stderr" == *"pnpm run prepare"* ]]
+	run git -C "$wt" log -1 --format='%s'
+	[ "$output" = "chore: seed" ]
+	# After the fix (prepare in the worktree) the commit goes through.
+	_install_husky "$wt"
+	silk_script skills/commit-create/scripts/commit.sh "$(_hooks_msg)"
+	[ "$status" -eq 0 ]
+	run git -C "$wt" log -1 --format='%s'
+	[ "$output" = "chore: add test file" ]
+	done
+}

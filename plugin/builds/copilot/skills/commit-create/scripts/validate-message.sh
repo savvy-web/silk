@@ -12,9 +12,11 @@
 # even invoked, and turns "guess" into "measure": under a second, no
 # lint-staged cycle.
 #
-# Decision authority: the REAL @savvy-web/commitlint preset, invoked exactly
-# as the commit-msg hook invokes it (same config file, same `--edit` mode,
-# same package-manager runner: see .husky/commit-msg). Pass/fail here is
+# Decision authority: the REAL commitlint, invoked as the commit-msg hook
+# invokes it (same config file, same `--edit` mode, same package-manager
+# runner: see .husky/commit-msg). The config is lib/configs/commitlint.config.ts
+# in a Silk repository, else whatever commitlint finds at the repository root,
+# else the Silk preset; with none of those the script stops. Pass/fail here is
 # never decided by a hand-rolled reimplementation of a commitlint rule — a
 # hand-rolled copy would drift from the preset the moment either side
 # changes. Everything below the "real commitlint preset" line is diagnostic
@@ -100,10 +102,65 @@ if [ ! -d "$PROJECT_DIR" ]; then
 fi
 cd "$PROJECT_DIR"
 
-CONFIG_PATH="lib/configs/commitlint.config.ts"
-if [ ! -f "$CONFIG_PATH" ]; then
-	script_log "commitlint config not found at $CONFIG_PATH"
-	echo "ERROR: commitlint config not found at $CONFIG_PATH (expected repo layout)" >&2
+# Find the repository's commit rules the way commitlint does, so a repository
+# does not need Silk's layout to commit through this skill. Silk repositories
+# keep theirs at lib/configs/commitlint.config.ts, which the commit-msg hook
+# passes with --config and which wins here too. Otherwise any config commitlint
+# itself discovers at the repository root counts, and commitlint is left to
+# load it (we are in the root). With none, the Silk preset stands in; with no
+# preset to resolve either, there are no commit rules and the script stops.
+# It never commits unvalidated.
+SILK_CONFIG_PATH="lib/configs/commitlint.config.ts"
+
+has_root_commitlint_config() {
+	local ext name
+	for ext in js cjs mjs ts cts mts; do
+		[ -f "commitlint.config.${ext}" ] && return 0
+	done
+	for name in .commitlintrc .commitlintrc.json .commitlintrc.yaml .commitlintrc.yml \
+		.commitlintrc.js .commitlintrc.cjs .commitlintrc.mjs .commitlintrc.ts .commitlintrc.cts .commitlintrc.mts; do
+		[ -f "$name" ] && return 0
+	done
+	[ -f package.json ] || return 1
+	if command -v jq >/dev/null 2>&1; then
+		jq -e 'has("commitlint")' package.json >/dev/null 2>&1
+	else
+		grep -q '"commitlint"[[:space:]]*:' package.json
+	fi
+}
+
+# Write a throwaway config that applies the Silk preset, importing it by the
+# absolute URL node resolves from the repository (a file in a temp directory
+# could not resolve the package itself). Echoes the config path.
+write_silk_preset_config() {
+	local spec url dir
+	for spec in @savvy-web/silk/commitlint @savvy-web/commitlint; do
+		url=$(node --input-type=module -e 'console.log(import.meta.resolve(process.argv[1]))' "$spec" 2>/dev/null) || continue
+		[ -n "$url" ] || continue
+		dir=$(mktemp -d)
+		TMP_CONFIG_DIR="$dir"
+		printf 'import preset from "%s";\nexport default preset.silk();\n' "$url" >"${dir}/commitlint.config.mjs"
+		echo "${dir}/commitlint.config.mjs"
+		return 0
+	done
+	return 1
+}
+
+TMP_CONFIG_DIR=""
+trap '[ -z "$TMP_CONFIG_DIR" ] || rm -rf "$TMP_CONFIG_DIR"' EXIT
+
+CONFIG_ARGS=()
+if [ -f "$SILK_CONFIG_PATH" ]; then
+	CONFIG_ARGS=(--config "$SILK_CONFIG_PATH")
+	CONFIG_DESC="the @savvy-web/commitlint preset"
+elif has_root_commitlint_config; then
+	CONFIG_DESC="the repository's commitlint config"
+elif CONFIG_FILE=$(write_silk_preset_config); then
+	CONFIG_ARGS=(--config "$CONFIG_FILE")
+	CONFIG_DESC="the Silk preset (this repository has no commitlint config)"
+else
+	script_log "no commitlint config and no Silk preset to resolve in $PROJECT_DIR"
+	echo "ERROR: $PROJECT_DIR has no commit rules to check against: no commitlint config (commitlint.config.*, .commitlintrc*, a \"commitlint\" key in package.json, or $SILK_CONFIG_PATH) and no @savvy-web/silk to take the preset from. Nothing was validated, so nothing can be committed. Add a commitlint config or install @savvy-web/silk." >&2
 	exit 1
 fi
 
@@ -244,10 +301,10 @@ fi
 # --- Authoritative pass: the real commitlint preset -------------------------
 
 echo ""
-echo "==> Running the real commitlint preset (${CMD[*]} --config $CONFIG_PATH --edit $MSG_FILE)"
-if "${CMD[@]}" --config "$CONFIG_PATH" --edit "$MSG_FILE"; then
+echo "==> Running the real commitlint (${CMD[*]} ${CONFIG_ARGS[*]-} --edit $MSG_FILE), rules from $CONFIG_DESC"
+if "${CMD[@]}" "${CONFIG_ARGS[@]+"${CONFIG_ARGS[@]}"}" --edit "$MSG_FILE"; then
 	echo ""
-	echo "PASS: commit message satisfies the @savvy-web/commitlint preset."
+	echo "PASS: commit message satisfies $CONFIG_DESC."
 	exit 0
 else
 	rc=$?

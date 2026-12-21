@@ -91,6 +91,12 @@ cd /path/to/intended/repo && bash "<skill base directory>/scripts/commit.sh" <me
 
 If a script refuses and names two paths, or reports the wrong repository, read [which repository a commit lands in](references/repository-resolution.md) before you change any variable.
 
+### Which rules and which hooks
+
+`validate-message.sh` checks the message against the repository's own commit rules: `lib/configs/commitlint.config.ts` (the Silk layout), else the commitlint config at the repository root (`commitlint.config.*`, `.commitlintrc*`, or a `commitlint` key in `package.json`), else the Silk preset when `@savvy-web/silk` resolves from the repository. With none of those it stops and says the repository has no commit rules to check against; it never commits unvalidated.
+
+`commit.sh` also checks that the repository's git hooks are installed. A repository with a `.husky/` directory needs `core.hooksPath` set and pointing at a directory that exists, which a worktree installed with `pnpm install --ignore-scripts` lacks. When it does not, `commit.sh` commits nothing and tells you to run `pnpm run prepare` in that worktree, then re-run it.
+
 If the commit is being made through an MCP tool (GitKraken) or as a `gh pr
 create`/`gh pr edit` body instead of a Bash `git commit` — where there is no
 wrapper script to call — the same discipline still applies without the

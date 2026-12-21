@@ -27,6 +27,10 @@
 #   bash commit.sh /tmp/msg.txt -- --amend      # git commit -F /tmp/msg.txt --amend
 #   bash commit.sh /tmp/msg.txt -- -S           # git commit -F /tmp/msg.txt -S
 #
+# Before committing it also checks that the repository's git hooks are
+# installed (see hooks_missing below) and stops, naming `pnpm run prepare`, when
+# husky was never set up.
+#
 # `--no-verify` is refused outright: it would skip lint-staged and the
 # commit-msg hook for the ACTUAL commit, defeating the point of this script
 # even though this script's own validation already ran commitlint once.
@@ -120,6 +124,37 @@ if [ ! -d "$PROJECT_DIR" ]; then
 	exit 1
 fi
 cd "$PROJECT_DIR"
+
+# The pre-commit and commit-msg hooks are the other half of what a commit here
+# promises, and git skips them without a word when they are not installed: a
+# worktree installed with `pnpm install --ignore-scripts` never ran `prepare`,
+# so husky never set core.hooksPath (or set it to a `.husky/_` this worktree
+# does not have). Refuse to commit until that is fixed.
+hooks_missing() {
+	script_log "commit blocked: git hooks not installed in ${PROJECT_DIR}: $1"
+	echo "ERROR: the git hooks are not installed in ${PROJECT_DIR}: $1" >&2
+	echo "COMMIT BLOCKED: committing now would skip the pre-commit and commit-msg hooks without a word. Run \`pnpm run prepare\` in ${PROJECT_DIR}, then re-run commit.sh. Nothing was committed." >&2
+	exit 1
+}
+
+hooks_path=$(git config --type=path --get core.hooksPath || true)
+if [ -z "$hooks_path" ]; then
+	# No hooksPath is fine for a repository that expects no husky.
+	[ ! -d .husky ] || hooks_missing "this repository has a .husky/ directory but core.hooksPath is not set."
+else
+	# A relative hooksPath is relative to the working tree root, which is the
+	# worktree itself in a linked worktree (the config is shared, the directory is not).
+	case "$hooks_path" in
+		/*) hooks_dir="$hooks_path" ;;
+		*) hooks_dir="${PROJECT_DIR}/${hooks_path}" ;;
+	esac
+	[ -d "$hooks_dir" ] || hooks_missing "core.hooksPath is ${hooks_path}, which does not exist here."
+	for hook in pre-commit commit-msg; do
+		if [ -f ".husky/${hook}" ] && [ ! -e "${hooks_dir}/${hook}" ]; then
+			hooks_missing "core.hooksPath is ${hooks_path}, which has no ${hook} hook."
+		fi
+	done
+fi
 
 script_debug "git commit in ${PROJECT_DIR}"
 exec git commit -F "$MSG_FILE" "${GIT_ARGS[@]+"${GIT_ARGS[@]}"}"

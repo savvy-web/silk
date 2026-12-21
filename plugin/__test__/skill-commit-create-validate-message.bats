@@ -23,8 +23,8 @@ silk_file_setup() {
 	make_project >/dev/null
 	force_npm_runner
 	use_stub_bin
-	# The script hard-requires this config file to exist before it will even
-	# attempt to resolve a runner; the real value never matters to the stub.
+	# Silk's config location, found first; the real value never matters to the
+	# stub. The tests for other layouts remove it.
 	mkdir -p "${CLAUDE_PROJECT_DIR}/lib/configs"
 	: >"${CLAUDE_PROJECT_DIR}/lib/configs/commitlint.config.ts"
 	# resolve_cli_project_dir now consults `$PWD` FIRST (savvy-web/systems#474,
@@ -104,6 +104,112 @@ _write_msg() {
 	silk_script skills/commit-create/scripts/validate-message.sh "$msg"
 	[ "$status" -eq 1 ]
 	[[ "$stderr" == *"FAIL: commitlint rejected this message"* ]]
+	done
+}
+
+# --- finding the repository's commitlint config (savvy-web/silk#32) ----------
+#
+# A repository need not have Silk's lib/configs layout. _recording_commitlint
+# stands in for commitlint and keeps what it was called with: its arguments in
+# $SILK_TMP/npx-args, and a copy of the file named by --config in
+# $SILK_TMP/config-copy (the script's own temp config is gone by the time the
+# test looks).
+_recording_commitlint() {
+	write_stub npx <<STUB
+#!/usr/bin/env bash
+printf '%s\n' "\$@" >"${SILK_TMP}/npx-args"
+prev=""
+for a in "\$@"; do
+	[ "\$prev" = "--config" ] && cp "\$a" "${SILK_TMP}/config-copy"
+	prev="\$a"
+done
+exit 0
+STUB
+}
+
+_validate_ok_msg() {
+	_write_msg $'chore: bump lockfile\n\nSigned-off-by: Silk Test <test@example.com>\n'
+}
+
+@test "lib/configs/commitlint.config.ts is passed to commitlint with --config" {
+	for SILK_TARGET in $SILK_TARGETS; do
+	silk_setup "$SILK_TARGET"
+	_recording_commitlint
+	silk_script skills/commit-create/scripts/validate-message.sh "$(_validate_ok_msg)"
+	[ "$status" -eq 0 ]
+	grep -qx -- "--config" "${SILK_TMP}/npx-args"
+	grep -qx "lib/configs/commitlint.config.ts" "${SILK_TMP}/npx-args"
+	done
+}
+
+@test "a commitlint.config.ts at the repository root is found, commitlint loads it itself" {
+	for SILK_TARGET in $SILK_TARGETS; do
+	silk_setup "$SILK_TARGET"
+	_recording_commitlint
+	rm -rf "${CLAUDE_PROJECT_DIR}/lib"
+	: >"${CLAUDE_PROJECT_DIR}/commitlint.config.ts"
+	silk_script skills/commit-create/scripts/validate-message.sh "$(_validate_ok_msg)"
+	[ "$status" -eq 0 ]
+	! grep -qx -- "--config" "${SILK_TMP}/npx-args"
+	[[ "$output" == *"rules from the repository's commitlint config"* ]]
+	[[ "$output" == *"PASS: commit message satisfies the repository's commitlint config."* ]]
+	done
+}
+
+@test "a .commitlintrc.json at the repository root is found" {
+	for SILK_TARGET in $SILK_TARGETS; do
+	silk_setup "$SILK_TARGET"
+	_recording_commitlint
+	rm -rf "${CLAUDE_PROJECT_DIR}/lib"
+	echo '{"extends":["@commitlint/config-conventional"]}' >"${CLAUDE_PROJECT_DIR}/.commitlintrc.json"
+	silk_script skills/commit-create/scripts/validate-message.sh "$(_validate_ok_msg)"
+	[ "$status" -eq 0 ]
+	! grep -qx -- "--config" "${SILK_TMP}/npx-args"
+	[[ "$output" == *"rules from the repository's commitlint config"* ]]
+	done
+}
+
+@test "a commitlint key in package.json is found" {
+	for SILK_TARGET in $SILK_TARGETS; do
+	silk_setup "$SILK_TARGET"
+	_recording_commitlint
+	rm -rf "${CLAUDE_PROJECT_DIR}/lib"
+	echo '{"name":"x","commitlint":{"extends":["@commitlint/config-conventional"]}}' >"${CLAUDE_PROJECT_DIR}/package.json"
+	silk_script skills/commit-create/scripts/validate-message.sh "$(_validate_ok_msg)"
+	[ "$status" -eq 0 ]
+	[[ "$output" == *"rules from the repository's commitlint config"* ]]
+	done
+}
+
+@test "no commitlint config: the Silk preset the repository can resolve is applied" {
+	for SILK_TARGET in $SILK_TARGETS; do
+	silk_setup "$SILK_TARGET"
+	_recording_commitlint
+	rm -rf "${CLAUDE_PROJECT_DIR}/lib"
+	local pkg="${CLAUDE_PROJECT_DIR}/node_modules/@savvy-web/silk"
+	mkdir -p "$pkg"
+	echo '{"name":"@savvy-web/silk","type":"module","exports":{"./commitlint":"./commitlint.js"}}' >"${pkg}/package.json"
+	echo 'export default { silk: () => ({ rules: {} }) };' >"${pkg}/commitlint.js"
+	silk_script skills/commit-create/scripts/validate-message.sh "$(_validate_ok_msg)"
+	[ "$status" -eq 0 ]
+	grep -qx -- "--config" "${SILK_TMP}/npx-args"
+	grep -q "node_modules/@savvy-web/silk/commitlint.js" "${SILK_TMP}/config-copy"
+	grep -q "preset.silk()" "${SILK_TMP}/config-copy"
+	[[ "$output" == *"the Silk preset (this repository has no commitlint config)"* ]]
+	done
+}
+
+@test "no commitlint config and no preset to resolve: stops, says there are no commit rules" {
+	for SILK_TARGET in $SILK_TARGETS; do
+	silk_setup "$SILK_TARGET"
+	_recording_commitlint
+	rm -rf "${CLAUDE_PROJECT_DIR}/lib"
+	silk_script skills/commit-create/scripts/validate-message.sh "$(_validate_ok_msg)"
+	[ "$status" -eq 1 ]
+	[[ "$stderr" == *"has no commit rules to check against"* ]]
+	[[ "$output" != *"PASS:"* ]]
+	# commitlint was never run, so nothing was validated.
+	[ ! -e "${SILK_TMP}/npx-args" ]
 	done
 }
 

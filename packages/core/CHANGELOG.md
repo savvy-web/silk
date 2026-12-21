@@ -1,5 +1,11 @@
 # @savvy-web/silk-core
 
+## 6.1.0
+
+### Maintenance
+
+- Released in lockstep with `@savvy-web/pnpm-plugin-silk@6.1.0`, `@savvy-web/silk-action@6.1.0` (fixed version group).
+
 ## 6.0.5
 
 ### Maintenance

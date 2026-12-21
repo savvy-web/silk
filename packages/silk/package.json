@@ -1,6 +1,6 @@
 {
 	"name": "@savvy-web/silk",
-	"version": "6.0.5",
+	"version": "6.1.0",
 	"private": true,
 	"description": "The single Silk Suite dev-tooling package \u2014 changeset, commitlint, lint, and biome conventions",
 	"homepage": "https://github.com/savvy-web/silk/tree/main/packages/silk#readme",

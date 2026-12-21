@@ -1,5 +1,25 @@
 # @savvy-web/silk
 
+## 6.0.5
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @savvy-web/cli | dependency | updated | 6.0.4 | 6.0.5 |
+| @savvy-web/mcp | dependency | updated | 6.0.4 | 6.0.5 |
+| @savvy-web/silk-engine | dependency | updated | 6.0.4 | 6.0.5 |
+| @biomejs/biome | peerDependency | updated | 2.6.9 | 2.6.11 |
+
+### Maintenance
+
+- The `lint` catalog pins `@biomejs/biome` at 2.6.11, up from 2.6.9.
+- The shipped Biome preset (`@savvy-web/silk/biome`) and `savvy lint` expect Biome 2.6.11. A repository's `biome.json` `$schema` moves to 2.6.11 on its next `savvy init`.
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
 ## 6.0.4
 
 ### Dependencies

@@ -1,5 +1,24 @@
 # @savvy-web/pnpm-plugin-silk
 
+## 6.0.5
+
+### Maintenance
+
+- The `lint` catalog pins `@biomejs/biome` at 2.6.11, up from 2.6.9.
+- The shipped Biome preset (`@savvy-web/silk/biome`) and `savvy lint` expect Biome 2.6.11. A repository's `biome.json` `$schema` moves to 2.6.11 on its next `savvy init`.
+
+#### Updates 5 catalog:silk versions
+
+- `@savvy-web/cli` ^6.0.4 -> ^6.0.5 (peer ^6.0.0)
+- `@savvy-web/mcp` ^6.0.4 -> ^6.0.5 (peer ^6.0.0)
+- `@savvy-web/silk` ^6.0.4 -> ^6.0.5 (peer ^6.0.0)
+- `@savvy-web/silk-core` ^6.0.4 -> ^6.0.5 (peer ^6.0.0)
+- `@savvy-web/silk-engine` ^6.0.4 -> ^6.0.5 (peer ^6.0.0)
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
 ## 6.0.4
 
 ### Maintenance

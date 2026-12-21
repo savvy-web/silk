@@ -1,5 +1,26 @@
 # @savvy-web/cli
 
+## 6.0.5
+
+### Bug Fixes
+
+- `savvy changeset init` writes `"format": false` into `.changeset/config.json`. With `@changesets/cli` 3.2 or later, the default `"auto"` finds Biome installed and hands it the `CHANGELOG.md` files, which Biome does not format, so `changeset version` fails. A repository initialised earlier should add the key by hand.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @savvy-web/silk-engine | dependency | updated | 6.0.4 | 6.0.5 |
+
+### Maintenance
+
+- The `lint` catalog pins `@biomejs/biome` at 2.6.11, up from 2.6.9.
+- The shipped Biome preset (`@savvy-web/silk/biome`) and `savvy lint` expect Biome 2.6.11. A repository's `biome.json` `$schema` moves to 2.6.11 on its next `savvy init`.
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
 ## 6.0.4
 
 ### Dependencies

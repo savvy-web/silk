@@ -2405,12 +2405,134 @@ jobs:
           count="$(printf '%s\n' "$keys" | grep -c . || true)"
           test "$count" = "2" || { echo "::error::expected 2 cache entries under $NAMESPACE, got $count"; exit 1; }
 
+  # `cache.restore: false` against the real service: the first job saves and restores nothing (`off`), and the second,
+  # on another runner, reads that namespace alone and must find the store under the exact key, which only a save by
+  # the first job's `post` can have made. Their namespace is `s<run id>a<attempt>`, apart from the chain's `t…`, so
+  # `cache-verify`'s count is not touched; `cache-cleanup` deletes it. Re-run BOTH jobs, never only the second.
+  cache-save-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NAMESPACE: s${{ github.run_id }}a${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: action
+          persist-credentials: false
+
+      - name: Put the fixture project in the workspace
+        run: cp -R action/.github/fixtures/install-pnpm/. .
+
+      - name: Run a plan that saves and restores nothing
+        id: plan
+        uses: ./action/.github/actions/local
+        with:
+          plan: |
+            {
+              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.1/plan.json",
+              "id": "local-test-cache-save-only",
+              "setup": {
+                "runtimes": [{ "name": "node", "version": "26.14.0" }],
+                "packageManager": {
+                  "name": "pnpm",
+                  "version": "12.10.1",
+                  "integrity": "sha512.ba40a37eb1a370d60fea8c4cf1d364c13bcccef518e98ad2bcee954f539d38da37458e58261a3fa55e06523450ea0ffff9f497b135be41f2c15c1642bacace6c"
+                },
+                "install": { "mode": "frozen", "ignoreScripts": true }
+              },
+              "cache": { "write": "${{ env.NAMESPACE }}", "read": [], "restore": false },
+              "operations": [
+                {
+                  "kind": "run",
+                  "id": "resolves",
+                  "name": "The dependency resolves from node_modules",
+                  "command": "case \"$(node -p \"require.resolve('ms')\")\" in \"$PWD\"/node_modules/*) ;; *) echo \"ms does not resolve from node_modules\"; exit 1 ;; esac"
+                }
+              ]
+            }
+
+      - name: Assert that nothing was restored
+        env:
+          CONCLUSION: ${{ steps.plan.outputs.conclusion }}
+          RESULT: ${{ steps.plan.outputs.result }}
+        run: |
+          test "$CONCLUSION" = "success" || { echo "::error::expected conclusion success, got $CONCLUSION"; exit 1; }
+          got="$(echo "$RESULT" | jq -r '.setup.install.cache')"
+          test "$got" = "off" || { echo "::error::expected setup.install.cache off, got $got"; exit 1; }
+          echo "setup.install.cache: $got"
+
+      - name: Validate the result payload against the committed schema
+        env:
+          RESULT: ${{ steps.plan.outputs.result }}
+        run: |
+          bash action/lib/scripts/validate-result.sh action/ <<<"$RESULT"
+
+  # Only `read`, so nothing is saved from here: the outcome is what the first job's `post` left.
+  cache-save-only-read:
+    needs: cache-save-only
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NAMESPACE: s${{ github.run_id }}a${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: action
+          persist-credentials: false
+
+      - name: Put the fixture project in the workspace
+        run: cp -R action/.github/fixtures/install-pnpm/. .
+
+      - name: Run a plan that reads the saved namespace
+        id: plan
+        uses: ./action/.github/actions/local
+        with:
+          plan: |
+            {
+              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.1/plan.json",
+              "id": "local-test-cache-save-only-read",
+              "setup": {
+                "runtimes": [{ "name": "node", "version": "26.14.0" }],
+                "packageManager": {
+                  "name": "pnpm",
+                  "version": "12.10.1",
+                  "integrity": "sha512.ba40a37eb1a370d60fea8c4cf1d364c13bcccef518e98ad2bcee954f539d38da37458e58261a3fa55e06523450ea0ffff9f497b135be41f2c15c1642bacace6c"
+                },
+                "install": { "mode": "frozen", "ignoreScripts": true }
+              },
+              "cache": { "read": ["${{ env.NAMESPACE }}"] },
+              "operations": [
+                {
+                  "kind": "run",
+                  "id": "resolves",
+                  "name": "The dependency resolves from node_modules",
+                  "command": "case \"$(node -p \"require.resolve('ms')\")\" in \"$PWD\"/node_modules/*) ;; *) echo \"ms does not resolve from node_modules\"; exit 1 ;; esac"
+                }
+              ]
+            }
+
+      - name: Assert the cache outcome is exact
+        env:
+          CONCLUSION: ${{ steps.plan.outputs.conclusion }}
+          RESULT: ${{ steps.plan.outputs.result }}
+        run: |
+          test "$CONCLUSION" = "success" || { echo "::error::expected conclusion success, got $CONCLUSION"; exit 1; }
+          got="$(echo "$RESULT" | jq -r '.setup.install.cache')"
+          test "$got" = "exact" || { echo "::error::expected setup.install.cache exact, got $got"; exit 1; }
+          echo "setup.install.cache: $got"
+
+      - name: Validate the result payload against the committed schema
+        env:
+          RESULT: ${{ steps.plan.outputs.result }}
+        run: |
+          bash action/lib/scripts/validate-result.sh action/ <<<"$RESULT"
+
   # Deletes what the cache jobs saved, whether they passed or not. `actions: write` is on this job alone. A pull
   # request from a fork gets a read-only token whatever `permissions:` asks, so the delete would be refused and
   # the run would go red for it: the job is skipped there, and the entries expire on their own.
   cache-cleanup:
     if: ${{ always() && !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork) }}
-    needs: [cache-save, cache-restore, cache-grow, cache-verify, install-repo, tools-save, tools-restore]
+    needs: [cache-save, cache-restore, cache-grow, cache-verify, cache-save-only, cache-save-only-read, install-repo, tools-save, tools-restore]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -2418,15 +2540,16 @@ jobs:
     env:
       NAMESPACE: t${{ github.run_id }}a${{ github.run_attempt }}
       REPO_NAMESPACE: r${{ github.run_id }}a${{ github.run_attempt }}
+      SAVE_ONLY_NAMESPACE: s${{ github.run_id }}a${{ github.run_attempt }}
       TOOLS_NAMESPACE: c${{ github.run_id }}a${{ github.run_attempt }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      # The chain's namespace, `install-repo`'s and the built tools', each as an exact prefix: the trailing `-` keeps one attempt's
+      # The chain's namespace, `install-repo`'s, the built tools' and the save-only pair's, each as an exact prefix: the trailing `-` keeps one attempt's
       # entries from matching another's. Each namespace and the number of entries deleted under it are printed, so
       # a run shows whether `post` saved; the count is not asserted, because a failed save is a warning by design.
       - name: Delete the run's cache entries
         run: |
-          for namespace in "$NAMESPACE" "$REPO_NAMESPACE" "$TOOLS_NAMESPACE"; do
+          for namespace in "$NAMESPACE" "$REPO_NAMESPACE" "$TOOLS_NAMESPACE" "$SAVE_ONLY_NAMESPACE"; do
             ids="$(gh cache list --repo "$GITHUB_REPOSITORY" --key "$namespace-" --limit 100 --json id --jq '.[].id')"
             count=0
             for id in $ids; do

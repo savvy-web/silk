@@ -19,7 +19,7 @@ inputs:
     required: false
   plan:
     description: >-
-      A whole plan, inline, as JSON. For this repository's own tests, local runs, and a manual run when the bot is unreachable. Nothing is fetched and nothing is reported to a bot.
+      A whole plan, inline, as JSON. For this repository's own tests, local runs, and a manual run when the bot is unreachable. Nothing is fetched and nothing is reported to a bot. An inline plan with `cache.turbo` must take the token from a value that is already masked, such as a secret, because the runner prints this input before the action starts.
     required: false
   api-url:
     description: >-

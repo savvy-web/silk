@@ -18,19 +18,19 @@ Each is an Effect Schema in `src/contract/`, published as a JSON Schema document
 | `src/contract/event.ts` | `EventEnvelope`. |
 | `src/contract/result.ts` | `RunResult`, and `emptyResult`, the baseline that says nothing ran. |
 | `schemastore.config.ts` | The config `effected schema` reads: one entry per document, each `hosted` by its identity. The action document is the union of `EventEnvelope` and `RunResult`; the config document is `SilkConfig` from `@savvy-web/silk-core`. |
-| `schemas/6.0/plan.json`, `action.json`, `config.json` | The committed documents. Generated; never hand-edited. |
+| `schemas/6.0/`, `schemas/6.1/` | The committed documents. The current ones are `6.1/plan.json`, `6.1/action.json` and `6.0/config.json`; the `6.0` plan and action documents stay as published. Generated; never hand-edited. |
 
 ## Where a payload names its document
 
-Every payload carries `$schema`, the URL of the document that validates it. The documents are labelled by the Silk release's `major.minor`, and for 6.0 the URLs are:
+Every payload carries `$schema`, the URL of the document that validates it. A document is labelled by the `major.minor` of the Silk release that last changed it, so an unchanged document keeps its label. The current URLs are:
 
 ```text
-https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json
-https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/action.json
+https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.1/plan.json
+https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.1/action.json
 https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/config.json
 ```
 
-`plan.json` validates a plan. `action.json` validates what the action sends: an event, or the run result (both stamp the same `$schema`, and the `run-finished` event carries the result inside it). `config.json` validates a repository's `.config/silk.toml`.
+`plan.json` validates a plan. `action.json` validates what the action sends: an event, or the run result (both stamp the same `$schema`, and the `run-finished` event carries the result inside it). `config.json` validates a repository's `.config/silk.toml`. The action reads a plan that names the `6.0` or the `6.1` plan document, and everything it sends names the `6.1` action document (see [Versioning](#versioning)).
 
 Each identity is declared once and read twice. The payload asserts the identity's `$id` as `$schema`, as a literal, so a payload can only name the document that validates it. `schemastore.config.ts` hands the same value to the schema command as `hosted`. The document's `$id`, its path (`schemas/<version>/<name>.json`) and the URL in every payload derive from that one value.
 
@@ -42,7 +42,7 @@ Documents are closed: `additionalProperties` is `false` on every object, so a pa
 
 ```json
 {
-  "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
+  "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.1/plan.json",
   "id": "pln_01JEXAMPLE",
   "checkout": {
     "ref": "refs/pull/128/head",
@@ -64,14 +64,14 @@ Documents are closed: `additionalProperties` is `false` on every object, so a pa
 
 | Field | Required | Rule |
 | --- | --- | --- |
-| `$schema` | yes | The plan document's `$id`. Any other string is refused as an unsupported version. |
+| `$schema` | yes | The `$id` of the `6.0` or the `6.1` plan document. Any other string is refused as an unsupported version. |
 | `id` | yes | A non-empty string. With `plan-id`, it must equal the id that was asked for. |
 | `checkout` | no | Absent means no checkout and an empty workspace. |
 | `checkout.ref` | yes | Matches `^refs/.+`: `refs/heads/...`, `refs/tags/...` or `refs/pull/<n>/head`. |
 | `checkout.sha` | yes | Forty lowercase hex characters. The ref must resolve to it, or the checkout fails: the head moved and the run is stale. |
 | `checkout.depth` | no | An integer of 0 or more. `0` is full history. Default `1`. |
 | `setup` | no | What to set up before the operations run. See [Setup](#setup). Absent means nothing is set up. |
-| `cache` | no | The namespaces the install's store and the trees of the tools the plan builds are saved under and restored from. See [Cache](#cache). Needs `setup.install` or a tool of kind `build`. |
+| `cache` | no | The namespaces the install's store and the trees of the tools the plan builds are saved under and restored from, and access to Turbo's remote cache. See [Cache](#cache). Naming a namespace needs `setup.install` or a tool of kind `build`. |
 | `failFast` | no | Default `false`: every operation runs even after an earlier one failed. `true`: the rest are reported `skipped`. |
 | `operations` | yes | An ordered list, possibly empty. Ids are unique within the plan. |
 
@@ -204,7 +204,7 @@ Before the first runtime is downloaded it settles the three things a plan can fa
 | The plan names BATS libraries and `HOME` is unset, empty or not an absolute path | `setup: failure` | `setup` is `{ "runtimes": [] }`: the check comes first, so nothing finished | fails with `Cannot install the BATS libraries: HOME is not an absolute path on this runner.`, before the first runtime is downloaded or anything runs, so the install never starts |
 | A BATS library cannot be put in place: the installer cannot copy it to `<HOME>/.local/share/<name>` (the directories above it cannot be made, what is there cannot be replaced or the copy cannot be written), or `bats-mock`'s `load.bash` or `binstub` cannot be made | `setup: failure` | `setup` holds everything that finished before it, the install and Biome included, and no `bats`, though bats-core had been installed | for a placement the installer's sentence (`Cannot install <name> <version> on <host>: the installer failed (<line>).`) ending in the kit's `placeFailed` line, which names the target path under `HOME` and nothing the file system said; for the loader and `binstub` a fixed message that names the library and its version and says `it could not be made loadable`, and nothing from the file system |
 | The cache cannot be restored (no cache service is reachable, the store's key cannot be worked out, the service answers badly, or the restore takes more than ten minutes) | none: the run goes on | `setup.install.cache` is `miss` | one warning on the log: `Dependency cache: could not restore the store`, the reason and, when the service gave one, its HTTP status, or a line saying the restore timed out. The install runs on whatever the store directory holds. Nothing is saved from that run |
-| The store directory cannot be placed because `HOME` is not set | none: the run goes on | `setup.install.cache` is `miss` | one warning that the store directory cannot be placed. The install runs without a cache and nothing is saved |
+| The store directory cannot be placed because `HOME` is not set | none: the run goes on | `setup.install.cache` is `miss`, or `off` when the plan has `cache.restore` false | one warning that the store directory cannot be placed. The install runs without a cache and nothing is saved |
 | The state `post` saves from cannot be written | none: the run goes on | the restore's own outcome stands | one warning that the store may not be saved. The state is written after the restore and again after the install, and `post` saves only when the state it reads says the install finished, so a failure of the second write (alone or with the first) leaves the store unsaved. If only the first write fails, the second writes the whole state with the install finished, and `post` saves. The install runs |
 | The cache cannot be saved (in `post`) | none: `post` never fails the job | the result is already published | one warning on the log (a save that takes more than ten minutes is abandoned with one that says it timed out), and the next run does not find the store |
 
@@ -373,7 +373,7 @@ A failure message is fixed text, the tool's name and version, and the exit code,
 
 ## Cache
 
-`cache` names the namespaces the install's store and the trees of the tools the plan builds are saved under and restored from. It belongs to the install and to the tools of kind `build`, so it needs `setup.install` or one of them. The two are cached apart, each by its own key, from the same namespaces.
+`cache` names the namespaces the install's store and the trees of the tools the plan builds are saved under and restored from. The namespaces belong to the install and to the tools of kind `build`, so naming one needs `setup.install` or one of them. The two are cached apart, each by its own key, from the same namespaces. `cache` can also give access to Turbo's remote cache, which needs neither (see [Turbo's remote cache](#turbos-remote-cache)).
 
 ```json
 {
@@ -385,13 +385,41 @@ A failure message is fixed text, the tool's name and version, and the exit code,
 | --- | --- | --- |
 | `cache.write` | no | The namespace to save under. Absent means nothing is saved. |
 | `cache.read` | yes | The namespaces to restore from, in order. Possibly empty, at most 8, each once. |
+| `cache.restore` | no | Default `true`. `false` saves under `write` and restores nothing, so it needs a `write` and an empty `read`. |
+| `cache.turbo` | no | `{ "api": ..., "token": ... }`: access to Turbo's remote cache. See [Turbo's remote cache](#turbos-remote-cache). |
+| `cache.turbo.api` | yes, in `turbo` | The cache's address: an `https:` address with a host, no user or password, no whitespace, no control character and no backslash, at most 2048 characters. |
+| `cache.turbo.token` | yes, in `turbo` | The token the cache accepts: 1 to 4096 printable ASCII characters with no space. |
 
 A namespace matches `^[a-z0-9][a-z0-9._]{0,62}$`: lower-case letters, digits, dots and underscores, from 1 to 63 characters, starting with a letter or digit.
 
 Rules between the fields. The decoder refuses a plan that breaks one:
 
-- A `cache` needs `setup.install` or a tool of kind `build` in `setup.tools`. The message is `cache needs setup.install or a build tool`, and the decode failure names the path `cache`. A plan with a `cache` and only a `download`, a Biome, a BATS or runtimes is refused.
-- A `cache` that can do nothing is refused: no `write` and an empty `read`. The decode failure names the path `cache`.
+- A `cache` that names a namespace (a `write`, or a `read` that is not empty) needs `setup.install` or a tool of kind `build` in `setup.tools`. The message is `cache needs setup.install or a build tool`, and the decode failure names the path `cache`. A plan that names a namespace and has only a `download`, a Biome, a BATS or runtimes is refused.
+- A `cache` that can do nothing is refused: no `write`, an empty `read` and no `turbo`. The decode failure names the path `cache`.
+- `restore: false` with no `write` is refused, and so is `restore: false` beside a `read` that is not empty. The decode failure names the path `cache`.
+
+A `cache` that holds only `turbo` (`{ "read": [], "turbo": { ... } }`) is accepted. It acts as no dependency cache and no build cache: nothing is restored or saved, the install is told no store directory, nothing is logged about a store, and `setup.install.cache` is `off`.
+
+With `restore: false` the run saves and never restores. The action asks GitHub's cache for nothing before the operations except to save a tool tree it built in this run. `setup.install.cache` is `off`, a built tool says `cache: "off"`, and the store is saved by `post` as after a miss.
+
+### Turbo's remote cache
+
+`cache.turbo` gives the plan's commands Turbo's remote cache for the run. **The token is given to them on purpose.** The dependency install and every operation get three variables:
+
+| Variable | Value |
+| --- | --- |
+| `TURBO_API` | `cache.turbo.api` |
+| `TURBO_TOKEN` | `cache.turbo.token` |
+| `TURBO_TEAM` | `silk` |
+
+- They are there with or without a `setup`. The `build` and `check` commands of a `build` tool do not get them.
+- The install runs the repository's own code, so the dependencies' lifecycle scripts see the token unless `ignoreScripts` is `true`, and so does every operation. What the token may read and write is the cache's decision, not the action's.
+- They replace a variable of the same name in the job's own environment. An operation's own `env` wins over them, in any case.
+- Nothing is written to `GITHUB_ENV`, so a later step of the workflow does not see them.
+- The action masks the token (`::add-mask::`) as soon as the plan resolves, and never writes it to the log, the outputs, an event or the result. The mask is what the runner does with what the commands print; a command that transforms the token before printing it is not covered.
+- The mask cannot cover what the runner printed before the action started. For an inline plan the runner prints the step's `with:` values first, so a `plan` input with `cache.turbo` must take the token from a value that is already masked, such as a secret.
+
+`result.turboCache` is `true` when the plan gave access and `false` when it did not. It says nothing about whether Turbo used it.
 
 ### What is cached
 
@@ -431,11 +459,11 @@ A restore asks for the exact key first, then for the newest entry of each namesp
 
 ### When it is saved
 
-The restore happens in the setup phase, before the install. The save happens in `post`, after the job's last step, from the state the setup phase recorded. A store is saved only when all of these hold:
+The restore happens in the setup phase, before the install, unless the plan has `restore: false`. The save happens in `post`, after the job's last step, from the state the setup phase recorded. A store is saved only when all of these hold:
 
 - the plan's `cache` has a `write` namespace;
 - the install finished;
-- the restore was not an exact hit, because an exact hit has nothing to add;
+- the restore was not an exact hit, because an exact hit has nothing to add (with `restore: false` there is no restore, so this never stops a save, and an entry that already exists under the key is left as it is);
 - the store directory is not empty.
 
 A skipped save logs why. A save that went through says which of two things happened, in two different lines. `Dependency cache: wrote the store under <key>` means this run uploaded the entry. `Dependency cache: not written, an entry already exists under <key>` means the key was already taken (another job wrote it first): the service refuses a key it already holds, and the kit answers `exists`. Both are a success. A plan with no `write` namespace records nothing for `post` to save and logs only at debug level.
@@ -496,6 +524,7 @@ The key is `<namespace>-build-<platform>-<arch>-<image>-<name>@<version>-<digest
 | A restore fails `misconfigured` (no cache service is reachable from this job) | One warning. Nothing is saved, because no key is made. The tool is built. | `build`, `miss` |
 | A save fails or times out | One warning. The tree is there, setup succeeds, and the next run builds it again. | unchanged |
 | `read` and no `write` | It restores and never saves. | `cache`, `hit`; `build`, `hit` (the restored tree failed its `check`); or `build`, `miss` |
+| `restore: false` | Nothing is restored. A tree on the runner is used, else the tool is built and saved. | `runner`, `off` or `build`, `off` |
 
 When no cache service is reachable from the job (`misconfigured`), the restore warns once and nothing is saved, so the run has one warning for the tool. Any other restore problem is a warning, a build and an attempt to save, which can warn once more. A build that fails, a `check` that fails after it and a run that is interrupted save nothing: only a tree built and checked in this run is saved, and it is saved by `main`, as soon as the mark is written, before the plan's operations run. `post` is not involved and has no state for it.
 
@@ -507,7 +536,7 @@ The action posts events as work happens, so the bot can move a check while the r
 
 ```json
 {
-  "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/action.json",
+  "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.1/action.json",
   "planId": "pln_01JEXAMPLE",
   "sequence": 1,
   "at": 1765238400000,
@@ -548,7 +577,7 @@ The same document is the `result` output, the `result` field of the `run-finishe
 
 ```json
 {
-  "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/action.json",
+  "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.1/action.json",
   "planId": "pln_01JEXAMPLE",
   "conclusion": "failure",
   "phases": [
@@ -557,6 +586,7 @@ The same document is the `result` output, the `result` field of the `run-finishe
     { "name": "operations", "conclusion": "failure", "durationMs": 48260 }
   ],
   "checkout": { "ref": "refs/pull/128/head", "sha": "9f2c1e0b6c8d4a7f9e3b5d1c2a4f6e8b0d9c7a51" },
+  "turboCache": false,
   "operations": [
     { "id": "test-fast", "conclusion": "failure", "exitCode": 1, "durationMs": 48210 }
   ]
@@ -570,6 +600,7 @@ The same document is the `result` output, the `result` field of the `run-finishe
 | `phases` | The phases that ran, in order: `plan`, `checkout` (only when the plan has one), `setup` (only when the plan has one) and `operations`. A run that stops early lists only the phases that ran, with the failed one last. Each has a `name`, a `conclusion` (`success` or `failure`) and a `durationMs`. |
 | `checkout` | The `ref` and `sha` the checkout landed on. Absent when the plan has no checkout or the checkout did not happen. |
 | `setup` | Optional. Absent when the plan named no setup, and when the run stopped before the setup phase (a refused runner or a failed checkout). What the setup phase finished, by name and version only (the version is exact, except a `download`'s and a `build`'s, which are the plan's own text): `runtimes` (a list of `name`, `version` and `verified`), `packageManager` (`name`, `version`, `verified` and `integrity` when the plan named one) and `install` (`mode`, `ignoreScripts` and `cache`, one of `exact`, `partial`, `miss` or `off`) and `tools` (a list in plan order of the tools that finished, each with its `kind`: a `biome` entry has its `version` and its `source`, `plan` or `config`, a `bats` entry its `version` and `libraries`, the name and version of each library installed, a `download` entry its `name`, `version` and `verified`, and a `build` entry its `name`, `version`, `origin` and `cache`). After a failed setup it holds what finished. Every string in it is a closed set or one of the plan's own patterns, so it cannot carry free text. `runtimes` lists the ones that finished, in plan order, `packageManager` is written when it finished, and `install` when it ran and succeeded, with `cache` saying how the cache was restored. `tools` is written when a tool finished. |
+| `turboCache` | Optional. Whether the plan gave access to Turbo's remote cache (`cache.turbo`). Present once a plan is resolved, in interim results too, and absent before that. |
 | `operations` | One entry per operation, in plan order: `id`, `conclusion`, `exitCode` (optional) and `durationMs`. |
 
 An operation's `conclusion` is `success`, `failure`, `timed_out` or `skipped`. `exitCode` is absent when there is none: the operation was skipped, was killed by a signal or on a timeout, or could not start.
@@ -590,7 +621,7 @@ Both routes live under `api-url`, which must be `https` (plain `http` only for `
 
 | Request | Headers the action sends | Answer |
 | --- | --- | --- |
-| `GET {api-url}/plans/{plan-id}` | `Authorization`, `Accept: application/json`, `silk-plan-version: 1.0` | `200` with the plan. `404`: no such plan. `409`: the work cannot be expressed at the version the action sent. Any other non-2xx status, including `401` and `403`, is a refusal. |
+| `GET {api-url}/plans/{plan-id}` | `Authorization`, `Accept: application/json`, `silk-plan-version: 1.1` | `200` with the plan. `404`: no such plan. `409`: the work cannot be expressed at the version the action sent. Any other non-2xx status, including `401` and `403`, is a refusal. |
 | `POST {api-url}/plans/{plan-id}/events` | `Authorization`, `Content-Type: application/json` | `204`. The action accepts any 2xx. |
 
 How the action treats the answers:
@@ -598,7 +629,7 @@ How the action treats the answers:
 - **The plan id** is URL-encoded in the path. The action never requests a plan id of `.` or `..`.
 - **Redirects** are never followed. A 3xx is a refusal, so the token does not travel to a host the action was not pointed at.
 - **The tokens are not registered as log masks.** The action never asks the runner to redact an OIDC token it mints. A plan's commands write to the same log, and one that prints `::stop-commands::<x>` (any marker) makes the runner stop reading workflow commands, so a mask line the action wrote after that would be printed as plain text, with the OIDC token in it. The tokens are short-lived and bound to the audience `api-url`, and the action keeps each one `Redacted`, never writing it to the log.
-- **Retries.** A transport failure, a `429` and any `5xx` are retried. For the plan request that is three attempts, one second then two seconds apart, inside a 30 second limit for the whole request. The plan request also retries a failed token request, inside the same three attempts and the same limit, by the rule the action applies to the bot: a token service that gave no answer (the kit's `unreachable`), or answered `429` or any `5xx` (`refused`), is retried with a fresh token; any other refusal, such as a `403`, is permanent and fails at once. A runner that granted no `id-token` permission (`unavailable`) is not retried, and it is the one failure whose message says the job needs `permissions: id-token: write`. For an event it is three attempts, one second apart, inside 10 seconds; an event does not retry a failed token request.
+- **Retries.** A transport failure, a `429` and any `5xx` are retried. For the plan request a `503` means the bot is not ready to serve the plan yet, so it is asked again every 5 seconds: no further wait starts once more than 60 seconds have passed since the first `503`. Every other transient failure of the plan request keeps two retries, one second then two seconds apart. The whole wait, every attempt included, is at most 90 seconds. The plan request also retries a failed token request, with the same two retries and inside the same limit (a token service's `503` is one of these and does not get the bot's wait), by the rule the action applies to the bot: a token service that gave no answer (the kit's `unreachable`), or answered `429` or any `5xx` (`refused`), is retried with a fresh token; any other refusal, such as a `403`, is permanent and fails at once. A runner that granted no `id-token` permission (`unavailable`) is not retried, and it is the one failure whose message says the job needs `permissions: id-token: write`. For an event it is three attempts, one second apart, inside 10 seconds; an event does not retry a failed token request.
 - **A plan answer** must be JSON that decodes strictly as a plan, with a `$schema` naming a plan document this build reads (see [Versioning](#versioning)), and an `id` equal to the id requested. A `$schema` naming any other document is treated like a `409`: the job fails with a message to update the action.
 - **A refused plan request fails the job.** A failed event never does: the action logs one warning with the status (or `oidc`, `timeout`, `transport`) and goes on. The outputs and the job summary carry the same data. The run's conclusion reaches the bot through `workflow_run`, but it is not the verdict (see below).
 - **A bot that stops answering** costs a bounded amount of time. When an event ends with no answer after its full budget (`timeout`, or `transport` from the request itself), the action logs one warning saying events are not reaching the bot. After that, each `operation-started` and `operation-finished` event gets one attempt inside 2 seconds, and a failure is logged at `Info`. The first event the bot accepts ends this. Any answer, including a refusal or a `5xx` after three attempts, does not start it. `run-finished` always gets the full three attempts inside 10 seconds.
@@ -618,9 +649,10 @@ The bot reads the run id and the attempt from the token, not from a body. Every 
 
 The bot and the action deploy independently, and a client's `silk.yml` pins the action by tag. So:
 
-- The action sends the highest plan version it understands with every plan request, in `silk-plan-version` (`major.minor`, currently `1.0`). The version is `PLAN_VERSION` in `src/contract/identity.ts`. It is the two-part version the two sides negotiate over HTTP; the document labels (`6.0`) are separate.
+- The action sends the highest plan version it understands with every plan request, in `silk-plan-version` (`major.minor`, currently `1.1`). The version is `PLAN_VERSION` in `src/contract/identity.ts`. It is the two-part version the two sides negotiate over HTTP; the document labels (`6.0`, `6.1`) are separate.
 - The bot answers with a plan at or below that version, or refuses with `409` when the work cannot be expressed for it. The action then fails with a message that says to update the action. This is the one rule for every version.
-- Today one plan document exists, `6.0`, so this build accepts a plan whose `$schema` names that document and nothing else. A build that sends a newer version must also accept every earlier label of the same major before it ships. `__test__/unit/contract/identity.test.ts` fails as soon as `PlanIdentity` lists a second version, as a reminder.
+- Two plan documents exist, and this build reads both: a plan whose `$schema` names `6.0` (plan version `1.0`) or `6.1` (plan version `1.1`), and no other. `6.1` adds `cache.restore` and `cache.turbo`. A build that sends a newer version must also accept every earlier label of the same major before it ships; `__test__/unit/contract/identity.test.ts` pins the labels and fails when one is added.
+- Events and results name the current action document, `6.1`, whatever label the plan had, and a result carries `turboCache`. The documents are closed, so a bot that validates what the action sends must read `6.1` before it receives it.
 - Adding an optional section (for example `setup` or `cache`) is a minor version. Removing or changing a field is a major version and a new hosted document.
 
 ## The commands
@@ -638,11 +670,11 @@ Both are the `effected schema` command from [`@effected/plugin`](https://github.
 
 ## `drift`: the lifecycle switch
 
-Each entry in `schemastore.config.ts` ships `drift: "open"`, and **it stays until the first release.** Under the open rules a schema regenerates in place through any change, contract included. That is right while no consumer has fetched the identity. While it is open, change the Effect Schemas freely: `pnpm schema:build` rewrites `schemas/6.0/...` and you commit it.
+Each entry in `schemastore.config.ts` ships `drift: "open"`, and **it stays until the first release.** Under the open rules a schema regenerates in place through any change, contract included. That is right while no consumer has fetched the identity. While it is open, change the Effect Schemas freely: `pnpm schema:build` rewrites each current document (`schemas/6.1/plan.json` and `action.json`, `schemas/6.0/config.json`) and you commit it. A label that is no longer the newest is never regenerated.
 
 At the first release, delete `drift: "open"` from all three entries, so each falls back to the default `"semantic"` rules, and commit. From then on a published label never changes its contract in place. A contract change (anything a validator asserts, including `default`, `examples`, `readOnly` and `writeOnly`) makes `build` and `check` exit `1` and write nothing, naming the label to bump to (`needs a version bump`). An annotation-only change, such as a `description` edit, still rewrites the file in place. The response to drift is a version bump, never `--force`:
 
-1. Append the suggested label to the identity's `versions` in `src/contract/identity.ts`, for example `versions: ["6.0", "6.1"]`. The newest label is current. The previous one becomes a **frozen** file the command verifies on every run (it exists and declares its derived `$id`) and never regenerates.
+1. Append the suggested label to the identity's `versions` in `src/contract/identity.ts`, for example `["6.0", "6.1", "6.2"]`. The newest label is current. The previous one becomes a **frozen** file the command verifies on every run (it exists and declares its derived `$id`) and never regenerates.
 2. Run `pnpm schema:build` and commit the new document beside the old one. Payloads now carry the new `$id`.
 
 ## When the check goes red

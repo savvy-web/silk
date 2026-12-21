@@ -62,17 +62,22 @@ const committedDocument = JSON.parse(readFileSync(`${workspaceRoot}schemas/${Act
 // its runtimes are installed gives it too, so no later change to the order of setup's early checks can send a request.
 const NODE_DIGEST = "d".repeat(64);
 
-/** The committed schema documents, keyed by the `$id` a payload names in its `$schema`. */
+/**
+ * The committed schema documents of every label (each directory of `schemas/`), keyed by the `$id` a payload names in
+ * its `$schema`: an older label stays published, and a bot may still serve a plan that names it.
+ */
 const committedDocuments: ReadonlyMap<string, Record<string, unknown>> = new Map(
-	readdirSync(join(workspaceRoot, "schemas/6.0"))
-		.filter((name) => name.endsWith(".json"))
-		.map((name) => {
-			const document = JSON.parse(readFileSync(join(workspaceRoot, "schemas/6.0", name), "utf8")) as Record<
-				string,
-				unknown
-			>;
-			return [String(document.$id), document] as const;
-		}),
+	readdirSync(join(workspaceRoot, "schemas"), { withFileTypes: true })
+		.filter((entry) => entry.isDirectory())
+		.flatMap((label) =>
+			readdirSync(join(workspaceRoot, "schemas", label.name))
+				.filter((name) => name.endsWith(".json"))
+				.map((name) => {
+					const path = join(workspaceRoot, "schemas", label.name, name);
+					const document = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+					return [String(document.$id), document] as const;
+				}),
+		),
 );
 
 /**
@@ -184,7 +189,8 @@ describe("dist/ run as the runner runs it", () => {
 		const result = await resultOf({ main, post }, "success");
 
 		// The payload names the committed document, and carries exactly the
-		// properties the document's run-result branch requires.
+		// properties the document's run-result branch requires, and `turboCache`,
+		// which the document leaves optional: a run that resolved no plan has none.
 		assert.strictEqual(result.$schema, committedDocument.$id);
 		assert.deepStrictEqual(
 			committedDocument.anyOf.map((branch) => branch.$ref),
@@ -192,7 +198,7 @@ describe("dist/ run as the runner runs it", () => {
 		);
 		const definition = committedDocument.$defs.RunResultEncoded;
 		assert.isDefined(definition);
-		assert.deepStrictEqual(Object.keys(result).sort(), [...(definition?.required ?? [])].sort());
+		assert.deepStrictEqual(Object.keys(result).sort(), [...(definition?.required ?? []), "turboCache"].sort());
 
 		// The phase boundary: main saved, post reported.
 		assert.property(main.state, "startTime");
@@ -240,6 +246,53 @@ describe("dist/ run as the runner runs it", () => {
 		assert.strictEqual(run.main.outputs.conclusion, "success");
 		await resultOf(run, "all succeed");
 	}, 30_000);
+
+	describe("plan versions and Turbo access", () => {
+		const TOKEN = "distinctive-turbo-token-9c2e";
+		const TURBO = { api: "https://turbo.example.test", token: TOKEN };
+
+		/** Runs an inline plan whose one operation writes what it sees of Turbo's variables, the token as its length. */
+		const runTurbo = async (plan: { readonly $schema: string; readonly cache?: unknown }) => {
+			const directory = mkdtempSync(join(tmpdir(), "silk-turbo-"));
+			try {
+				const seen = join(directory, "seen");
+				const command = `printf '%s %s %s' "$TURBO_API" "$TURBO_TEAM" "\${#TURBO_TOKEN}" > '${seen}'`;
+				const run = await runBundleAsync({
+					distDir,
+					inputs: runnerInputs({ plan: JSON.stringify({ ...planOf([{ id: "turbo", command }]), ...plan }) }),
+				});
+				assert.strictEqual(run.main.status, 0, run.main.stdout + run.main.stderr);
+				assert.strictEqual(run.post.status, 0, run.post.stdout + run.post.stderr);
+				return { run, seen: readFileSync(seen, "utf8") };
+			} finally {
+				rmSync(directory, { recursive: true, force: true });
+			}
+		};
+
+		it("a 6.1 plan with cache.turbo gives a command the variables, and prints the token only to mask it", async () => {
+			const { run, seen } = await runTurbo({ $schema: PlanIdentity.idFor("6.1"), cache: { read: [], turbo: TURBO } });
+			const { main, post } = run;
+			assert.strictEqual(seen, `${TURBO.api} silk ${TOKEN.length}`);
+			assert.deepStrictEqual(
+				linesOf(main.stdout).filter((line) => line.includes(TOKEN)),
+				[`::add-mask::${TOKEN}`],
+			);
+			for (const text of [main.stderr, post.stdout, post.stderr, main.summary, JSON.stringify(main.outputs)]) {
+				assert.notInclude(text, TOKEN);
+			}
+			const result = await resultOf(run, "a 6.1 plan with Turbo access");
+			assert.strictEqual(result.$schema, ActionIdentity.idFor("6.1"));
+			assert.strictEqual(result.turboCache, true);
+		}, 30_000);
+
+		it("a plan labelled 6.0, which has no turbo, still runs and says none was given", async () => {
+			const { run, seen } = await runTurbo({ $schema: PlanIdentity.idFor("6.0") });
+			assert.strictEqual(seen, "  0");
+			const result = await resultOf(run, "a 6.0 plan");
+			assert.strictEqual(result.conclusion, "success");
+			assert.strictEqual(result.turboCache, false);
+		}, 30_000);
+	});
 
 	describe("a plan with setup", () => {
 		// The harness gives every run an empty tool cache of its own, so a runtime the plan names that the
@@ -1857,7 +1910,7 @@ describe("dist/ talks to the bot", () => {
 		try {
 			const run = await runBundleAsync({ distDir, inputs: inputsFor(bot.apiUrl), runner: bot.runnerEnv });
 			assert.strictEqual(run.main.status, 0, run.main.stdout + run.main.stderr);
-			assert.deepStrictEqual(bot.planRequests(), [{ planId: "pln_test", planVersion: "1.0" }]);
+			assert.deepStrictEqual(bot.planRequests(), [{ planId: "pln_test", planVersion: "1.1" }]);
 
 			const events = wireEvents(bot.events());
 			assert.deepStrictEqual(

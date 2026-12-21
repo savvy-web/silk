@@ -66,7 +66,7 @@ import {
 
 const host: Host = { platform: "linux", arch: "x64" };
 
-const context = { host, environment: {} } as const;
+const context = { host, environment: {}, turboEnvironment: {} } as const;
 
 /** The digest the plan's runtimes give, so that no run here asks the publisher for one (a request would die). */
 const DIGEST = Sha256Hex.make("d".repeat(64));

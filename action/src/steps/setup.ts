@@ -23,7 +23,8 @@
  * manager follows through `installPackageManager` (`setup/package-manager.ts`),
  * with the runtimes' directories on the `PATH` of its version check. The install
  * runs through `installDependencies` (`setup/install.ts`), in the workspace,
- * with the setup directories in front of its `PATH`. A plan with a `cache` has the
+ * with the setup directories in front of its `PATH` and the plan's Turbo access in its environment.
+ * A plan with a `cache` has the
  * package manager's store restored first (`setup/dependency-cache.ts`) and the install
  * told where the store is ({@link runSetup}); `post` saves it afterwards. The tools
  * follow the install, one at a time in the plan's order (Biome through `setup/biome.ts`, BATS through
@@ -126,6 +127,11 @@ export interface SetupContext {
 	readonly cache?: PlanCache;
 	/** The runner's machine. */
 	readonly host: Host;
+	/**
+	 * The variables that give the install the plan's Turbo access (`turboEnvironment`); empty with none. A `build`
+	 * tool's commands are not given them, and the caller adds them to the operations itself, with or without a setup.
+	 */
+	readonly turboEnvironment: Readonly<Record<string, string>>;
 	/** The action's whole environment, read once by the caller from `ActionEnvironment`'s `all`. */
 	readonly environment: Readonly<Record<string, string>>;
 }
@@ -444,6 +450,7 @@ export const runSetup = (
 					environment: context.environment,
 					platform: context.host.platform,
 					pathPrepends: installPath,
+					variables: context.turboEnvironment,
 					...(restored?.store === undefined ? {} : { store: restored.store }),
 				}).pipe(Effect.mapError((cause) => stopped(cause, { packageManager: manager })));
 				if (restored !== undefined && Option.isSome(restored.state)) {

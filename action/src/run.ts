@@ -28,6 +28,8 @@ export interface RunState {
 	readonly planId: string;
 	/** The phases that have finished, in order. */
 	readonly phases: ReadonlyArray<PhaseResult>;
+	/** Whether the plan gave Turbo access; absent until a plan is resolved. */
+	readonly turboCache?: boolean;
 	/** What the checkout landed on; absent when there was no checkout or it did not happen. */
 	readonly checkout?: { readonly ref: string; readonly sha: string };
 	/** What the setup phase finished; absent when the plan named no setup or the run stopped before it. After a failed setup it holds what finished. */

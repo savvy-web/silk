@@ -20,6 +20,7 @@ import {
 import { RuntimeDistribution } from "@effected/runtimes/distribution";
 import { Cause, Effect, Exit, FileSystem, Layer, Option, Redacted, Result, Schema } from "effect";
 import type { HttpClient } from "effect/http";
+import type { ChildProcess } from "effect/process";
 import { PlanSource, PlanSourceError } from "../../src/bot/plan-source.js";
 import { Reporter } from "../../src/bot/reporter.js";
 import type { PlanEvent } from "../../src/contract/event.js";
@@ -29,6 +30,7 @@ import { RunResult, emptyResult } from "../../src/contract/result.js";
 import {
 	PlanCache,
 	PlanSetup,
+	PlanTurboCache,
 	SetupBats,
 	SetupBiomeVersion,
 	SetupBuild,
@@ -73,6 +75,7 @@ import {
 	stageRuntime,
 	versionScript,
 } from "../utils/runtimes.js";
+import { recording as recordingSpawner } from "../utils/spawner.js";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 /** The digest a plan's runtime gives, so that no run here asks the publisher for one. */
@@ -135,6 +138,10 @@ interface Arrangement {
 	readonly httpClient?: Layer.Layer<HttpClient.HttpClient>;
 	/** Called inside the plan source's `resolve`, with the outputs recorded up to that moment. */
 	readonly onResolve?: (outputs: ActionOutputsRecording) => void;
+	/** Called as a value is registered as a log mask. */
+	readonly onSecret?: (value: string) => void;
+	/** Takes every command the run spawns, as it is spawned. */
+	readonly commands?: Array<ChildProcess.Command>;
 }
 
 /**
@@ -153,7 +160,11 @@ const runProgram = (arrangement: Arrangement) =>
 			const root = yield* fs.makeTempDirectoryScoped({ prefix: "silk-program-" });
 			yield* fs.makeDirectory(`${root}/workspace`);
 			yield* fs.makeDirectory(`${root}/temp`);
-			const outputs: ActionOutputsRecording = { sets: [], summaries: [] };
+			const outputs: ActionOutputsRecording = {
+				sets: [],
+				summaries: [],
+				...(arrangement.onSecret === undefined ? {} : { onSecret: arrangement.onSecret }),
+			};
 			const state: ActionStateRecording = { entries: new Map() };
 			const lines: Array<LogLine> = [];
 			const events: Array<PlanEvent> = [];
@@ -209,7 +220,7 @@ const runProgram = (arrangement: Arrangement) =>
 					),
 			);
 			const exit = yield* Effect.exit(
-				program.pipe(
+				recordingSpawner(program, arrangement.commands ?? []).pipe(
 					Effect.provide(
 						Layer.mergeAll(
 							ActionInput.layer(runnerInputs(arrangement.supplied ?? INLINE)),
@@ -245,6 +256,7 @@ const resultPayload = (recording: ActionOutputsRecording, index = -1) => {
 		readonly conclusion: string;
 		readonly phases: ReadonlyArray<{ readonly name: string; readonly conclusion: string; readonly durationMs: number }>;
 		readonly checkout?: { readonly ref: string; readonly sha: string };
+		readonly turboCache?: boolean;
 		readonly setup?: {
 			readonly runtimes: ReadonlyArray<{ readonly name: string; readonly version: string; readonly verified: boolean }>;
 			readonly packageManager?: { readonly name: string; readonly version: string; readonly verified: boolean };
@@ -316,7 +328,135 @@ const recordingPlan = (paths: { readonly pathFile: string; readonly versionFile:
 		...extra,
 	});
 
+const TURBO = new PlanTurboCache({ api: "https://turbo.example.test", token: "distinctive-turbo-token-9c2e" });
+/** A cache that is Turbo access and nothing else. */
+const TURBO_ONLY = new PlanCache({ read: [], turbo: TURBO });
+
+/** A command that writes the three Turbo variables it sees to `file`. */
+const printTurbo = (file: string): string =>
+	`printf '%s|%s|%s' "\${TURBO_API-unset}" "\${TURBO_TOKEN-unset}" "\${TURBO_TEAM-unset}" > '${file}'`;
+
+const GIVEN = `${TURBO.api}|${TURBO.token}|silk`;
+
 describe("program", () => {
+	describe("Turbo access", () => {
+		/** A run of one operation per entry, each recording the Turbo variables it saw. */
+		const runRecording = (envs: ReadonlyArray<Record<string, string> | undefined>, cache?: PlanCache) =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					const fs = yield* FileSystem.FileSystem;
+					const out = yield* fs.makeTempDirectoryScoped({ prefix: "silk-program-out-" });
+					const run = yield* runProgram({
+						plan: planOf(
+							envs.map(
+								(env, at) =>
+									new RunOperation({
+										kind: "run",
+										id: `o${at}`,
+										name: `Name of o${at}`,
+										command: printTurbo(`${out}/${at}`),
+										...(env === undefined ? {} : { env }),
+									}),
+							),
+							cache === undefined ? {} : { cache },
+						),
+					});
+					const seen = yield* Effect.forEach(envs, (_, at) => fs.readFileString(`${out}/${at}`));
+					return { ...run, seen };
+				}),
+			).pipe(Effect.provide(NodeServices.layer));
+
+		it.live("masks the Turbo token before anything else runs", () =>
+			Effect.gen(function* () {
+				const checkout = Checkout.recording(landed);
+				const commands: Array<ChildProcess.Command> = [];
+				const masked: Array<{ value: string; checkouts: number; commands: number }> = [];
+				const { exit } = yield* runProgram({
+					plan: planOf([op("a", "true")], { ...withCheckout, cache: TURBO_ONLY }),
+					checkout,
+					commands,
+					onSecret: (value) => {
+						masked.push({ value, checkouts: checkout.checkouts().length, commands: commands.length });
+					},
+				});
+				assert.isTrue(Exit.isSuccess(exit), Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "");
+				assert.deepStrictEqual(masked, [{ value: TURBO.token, checkouts: 0, commands: 0 }]);
+				// The control: the run did check out and did spawn afterwards.
+				assert.strictEqual(checkout.checkouts().length, 1);
+				assert.strictEqual(commands.length, 1);
+			}),
+		);
+
+		it.live("a plan with Turbo access and no setup gives every command the variables", () =>
+			Effect.gen(function* () {
+				const { exit, seen } = yield* runRecording([undefined, undefined], TURBO_ONLY);
+				assert.isTrue(Exit.isSuccess(exit), Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "");
+				assert.deepStrictEqual(seen, [GIVEN, GIVEN]);
+				const without = yield* runRecording([undefined]);
+				assert.deepStrictEqual(without.seen, ["unset|unset|unset"]);
+			}),
+		);
+
+		it.live("an operation's own env wins over Turbo's variables", () =>
+			Effect.gen(function* () {
+				const { seen } = yield* runRecording([{ TURBO_TEAM: "mine" }, undefined], TURBO_ONLY);
+				assert.deepStrictEqual(seen, [`${TURBO.api}|${TURBO.token}|mine`, GIVEN]);
+			}),
+		);
+
+		it.live("the token is in no log line, output, event or result", () =>
+			Effect.gen(function* () {
+				const inline = JSON.stringify({ cache: { read: [], turbo: { api: TURBO.api, token: TURBO.token } } });
+				for (const supplied of [{ plan: inline }, DISPATCHED]) {
+					for (const command of ["true", "exit 1"]) {
+						const masked: Array<string> = [];
+						const { lines, outputs, events, exit } = yield* runProgram({
+							plan: planOf([op("a", command)], { cache: TURBO_ONLY }),
+							supplied,
+							stepDebug: true,
+							onSecret: (value) => {
+								masked.push(value);
+							},
+						});
+						// The controls: the run had the token, logged at Debug and published a result and an event.
+						assert.deepStrictEqual(masked, [TURBO.token]);
+						assert.isTrue(lines.some(isDebugInputs));
+						assert.isNotEmpty(outputs.sets);
+						assert.isNotEmpty(outputs.summaries);
+						assert.isNotEmpty(events);
+						for (const line of lines) {
+							assert.notInclude(line.message, TURBO.token, `a ${line.level} line carries the token`);
+						}
+						assert.notInclude(JSON.stringify(outputs.sets), TURBO.token);
+						assert.notInclude(JSON.stringify(outputs.summaries), TURBO.token);
+						assert.notInclude(JSON.stringify(events), TURBO.token);
+						assert.notInclude(Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "", TURBO.token);
+					}
+				}
+			}),
+		);
+
+		it.live("the result says whether access was given", () =>
+			Effect.gen(function* () {
+				const given = yield* runRecording([undefined], TURBO_ONLY);
+				assert.strictEqual(resultPayload(given.outputs).turboCache, true);
+				// The interim result after the plan says it too, and so does the event.
+				assert.strictEqual(resultPayload(given.outputs, 1).turboCache, true);
+				const finished = given.events.find((event) => event.type === "run-finished");
+				assert.isTrue(finished?.type === "run-finished");
+				if (finished?.type === "run-finished") assert.strictEqual(finished.result.turboCache, true);
+
+				const none = yield* runRecording([undefined]);
+				assert.strictEqual(resultPayload(none.outputs).turboCache, false);
+
+				const unresolved = yield* runProgram({
+					plan: new PlanSourceError({ reason: "malformed" }),
+				});
+				assert.notProperty(resultPayload(unresolved.outputs), "turboCache");
+			}),
+		);
+	});
+
 	it.live("writes the baseline before any work, then the final result", () =>
 		Effect.gen(function* () {
 			const { exit, outputs } = yield* runProgram({ plan: planOf([op("a", "true")]) });
@@ -1453,6 +1593,40 @@ describe("program", () => {
 				}),
 			);
 
+			it.live("a build's commands get no Turbo access, and its own variable wins over Turbo's", () =>
+				Effect.scoped(
+					Effect.gen(function* () {
+						const fs = yield* FileSystem.FileSystem;
+						const out = yield* fs.makeTempDirectoryScoped({ prefix: "silk-program-out-" });
+						const toolCache = yield* fs.realPath(
+							yield* fs.makeTempDirectoryScoped({ prefix: "silk-program-toolcache-" }),
+						);
+						const withheld = `test -z "\${TURBO_API+x}\${TURBO_TOKEN+x}"`;
+						const tool = new SetupBuild({
+							kind: "build",
+							name: "probe",
+							version: "1",
+							build: `${withheld} && mkdir -p "$SILK_TOOL_PREFIX/bin"`,
+							check: withheld,
+							env: { TURBO_TEAM: { path: "bin" } },
+						});
+						const { exit } = yield* runProgram({
+							installer: ToolInstaller.layerTest({ provisionBuild: yield* liveBuild(toolCache) }),
+							plan: planOf([op("a", printTurbo(`${out}/turbo`))], {
+								setup: new PlanSetup({ tools: [tool] }),
+								cache: TURBO_ONLY,
+							}),
+							runner: { RUNNER_TOOL_CACHE: toolCache },
+						});
+						assert.isTrue(Exit.isSuccess(exit), Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "");
+						assert.strictEqual(
+							yield* fs.readFileString(`${out}/turbo`),
+							`${TURBO.api}|${TURBO.token}|${toolCache}/silk-build-probe/1/x64/bin`,
+						);
+					}),
+				).pipe(Effect.provide(NodeServices.layer)),
+			);
+
 			it.live(
 				"a build that fails fails setup: the result is published, every operation is skipped, one event is sent",
 				() =>
@@ -1526,7 +1700,7 @@ describe("program", () => {
 								[
 									op(
 										"a",
-										`printf 'operation\\n' >> '${out}/order' && cat marker > '${out}/seen' && pwd -P > '${out}/opcwd' && printf '%s|%s' "$PNPM_CONFIG_STORE_DIR" "$pnpm_config_store_dir" > '${out}/storeenv'`,
+										`printf 'operation\\n' >> '${out}/order' && cat marker > '${out}/seen' && pwd -P > '${out}/opcwd' && printf '%s|%s' "$PNPM_CONFIG_STORE_DIR" "$pnpm_config_store_dir" > '${out}/storeenv' && ${printTurbo(`${out}/turbo`)}`,
 									),
 								],
 								{
@@ -1548,6 +1722,8 @@ describe("program", () => {
 							cwd: yield* read("cwd"),
 							operationCwd: yield* read("opcwd"),
 							storeEnv: yield* read("storeenv"),
+							installTurbo: yield* read("installturbo"),
+							operationTurbo: yield* read("turbo"),
 						};
 					}),
 				).pipe(Effect.provide(NodeServices.layer));
@@ -1715,6 +1891,19 @@ describe("program", () => {
 						assert.isTrue(Exit.isSuccess(exit), Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "");
 						assert.strictEqual(storeEnv, `${store}|${store}`);
 					}),
+			);
+
+			it.live("the install and the operations are given the plan's Turbo access", () =>
+				Effect.gen(function* () {
+					const { exit, installTurbo, operationTurbo, lines } = yield* runWithInstall(
+						(out) => `${installing(out)}\n${printTurbo(`${out}/installturbo`)}`,
+						{ cache: TURBO_ONLY },
+					);
+					assert.isTrue(Exit.isSuccess(exit), Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "");
+					assert.strictEqual(installTurbo, GIVEN);
+					assert.strictEqual(operationTurbo, GIVEN);
+					for (const line of lines) assert.notInclude(line.message, TURBO.token);
+				}),
 			);
 
 			it.live("a plan with no cache tells the operations nothing about the store", () =>

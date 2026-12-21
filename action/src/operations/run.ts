@@ -57,7 +57,7 @@ export interface OperationContext {
 	readonly os: string;
 	/** Directories the setup phase put in front of the command's `PATH`, first wins; empty when there was no setup. */
 	readonly pathPrepends: ReadonlyArray<string>;
-	/** Variables the setup phase adds to the command's environment; a name in the operation's own `env` wins over them, in any spelling of its case (`mergeCommandEnvironment`). Empty when there was no setup. */
+	/** Variables the setup phase adds to the command's environment, over the plan's Turbo access; a name in the operation's own `env` wins over them, in any spelling of its case (`mergeCommandEnvironment`). With no setup it holds the Turbo variables, or nothing. */
 	readonly setupEnvironment: Readonly<Record<string, string>>;
 }
 

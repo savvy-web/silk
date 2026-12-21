@@ -80,6 +80,8 @@ export const actionStateTestLayer = (recording: ActionStateRecording): Layer.Lay
 export interface ActionOutputsRecording {
 	readonly sets: Array<{ readonly name: string; readonly value: string }>;
 	readonly summaries: Array<string>;
+	/** Called with each value registered as a log mask, at the moment it is registered. */
+	readonly onSecret?: (value: string) => void;
 }
 
 /**
@@ -103,6 +105,10 @@ export const actionOutputsTestLayer = (recording: ActionOutputsRecording): Layer
 			Effect.gen(function* () {
 				const encoded = yield* Schema.encodeUnknownEffect(schema)(value).pipe(Effect.orDie);
 				recording.sets.push({ name, value: JSON.stringify(encoded) });
+			}),
+		setSecret: (value) =>
+			Effect.sync(() => {
+				recording.onSecret?.(value);
 			}),
 		summary: (content) =>
 			Effect.sync(() => {

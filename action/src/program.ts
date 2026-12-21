@@ -18,14 +18,13 @@
 import type {
 	ActionEnvironmentError,
 	ActionOutputError,
-	ActionOutputs,
 	ActionServices,
 	ActionStateError,
 	Checkout,
 	PackageManagerInstaller,
 	ToolInstaller,
 } from "@effected/github-actions";
-import { ActionEnvironment, ActionLogger, ActionState } from "@effected/github-actions";
+import { ActionEnvironment, ActionLogger, ActionOutputs, ActionState } from "@effected/github-actions";
 import type { Config, FileSystem, Layer, Path } from "effect";
 import { Clock, Data, Effect, Result } from "effect";
 import type { HttpClient } from "effect/http";
@@ -52,6 +51,7 @@ import { readInputs } from "./schema/inputs.js";
 import { emitOutputs } from "./schema/outputs.js";
 import type { BuildCache } from "./setup/build-cache.js";
 import type { DependencyCache } from "./setup/dependency-cache.js";
+import { turboEnvironment } from "./setup/turbo.js";
 import { STATE_KEYS, StartTimeState } from "./state.js";
 import type { CheckoutStepError } from "./steps/checkout.js";
 import { runCheckout } from "./steps/checkout.js";
@@ -160,6 +160,7 @@ const runPhases = (
 		const logger = yield* ActionLogger;
 		const environment = yield* ActionEnvironment;
 		const source = yield* PlanSource;
+		const outputs = yield* ActionOutputs;
 
 		/**
 		 * The one place a run ends: publish the final result, let `announce` tell
@@ -190,6 +191,13 @@ const runPhases = (
 			logger.group(
 				"Plan",
 				source.resolve.pipe(
+					// The Turbo token is a credential, so it is masked the moment the plan is here, before anything that
+					// could print it or run. A mask is safe now: no command of the plan has run, so none has stopped the
+					// runner reading workflow commands (the reason `layers/app.ts` leaves the OIDC tokens unmasked).
+					Effect.tap((resolvedPlan) => {
+						const access = resolvedPlan.cache?.turbo;
+						return access === undefined ? Effect.void : outputs.setSecret(access.token);
+					}),
 					Effect.tap((resolvedPlan) =>
 						Effect.logInfo(formatPlanResolved(resolvedPlan.id, resolvedPlan.operations.length)),
 					),
@@ -210,7 +218,12 @@ const runPhases = (
 		/** A phase that ended the run: the state with the failed phase folded in, and why. */
 		const stop = <E>(from: RunState, phase: PhaseResult, error: E): Result.Result<never, Stopped<E>> =>
 			Result.fail({ state: stopped(from, phase), error });
-		const afterPlan = withPhase({ ...emptyRun, planId: plan.id }, planned.phase("success"));
+		// Turbo's variables, for the install and every operation; empty when the plan gave no access.
+		const turbo = turboEnvironment(plan.cache?.turbo);
+		const afterPlan = withPhase(
+			{ ...emptyRun, planId: plan.id, turboCache: plan.cache?.turbo !== undefined },
+			planned.phase("success"),
+		);
 		yield* interim(afterPlan);
 
 		// What the operations need from the runner, read, and the runner vetted,
@@ -284,6 +297,7 @@ const runPhases = (
 								...(plan.cache === undefined ? {} : { cache: plan.cache }),
 								host,
 								environment: context.environment,
+								turboEnvironment: turbo,
 							});
 							yield* Effect.logInfo(formatSetUp(outcome.report));
 							return outcome;
@@ -313,7 +327,8 @@ const runPhases = (
 				runOperations(plan, {
 					...context,
 					pathPrepends: setUp.success.pathPrepends,
-					setupEnvironment: setUp.success.setupEnvironment,
+					// Turbo's variables go under what setup added, and are there with no setup too.
+					setupEnvironment: { ...turbo, ...setUp.success.setupEnvironment },
 				}),
 			),
 		);

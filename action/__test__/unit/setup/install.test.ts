@@ -330,6 +330,30 @@ describe("installDependencies", () => {
 		),
 	);
 
+	it.live("variables reach the install, under its own settings and the store variables", () =>
+		live(
+			Effect.gen(function* () {
+				const a = yield* arrange();
+				yield* call(a, {
+					store: "/the/store",
+					environment: { TURBO_TOKEN: "from-the-workflow" },
+					variables: {
+						TURBO_TOKEN: "t0ken",
+						HUSKY: "1",
+						pnpm_config_pm_on_fail: "download",
+						PNPM_CONFIG_STORE_DIR: "/elsewhere",
+					},
+				});
+				const env = lines(yield* a.fs.readFileString(`${a.out}/env`));
+				// Over the action's own environment, and under everything the install sets itself.
+				assert.include(env, "TURBO_TOKEN=t0ken");
+				assert.include(env, "HUSKY=0");
+				assert.include(env, "pnpm_config_pm_on_fail=error");
+				assert.include(env, "PNPM_CONFIG_STORE_DIR=/the/store");
+			}),
+		),
+	);
+
 	it.live("without a store directory the install names none", () =>
 		live(
 			Effect.gen(function* () {

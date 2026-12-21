@@ -53,6 +53,7 @@ import type { HttpClient } from "effect/http";
 import type { ChildProcessSpawner } from "effect/process";
 import type { RunResult } from "../contract/result.js";
 import type { PlanCache, PlanSetup, SetupBats, SetupBuild, SetupDownload, SetupInstall } from "../contract/setup.js";
+import { namesNamespace } from "../contract/setup.js";
 import { formatCacheProblem, formatCacheRestored, formatCacheStateUnsaved, formatCacheUnlocated } from "../format.js";
 import type { InstalledBats } from "../setup/bats.js";
 import { installBats, libraryRoot, namedLibraries } from "../setup/bats.js";
@@ -280,7 +281,8 @@ const restoreStore = (
 		const home = context.environment.HOME;
 		if (home === undefined || home === "") {
 			yield* Effect.logWarning(formatCacheUnlocated());
-			return { outcome: "miss", store: undefined, state: Option.none() };
+			// A plan that said not to restore has missed nothing.
+			return { outcome: cache.restore === false ? "off" : "miss", store: undefined, state: Option.none() };
 		}
 		const store = storeDirectory(manager.name, context.host, home);
 		const service = yield* DependencyCache;
@@ -321,7 +323,8 @@ const restoreStore = (
  * holds everything that finished before it, the install and the tools listed before it included, and no entry for the
  * tool that failed (BATS is reported only when its libraries finished too).
  *
- * A plan with a `cache` has the store restored just before the install ({@link restoreStore}), and
+ * A `cache` that names no namespace (Turbo access alone) is no cache here: nothing is restored, saved, named to the
+ * install or logged. A plan with a `cache` has the store restored just before the install ({@link restoreStore}), and
  * the install is told the store directory. The state `post` saves from is written twice: after the
  * restore with `installed` false, and again with it true once the install succeeded, so a run that
  * failed or was cancelled in between saves nothing. A `cache` with no install restores and saves only the trees of the
@@ -345,6 +348,8 @@ export const runSetup = (
 > =>
 	Effect.gen(function* () {
 		const installed: Array<InstalledRuntime> = [];
+		// The cache of the store and of the built trees. One that names no namespace caches neither.
+		const cache = context.cache !== undefined && namesNamespace(context.cache) ? context.cache : undefined;
 		// The report is read when the error is made, so it holds what finished by then.
 		const stopped = (cause: SetupError, progress: Progress = {}) =>
 			new SetupStepError({
@@ -428,8 +433,7 @@ export const runSetup = (
 						stopped(new SetupError({ component: "install", message: "an install needs a package manager" })),
 					);
 				}
-				const restored =
-					context.cache === undefined ? undefined : yield* restoreStore(context.cache, manager.installed, context);
+				const restored = cache === undefined ? undefined : yield* restoreStore(cache, manager.installed, context);
 				yield* installDependencies({
 					manager: manager.installed,
 					runtimes: installed,
@@ -495,7 +499,7 @@ export const runSetup = (
 						kind: "build",
 						...(yield* installBuild(step.tool, {
 							...toolContext,
-							...(context.cache === undefined ? {} : { cache: context.cache }),
+							...(cache === undefined ? {} : { cache }),
 						}).pipe(Effect.mapError(failedWith))),
 					});
 					break;

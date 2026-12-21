@@ -739,6 +739,13 @@ export class PlanTurboCache extends Schema.Class<PlanTurboCache>("PlanTurboCache
 ) {}
 
 /**
+ * Whether the cache names a namespace. Without one there is no dependency cache and no build cache, only whatever
+ * else the section holds (Turbo access).
+ */
+export const namesNamespace = (cache: { readonly write?: string; readonly read: ReadonlyArray<string> }): boolean =>
+	cache.write !== undefined || cache.read.length > 0;
+
+/**
  * The cache a plan reads and writes: the install's store and the tree of each tool the plan builds, and access to
  * Turbo's remote cache.
  */
@@ -775,7 +782,7 @@ export class PlanCache extends Schema.Class<PlanCache>("PlanCache")(
 					if (cache.restore === false && cache.read.length > 0) {
 						return "restore false reads no namespace, so read must be empty";
 					}
-					return cache.write === undefined && cache.read.length === 0 && cache.turbo === undefined
+					return !namesNamespace(cache) && cache.turbo === undefined
 						? "a cache with no write, no read and no turbo does nothing"
 						: undefined;
 				},

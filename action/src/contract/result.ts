@@ -106,7 +106,7 @@ const SetupResult = Schema.Struct({
 			ignoreScripts: Schema.Boolean.annotate({ description: "Whether lifecycle scripts were skipped." }),
 			cache: Schema.Literals(["exact", "partial", "miss", "off"]).annotate({
 				description:
-					"How the cache served the install: exact (the store of this very key), partial (any other hit: an older store of the same identity, as after a lockfile change, or one from another namespace, or a hit the service did not name), miss (nothing restored, and also a restore that failed or a store that could not be placed because HOME is not set), or off when the plan named no cache.",
+					"How the cache served the install: exact (the store of this very key), partial (any other hit: an older store of the same identity, as after a lockfile change, or one from another namespace, or a hit the service did not name), miss (nothing restored, and also a restore that failed or a store that could not be placed because HOME is not set), or off when nothing was asked to be restored: the plan named no namespace to cache in, or said not to restore.",
 			}),
 		}).annotate({ description: "The dependency install that finished." }),
 	).annotateKey({ description: "Absent when none was named or it did not finish." }),
@@ -152,7 +152,7 @@ const SetupResult = Schema.Struct({
 					}),
 					cache: Schema.Literals(["hit", "miss", "off"]).annotate({
 						description:
-							"What the cache answered: hit (an entry was restored, even when it then failed its check and was built again), miss (it was asked and gave nothing, or failed) or off (it was not asked: the plan has no cache, or the tree was already on the runner).",
+							"What the cache answered: hit (an entry was restored, even when it then failed its check and was built again), miss (it was asked and gave nothing, or failed) or off (no restore was asked for: the plan names no namespace to cache in or said not to restore, or the tree was already on the runner).",
 					}),
 				}).annotate({ description: "A tool the plan builds, set up under this name and version." }),
 			]),

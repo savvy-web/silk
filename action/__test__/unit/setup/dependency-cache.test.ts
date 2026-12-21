@@ -248,6 +248,70 @@ describe("the key", () => {
 	});
 });
 
+describe("DependencyCache with restore: false", () => {
+	const saveOnly = new PlanCache({ write: "main", read: [], restore: false });
+	const restoring = new PlanCache({ write: "main", read: [] });
+
+	it.live("restore: false asks the backend for nothing and still leaves the state to save", () =>
+		Effect.gen(function* () {
+			const cache = recordingCache();
+			const control = recordingCache();
+			yield* Effect.gen(function* () {
+				const workspace = yield* workspaceWith({ "pnpm-lock.yaml": "a" });
+				const restored = yield* withCache(cache, (service) => service.restore(request(workspace, saveOnly)));
+				const missed = yield* withCache(control, (service) => service.restore(request(workspace, restoring)));
+				assert.strictEqual(cache.restores.length, 0);
+				assert.strictEqual(restored.outcome, "off");
+				assert.isTrue(Option.isNone(restored.matched));
+				assert.isTrue(Option.isNone(restored.problem));
+				assert.strictEqual(missed.outcome, "miss");
+				assert.deepStrictEqual(restored.state, missed.state);
+				const state = Option.getOrThrow(restored.state);
+				assert.strictEqual(state.key, `main-store-linux-x64-pnpm@12.10.1-${generationOf("a")}`);
+				assert.isFalse(state.exact);
+				assert.isFalse(state.installed);
+			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
+		}),
+	);
+
+	it.live("a save-only run saves the store after the install", () =>
+		Effect.gen(function* () {
+			const cache = recordingCache();
+			yield* Effect.gen(function* () {
+				const fs = yield* FileSystem.FileSystem;
+				const workspace = yield* workspaceWith({ "pnpm-lock.yaml": "a" });
+				const store = yield* fs.makeTempDirectoryScoped({ prefix: "silk-cache-store-" });
+				yield* fs.writeFileString(`${store}/package`, "bytes");
+				yield* withCache(cache, (service) =>
+					Effect.gen(function* () {
+						const restored = yield* service.restore(request(workspace, saveOnly, { store }));
+						const state = Option.getOrThrow(restored.state);
+						yield* service.save(new DependencyCacheState({ ...state, installed: true }));
+					}),
+				);
+				assert.strictEqual(cache.restores.length, 0);
+				assert.deepStrictEqual(
+					cache.saves.map((call) => call.key),
+					[`main-store-linux-x64-pnpm@12.10.1-${generationOf("a")}`],
+				);
+			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
+		}),
+	);
+
+	it.live("a lockfile that cannot be read is still a problem", () =>
+		Effect.gen(function* () {
+			const cache = recordingCache();
+			const restored = yield* withCache(cache, (service) =>
+				service.restore(request("/silk/no/such/workspace", saveOnly)),
+			);
+			assert.strictEqual(restored.outcome, "miss");
+			assert.deepStrictEqual(restored.problem, Option.some({ operation: "key", reason: "lockfile" }));
+			assert.isTrue(Option.isNone(restored.state));
+			assert.strictEqual(cache.restores.length, 0);
+		}),
+	);
+});
+
 describe("DependencyCache restore over the Actions cache", () => {
 	it.live(
 		"asks for the write key and, as restore keys, each namespace's newest store: write first, then the reads",

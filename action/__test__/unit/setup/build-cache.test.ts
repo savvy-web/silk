@@ -263,6 +263,20 @@ describe("BuildCache over a recording ActionCache", () => {
 		}),
 	);
 
+	it.effect("restore: false builds afresh and gives a key to save under", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(1000);
+			const cache = recordingCache();
+			const restored = yield* overStub(cache, (service) =>
+				service.restore(request(new PlanCache({ write: "main", read: [], restore: false }))),
+			);
+			assert.strictEqual(cache.restores.length, 0);
+			assert.strictEqual(restored.outcome, "off");
+			assert.isTrue(Option.isNone(restored.problem));
+			assert.deepStrictEqual(restored.key, Option.some(buildKey(identityOf({ digest: buildDigest(toolOf()) }), "3e8")));
+		}),
+	);
+
 	it.effect("reads the namespaces in the plan's order after the write namespace, whatever the read list says", () =>
 		Effect.gen(function* () {
 			const cache = recordingCache();

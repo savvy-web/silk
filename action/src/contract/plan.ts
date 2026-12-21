@@ -21,7 +21,7 @@ import type { Effect } from "effect";
 import { Schema, SchemaIssue } from "effect";
 import { PLAN_SCHEMA_IDS } from "./identity.js";
 import * as setupContract from "./setup.js";
-import { PlanCache, PlanSetup } from "./setup.js";
+import { PlanCache, PlanSetup, namesNamespace } from "./setup.js";
 
 /** The checkout depth used when a plan's `checkout` omits `depth`. */
 export const DEFAULT_CHECKOUT_DEPTH = 1;
@@ -150,7 +150,7 @@ export class Plan extends Schema.Class<Plan>("Plan")(
 				(plan) =>
 					plan.cache !== undefined &&
 					// Turbo access alone names no namespace, so it needs nothing from setup.
-					(plan.cache.write !== undefined || plan.cache.read.length > 0) &&
+					namesNamespace(plan.cache) &&
 					plan.setup?.install === undefined &&
 					!(plan.setup?.tools ?? []).some((tool) => tool.kind === "build")
 						? { path: ["cache"], issue: "cache needs setup.install or a build tool" }

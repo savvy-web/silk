@@ -22,6 +22,10 @@
  * the write namespace's first, then each other read namespace's, in the plan's order. With `nolock` an exact
  * hit never saves again, which is accepted: a workspace with no lockfile has nothing stable to cache.
  *
+ * **Save without restoring.** A plan's `cache.restore: false` answers `off` once the key is made: the backend is
+ * asked for nothing, not even a lookup, and the state is the one a miss leaves, so `post` saves the store the install
+ * filled. A lockfile that cannot be read is the same problem as on any restore.
+ *
  * A restore key is a prefix match, so no part of the identity may be a prefix of another's: the key's
  * separator is `-`, so a segment that holds one is written with the kit's `CacheKey.encodeSegment` (`-` is `%2D`,
  * one to one, so two values never share a spelling), and the rung for `12.10.1` can never match the store of
@@ -202,7 +206,7 @@ export interface CacheRequest {
 	readonly store: string;
 }
 
-/** How the restore served the install. `off` is a plan with no cache. */
+/** How the restore served the install. `off` is a plan with no cache, or one that said not to restore. */
 export type CacheOutcome = "exact" | "partial" | "miss" | "off";
 
 /**
@@ -258,7 +262,7 @@ export const RESTORE_DEADLINE = Duration.minutes(10);
 /** How long a whole save may take before the kit abandons it: the same figure and the same reason as {@link RESTORE_DEADLINE}. */
 export const SAVE_DEADLINE = Duration.minutes(10);
 
-/** A restore that did nothing. */
+/** A restore that was not made. */
 const OFF: CacheRestored = {
 	outcome: "off",
 	state: Option.none(),
@@ -338,6 +342,8 @@ export class DependencyCache extends Context.Service<DependencyCache, Dependency
 								write === undefined
 									? Option.none()
 									: Option.some(new DependencyCacheState({ paths, key: primary, exact, installed: false }));
+							// Save only: the backend is asked for nothing, and `post` still has what it saves from.
+							if (request.cache.restore === false) return { ...OFF, state: stateFor(false) };
 							const answer = yield* Effect.result(
 								cache.restore(paths.map(ActionCache.literalPath), primary, {
 									restoreKeys: namespaces.map((namespace) => storeRung(identityOf(namespace))),

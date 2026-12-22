@@ -8,8 +8,20 @@
 	},
 	"phases": {
 		"checks": {
-			"_tag": "pending",
-			"reason": "silk-integration's staging recipe and bot-dispatched silk.yml are not in place yet; the expectation is written from its recipe when they are"
+			"_tag": "active",
+			"expect": {
+				"checks": {
+					"Savvy Web": "success",
+					"PR Title": "success",
+					"Conventional Commits": "success",
+					"DCO": "success",
+					"Markdown": "success",
+					"Code Quality": "success",
+					"Build": "success",
+					"Test 1": "success",
+					"Test 2": "success"
+				}
+			}
 		},
 		"releasePr": {
 			"_tag": "pending",

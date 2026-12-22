@@ -31,6 +31,10 @@ Each scenario declares four phases: `checks`, `releasePr`, `publish` and `update
 
 The runner never retries a scenario to get a pass, and never merges anything.
 
+## Several lanes
+
+`monorepo-green` is the scenario for a run split into lanes. Its repository, `savvy-web/silk-integration`, has the `npm-library@1` recipe with two test shards in the staging console, so the bot starts one `silk.yml` run each for the quality checks, the build and each shard. If the recipe's shard count changes, change the `Test` checks the scenario expects with it.
+
 ## The allowlist
 
 The test repositories share the savvy-web org with real repositories, so the runner acts only on the repositories in `src/repos.ts`:

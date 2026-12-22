@@ -20,6 +20,11 @@
 					"Build": "success",
 					"Test 1": "success",
 					"Test 2": "success"
+				},
+				"notTitles": {
+					"Build": "Passed earlier",
+					"Test 1": "Passed earlier",
+					"Test 2": "Passed earlier"
 				}
 			},
 			"again": {

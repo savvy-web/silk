@@ -28,13 +28,30 @@ export interface LateCheck {
 	readonly cutShort: boolean;
 }
 
-/** The verdict on one phase. */
-export interface PhaseReport {
-	readonly phase: PhaseName;
-	readonly status: "pass" | "fail" | "pending";
+/** The verdict on the checks of one commit. */
+export interface CommitReport {
+	readonly status: "pass" | "fail";
 	readonly reason?: string;
 	readonly expectations: ReadonlyArray<ExpectationResult>;
 	readonly late?: ReadonlyArray<LateCheck>;
+}
+
+/** The verdict on the second commit of a phase, which is not run unless the first passes. */
+export interface AgainReport extends Omit<CommitReport, "status"> {
+	readonly status: CommitReport["status"] | "not run";
+}
+
+/** The verdict on one phase. */
+export interface PhaseReport {
+	readonly phase: PhaseName;
+	/** `fail` when either commit failed. */
+	readonly status: "pass" | "fail" | "pending";
+	/** Why the first commit failed or the phase is pending. */
+	readonly reason?: string;
+	/** The first commit's expectations; the second's are in `again`. */
+	readonly expectations: ReadonlyArray<ExpectationResult>;
+	readonly late?: ReadonlyArray<LateCheck>;
+	readonly again?: AgainReport;
 }
 
 /** What a run reports: its conclusion once completed, otherwise its status. */
@@ -51,17 +68,43 @@ export const newestByName = (runs: ReadonlyArray<CheckRunRef>): Map<string, Chec
 	return newest;
 };
 
+const titleText = (title: string): string => `title ${JSON.stringify(title)}`;
+
+/** A run's output title, or null when it has none. */
+const titleOf = (run: CheckRunRef): string | null => run.output?.title ?? null;
+
+const observedTitle = (run: CheckRunRef | undefined): string | null => {
+	if (run === undefined) return null;
+	const title = titleOf(run);
+	return title === null ? "(no title)" : titleText(title);
+};
+
 /**
  * Judges the bot's check runs on `headSha`: only runs on that commit count, the newest (highest id) per name; every
- * expected name must carry its conclusion, and any other bot run fails the phase as unexpected.
+ * expected name must carry its conclusion, and any other bot run fails the phase as unexpected. A title in `titles`
+ * must be exact, and one in `notTitles` is only proven absent by a completed run.
  */
-export const evaluateChecks = (expect: Expectation, headSha: string, runs: ReadonlyArray<CheckRunRef>): PhaseReport => {
+export const evaluateChecks = (
+	expect: Expectation,
+	headSha: string,
+	runs: ReadonlyArray<CheckRunRef>,
+): CommitReport & { readonly phase: "checks" } => {
 	const newest = newestByName(runs.filter((run) => run.headSha === headSha));
 	const expectations: Array<ExpectationResult> = [];
 	for (const [name, expected] of Object.entries(expect.checks)) {
 		const run = newest.get(name);
 		const observed = run === undefined ? null : observedOf(run);
 		expectations.push({ name, expected, observed, ok: observed === expected });
+	}
+	for (const [name, title] of Object.entries(expect.titles ?? {})) {
+		const run = newest.get(name);
+		const ok = run !== undefined && titleOf(run) === title;
+		expectations.push({ name, expected: titleText(title), observed: observedTitle(run), ok });
+	}
+	for (const [name, title] of Object.entries(expect.notTitles ?? {})) {
+		const run = newest.get(name);
+		const ok = run?.status === "completed" && titleOf(run) !== title;
+		expectations.push({ name, expected: `title not ${JSON.stringify(title)}`, observed: observedTitle(run), ok });
 	}
 	for (const [name, run] of newest) {
 		if (!(name in expect.checks)) {

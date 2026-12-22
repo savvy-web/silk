@@ -72,7 +72,49 @@ describe("decodeScenario", () => {
 	);
 });
 
+describe("decodeScenario again", () => {
+	const withAgain = (again: unknown) => ({
+		...scenario,
+		phases: { ...scenario.phases, checks: { ...scenario.phases.checks, again } },
+	});
+
+	it.effect("decodes a second push with its titles", () =>
+		Effect.gen(function* () {
+			const expectation = {
+				checks: { "Savvy Web": "success" },
+				titles: { Build: "Passed earlier" },
+				notTitles: { DCO: "Passed earlier" },
+			};
+			const decoded = yield* decodeScenario(withAgain({ commitMessage: "docs: again", expect: expectation }));
+			const checks = decoded.phases.checks;
+			expect(checks._tag === "active" ? checks.again : undefined).toEqual({
+				commitMessage: "docs: again",
+				expect: expectation,
+			});
+		}),
+	);
+
+	it.effect("rejects a second push with no expectation or an unknown key", () =>
+		Effect.gen(function* () {
+			const bare = yield* Effect.exit(decodeScenario(withAgain({ commitMessage: "docs: again" })));
+			expect(Exit.isFailure(bare)).toBe(true);
+			const extra = yield* Effect.exit(
+				decodeScenario(withAgain({ commitMessage: "docs: again", expect: { checks: {} }, deadline: 1 })),
+			);
+			expect(Exit.isFailure(extra)).toBe(true);
+		}),
+	);
+});
+
 describe("loadScenarios", () => {
+	it.effect("fails a scenario whose overlay has the run marker's path", () =>
+		Effect.gen(function* () {
+			const exit = yield* Effect.exit(loadScenarios(FIXTURES, ["marker"]));
+			expect(Exit.isFailure(exit)).toBe(true);
+			if (Exit.isFailure(exit)) expect(String(exit.cause)).toContain(".silk-scenario-run");
+		}).pipe(Effect.provide(NodeFileSystem.layer)),
+	);
+
 	it.effect("fails a scenario whose repo is not allowlisted", () =>
 		Effect.gen(function* () {
 			const exit = yield* Effect.exit(loadScenarios(FIXTURES, ["refused"]));

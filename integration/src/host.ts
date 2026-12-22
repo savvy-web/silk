@@ -63,6 +63,15 @@ export interface OpenRunInput {
 	readonly signoff: boolean;
 }
 
+/** A second commit for a run's branch. */
+export interface PushAgainInput {
+	readonly branch: string;
+	/** The branch's head: the new commit's parent, and the source of its tree. */
+	readonly headSha: string;
+	readonly message: string;
+	readonly signoff: boolean;
+}
+
 /** The bot's check runs as last read, and the checks the run had to wait extra time for. */
 export interface ChecksRead {
 	readonly runs: ReadonlyArray<CheckRunRef>;
@@ -82,6 +91,11 @@ export interface ScenarioHostShape {
 		repo: TestRepository,
 		input: OpenRunInput,
 	) => Effect.Effect<{ readonly prNumber: number; readonly headSha: string }, HostError>;
+	/** Commits the head's tree again on top of it and moves the run's branch there. */
+	readonly pushAgain: (
+		repo: TestRepository,
+		input: PushAgainInput,
+	) => Effect.Effect<{ readonly headSha: string }, HostError>;
 	/**
 	 * Reads the bot's check runs on `headSha` until `Savvy Web` completes and the others complete too. It waits 30
 	 * seconds for the others, then 90 more while `worthWaiting` holds. Fails if the deadline passes before `Savvy Web`
@@ -126,6 +140,9 @@ const make = (options: ScenarioHostOptions) =>
 		const inRepo = (repo: TestRepository) =>
 			Effect.provide(Repo.layer(RepoRef.make({ owner: repo.owner, repo: repo.name })));
 
+		const withSignoff = (message: string, signoff: boolean): string =>
+			signoff ? `${message}\n\n${options.signoff}` : message;
+
 		const openRun: ScenarioHostShape["openRun"] = (repo, input) =>
 			Effect.gen(function* () {
 				const mainSha = yield* branches.sha("main").pipe(step("read main"));
@@ -138,9 +155,8 @@ const make = (options: ScenarioHostOptions) =>
 						),
 					})
 					.pipe(step("build the tree"));
-				const message = input.signoff ? `${input.message}\n\n${options.signoff}` : input.message;
 				const headSha = yield* commits
-					.createCommit({ message, tree, parents: [mainSha] })
+					.createCommit({ message: withSignoff(input.message, input.signoff), tree, parents: [mainSha] })
 					.pipe(step("create the commit"));
 				yield* branches.upsert(input.branch, headSha).pipe(step("point the branch"));
 				// Without a PR, nothing downstream will delete the branch: remove it here before reporting the failure.
@@ -149,6 +165,21 @@ const make = (options: ScenarioHostOptions) =>
 					Effect.tapError(() => Effect.ignore(branches.delete(input.branch))),
 				);
 				return { prNumber: pr.number, headSha };
+			}).pipe(inRepo(repo));
+
+		const pushAgain: ScenarioHostShape["pushAgain"] = (repo, input) =>
+			Effect.gen(function* () {
+				const parent = yield* commits.get(input.headSha).pipe(step("read the head commit"));
+				const headSha = yield* commits
+					.createCommit({
+						message: withSignoff(input.message, input.signoff),
+						tree: parent.treeSha,
+						parents: [input.headSha],
+					})
+					.pipe(step("create the second commit"));
+				// Reset, not upsert: a branch that has gone must fail rather than come back without its pull request.
+				yield* branches.reset(input.branch, headSha).pipe(step("move the branch"));
+				return { headSha };
 			}).pipe(inRepo(repo));
 
 		const awaitChecks: ScenarioHostShape["awaitChecks"] = (repo, headSha, deadline, worthWaiting) =>
@@ -216,7 +247,7 @@ const make = (options: ScenarioHostOptions) =>
 				return errors.length === 0 ? outcome : { ...outcome, error: errors.join("; ") };
 			}).pipe(inRepo(repo));
 
-		return ScenarioHost.of({ openRun, awaitChecks, closeRun });
+		return ScenarioHost.of({ openRun, pushAgain, awaitChecks, closeRun });
 	});
 
 /** Opens, watches and closes scenario runs on GitHub. */

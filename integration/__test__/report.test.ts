@@ -37,4 +37,40 @@ describe("renderMarkdown", () => {
 		expect(md).toContain("releasePr: pending (the bot does not handle this phase yet)");
 		expect(md).toContain("Cleanup: PR closed, branch deleted");
 	});
+
+	const withAgain = (again: NonNullable<RunReport["scenarios"][number]["phases"][number]["again"]>): RunReport => ({
+		runId: "1",
+		failed: 1,
+		pending: 0,
+		scenarios: [
+			{
+				scenario: "s",
+				repo: "r",
+				phases: [
+					{
+						phase: "checks",
+						status: "fail",
+						expectations: [{ name: "Build", expected: "success", observed: "success", ok: true }],
+						again,
+					},
+				],
+			},
+		],
+	});
+
+	it("tells the second commit's rows from the first's", () => {
+		const md = renderMarkdown(
+			withAgain({
+				status: "fail",
+				expectations: [{ name: "Build", expected: 'title "a|b"', observed: "(no title)", ok: false }],
+			}),
+		);
+		expect(md).toContain("| checks | Build | success | success | ✅ |");
+		expect(md).toContain('| checks (again) | Build | title "a\\|b" | (no title) | ❌ |');
+	});
+
+	it("says when the second commit was not run", () => {
+		const md = renderMarkdown(withAgain({ status: "not run", reason: "the first commit failed", expectations: [] }));
+		expect(md).toContain("- checks (again): not run (the first commit failed)");
+	});
 });

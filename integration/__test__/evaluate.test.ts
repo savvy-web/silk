@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { CheckRunRef } from "@effected/github";
-import { evaluateChecks, pendingReport } from "../src/evaluate.js";
+import { CheckRunRef, ReportedCheckRunOutput } from "@effected/github";
+import { evaluateChecks, onlyUnfinished, pendingReport } from "../src/evaluate.js";
 
 const HEAD = "a".repeat(40);
 let nextId = 1;
@@ -79,6 +79,84 @@ describe("evaluateChecks", () => {
 		const report = evaluateChecks(expect2({ DCO: "success" }), HEAD, [run("DCO", null)]);
 		expect(report.status).toBe("fail");
 		expect(report.expectations).toEqual([{ name: "DCO", expected: "success", observed: "in_progress", ok: false }]);
+	});
+});
+
+const titled = (name: string, title: string | null, conclusion: "success" | null = "success") =>
+	new CheckRunRef({
+		id: nextId++,
+		name,
+		url: "",
+		status: conclusion === null ? "in_progress" : "completed",
+		headSha: HEAD,
+		conclusion,
+		output: new ReportedCheckRunOutput({ title, summary: null, annotationsCount: 0 }),
+	});
+
+describe("evaluateChecks titles", () => {
+	const expected = { checks: { Build: "success" as const }, titles: { Build: "Passed earlier" } };
+	const titleRow = (observed: string | null, ok: boolean) => ({
+		name: "Build",
+		expected: 'title "Passed earlier"',
+		observed,
+		ok,
+	});
+
+	it("passes the exact title", () => {
+		const report = evaluateChecks(expected, HEAD, [titled("Build", "Passed earlier")]);
+		expect(report.status).toBe("pass");
+		expect(report.expectations).toContainEqual(titleRow('title "Passed earlier"', true));
+	});
+
+	it("fails another title", () => {
+		const report = evaluateChecks(expected, HEAD, [titled("Build", "Passed earlier today")]);
+		expect(report.status).toBe("fail");
+		expect(report.expectations).toContainEqual(titleRow('title "Passed earlier today"', false));
+	});
+
+	it("fails a missing title, whether the run has no output or a null one", () => {
+		for (const build of [run("Build", "success"), titled("Build", null)]) {
+			const report = evaluateChecks(expected, HEAD, [build]);
+			expect(report.status).toBe("fail");
+			expect(report.expectations).toContainEqual(titleRow("(no title)", false));
+		}
+	});
+
+	it("fails the title of a check that is missing, even one with no expected conclusion", () => {
+		const report = evaluateChecks({ checks: {}, titles: { Build: "Passed earlier" } }, HEAD, []);
+		expect(report.status).toBe("fail");
+		expect(report.expectations).toEqual([titleRow(null, false)]);
+	});
+
+	const forbidden = { checks: { DCO: "success" as const }, notTitles: { DCO: "Passed earlier" } };
+
+	it("passes a completed check without the forbidden title", () => {
+		for (const dco of [titled("DCO", "All commits are signed off"), run("DCO", "success")]) {
+			expect(evaluateChecks(forbidden, HEAD, [dco]).status).toBe("pass");
+		}
+	});
+
+	it("fails the forbidden title", () => {
+		const report = evaluateChecks(forbidden, HEAD, [titled("DCO", "Passed earlier")]);
+		expect(report.status).toBe("fail");
+		expect(report.expectations).toContainEqual({
+			name: "DCO",
+			expected: 'title not "Passed earlier"',
+			observed: 'title "Passed earlier"',
+			ok: false,
+		});
+	});
+
+	it("never passes a forbidden title on a check that is missing or not completed", () => {
+		for (const runs of [[], [titled("DCO", "Running", null)]]) {
+			const report = evaluateChecks({ checks: {}, notTitles: { DCO: "Passed earlier" } }, HEAD, runs);
+			expect(report.status).toBe("fail");
+		}
+	});
+
+	it("waits for an open check's title, not for a completed check's wrong one", () => {
+		expect(onlyUnfinished(expected, HEAD, [titled("Build", null, null)])).toBe(true);
+		expect(onlyUnfinished(expected, HEAD, [titled("Build", "Built")])).toBe(false);
 	});
 });
 

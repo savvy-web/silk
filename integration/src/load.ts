@@ -14,6 +14,9 @@ export interface OverlayFile {
 	readonly mode: "100644" | "100755";
 }
 
+/** The file the runner adds to every run's commit, so no run's files have been seen before. No overlay may have it. */
+export const RUN_MARKER = ".silk-scenario-run";
+
 /** A decoded scenario with its resolved repository and overlay. */
 export interface LoadedScenario {
 	readonly scenario: Scenario;
@@ -81,6 +84,12 @@ export const loadScenarios = (
 				);
 				const repository = yield* resolveTestRepository(scenario.repo);
 				const overlay = yield* readOverlay(fs, `${directory}/files`, name);
+				if (overlay.some((file) => file.path === RUN_MARKER || file.path.startsWith(`${RUN_MARKER}/`))) {
+					return yield* new ScenarioLoadError({
+						scenario: name,
+						reason: `files/${RUN_MARKER} is the runner's own file`,
+					});
+				}
 				return { scenario, repository, overlay, directory };
 			}),
 		);

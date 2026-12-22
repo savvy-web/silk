@@ -9,16 +9,17 @@ It is a private workspace package (`@integration/silk`). It is never published.
 A scenario is a directory under `scenarios/`:
 
 - `scenario.json` names the test repository, how the run starts (today, opening a pull request), and what each phase must produce.
-- `files/` holds the files the run's commit adds to the repository, at the paths they take there.
+- `files/` holds the files the run's commit adds to the repository, at the paths they take there. `.silk-scenario-run` is the runner's own: a scenario with that path fails to load.
 
 A run works like this:
 
 1. Read the repository's current `main`.
-2. Build one commit with the overlay through the GitHub API, so GitHub signs it. The commit carries a `Signed-off-by` trailer unless the scenario sets `"signoff": false`.
+2. Build one commit with the overlay, plus a `.silk-scenario-run` file holding the run id and the scenario's name, through the GitHub API, so GitHub signs it. The bot does not start a lane whose files passed in the last 14 days, and it fingerprints every file of the commit, so this file makes every run's lanes really run. The commit carries a `Signed-off-by` trailer unless the scenario sets `"signoff": false`.
 3. Point a fresh branch `scenario/<name>/<run id>` at that commit, and open a pull request into `main`.
-4. Wait for the bot's `Savvy Web` check run on that commit to complete, then up to 30 seconds more for the bot's other checks to complete. When open checks are the only thing short of the expectation, it waits up to 90 seconds beyond that, long enough for the bot's re-check to repair a check GitHub put back to in progress. A check still open after that is judged as it stands. The default deadline is 600 seconds per phase.
+4. Wait for the bot's `Savvy Web` check run on that commit to complete, then up to 30 seconds more for the bot's other checks to complete. When open checks are the only thing short of the expectation, it waits up to 90 seconds beyond that, long enough for the bot's re-check to repair a check GitHub put back to in progress. A check still open after that is judged as it stands. The default deadline is 600 seconds per commit.
 5. Compare every check run the bot App created on that commit with the expectation.
-6. Close the pull request and delete the branch, whatever happened.
+6. When the phase has `again` and the commit passed, push again (see [Pushing again](#pushing-again)).
+7. Close the pull request and delete the branch, whatever happened.
 
 Each scenario declares four phases: `checks`, `releasePr`, `publish` and `update`. A phase is either `active`, with an expectation, or `pending`, with a reason. The bot handles only pull-request checks today, so every other phase is `pending`. A pending phase is reported as pending and never as a pass.
 
@@ -31,9 +32,22 @@ Each scenario declares four phases: `checks`, `releasePr`, `publish` and `update
 
 The runner never retries a scenario to get a pass, and never merges anything.
 
+## Pushing again
+
+An active `checks` phase may take `again: { "commitMessage": ..., "expect": ... }`. Once the first commit passes, the runner commits the same tree on top of it, through the API with the same signoff rule, moves the pull request's branch to it, and waits for and judges that commit's checks the same way. If the first commit fails, the second is not pushed and the report says it was not run. A second commit that gets no checks fails. In the report its rows and lines are labelled `checks (again)`, and in the JSON they are under the phase's `again`.
+
+## Expectations
+
+`checks` maps each check run name to the conclusion it must reach. Two optional maps judge the title of a check's output:
+
+- `titles`: the exact title the check must have. A missing title fails.
+- `notTitles`: a title the check must not have. It holds only for a completed check run.
+
+`monorepo-reuse` uses both. The bot completes the checks of a lane it did not start with `success` and the title `Passed earlier`, so on the second push `Build`, `Test 1` and `Test 2` must have that title, and the Quality checks (`PR Title`, `Conventional Commits`, `DCO`, `Markdown`, `Code Quality`), which always really run, must not.
+
 ## Several lanes
 
-`monorepo-green` is the scenario for a run split into lanes. Its repository, `savvy-web/silk-integration`, has the `npm-library@1` recipe with two test shards in the staging console, so the bot starts one `silk.yml` run each for the quality checks, the build and each shard. If the recipe's shard count changes, change the `Test` checks the scenario expects with it.
+`monorepo-green` and `monorepo-reuse` are the scenarios for a run split into lanes. Their repository, `savvy-web/silk-integration`, has the `npm-library@1` recipe with two test shards in the staging console, so the bot starts one `silk.yml` run each for the quality checks, the build and each shard. If the recipe's shard count changes, change the `Test` checks both scenarios expect with it.
 
 ## The allowlist
 

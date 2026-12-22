@@ -8,6 +8,10 @@ import { Schema } from "effect";
 /** What a phase must observe: each bot check run by name, with its conclusion. */
 export const Expectation = Schema.Struct({
 	checks: Schema.Record(Schema.String, CheckConclusion),
+	/** The exact title a check's output must have, by check name. */
+	titles: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+	/** A title a completed check's output must not have, by check name. */
+	notTitles: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
 });
 export type Expectation = typeof Expectation.Type;
 
@@ -15,7 +19,10 @@ export type Expectation = typeof Expectation.Type;
 export const Phase = Schema.Union([
 	Schema.TaggedStruct("active", {
 		expect: Expectation,
+		/** How long to wait for the bot, for each commit. */
 		deadlineSeconds: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
+		/** A second commit of the same tree, pushed once the first passes, and what its checks must show. */
+		again: Schema.optionalKey(Schema.Struct({ commitMessage: Schema.String, expect: Expectation })),
 	}),
 	Schema.TaggedStruct("pending", { reason: Schema.String }),
 ]);

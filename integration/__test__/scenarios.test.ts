@@ -16,6 +16,7 @@ describe("the committed scenarios", () => {
 				"failures-signoff",
 				"failures-title",
 				"monorepo-green",
+				"monorepo-reuse",
 				"private-green",
 				"single-green",
 			]);
@@ -26,6 +27,30 @@ describe("the committed scenarios", () => {
 					expect(l.scenario.phases[phase]._tag, `${l.scenario.name} ${phase}`).toBe("pending");
 				}
 			}
+		}).pipe(Effect.provide(NodeFileSystem.layer)),
+	);
+
+	it.effect("monorepo-reuse expects the second push to reuse the build and test lanes and not Quality", () =>
+		Effect.gen(function* () {
+			const [green, reuse] = yield* loadScenarios(SCENARIOS, ["monorepo-green", "monorepo-reuse"]);
+			const checks = reuse?.scenario.phases.checks;
+			const base = green?.scenario.phases.checks;
+			if (checks?._tag !== "active" || base?._tag !== "active") return expect.fail("checks must be active");
+			expect(reuse?.repository.fullName).toBe("savvy-web/silk-integration");
+			expect(checks.expect).toEqual(base.expect);
+			expect(checks.again?.expect.checks).toEqual(base.expect.checks);
+			expect(checks.again?.expect.titles).toEqual({
+				Build: "Passed earlier",
+				"Test 1": "Passed earlier",
+				"Test 2": "Passed earlier",
+			});
+			expect(checks.again?.expect.notTitles).toEqual({
+				"PR Title": "Passed earlier",
+				"Conventional Commits": "Passed earlier",
+				DCO: "Passed earlier",
+				Markdown: "Passed earlier",
+				"Code Quality": "Passed earlier",
+			});
 		}).pipe(Effect.provide(NodeFileSystem.layer)),
 	);
 });

@@ -7,6 +7,9 @@ import type { RunReport } from "./run.js";
 
 const icon = (ok: boolean): string => (ok ? "✅" : "❌");
 
+/** A check's title is the bot's text: keep a pipe in it from splitting the table row. */
+const cell = (text: string): string => text.replaceAll("|", "\\|");
+
 const lateLine = ({ name, seconds, completed, cutShort }: LateCheck): string => {
 	// Savvy Web is only ever late by being reopened: the other times are measured from when it first completed.
 	if (name === OVERALL_CHECK) {
@@ -27,19 +30,24 @@ export const renderMarkdown = (report: RunReport): string => {
 	];
 	for (const scenario of report.scenarios) {
 		lines.push("", `## ${scenario.scenario} (${scenario.repo})`, "");
-		const rows = scenario.phases.flatMap((phase) =>
-			phase.expectations.map(
-				(e) => `| ${phase.phase} | ${e.name} | ${e.expected} | ${e.observed ?? "(nothing)"} | ${icon(e.ok)} |`,
+		// A phase's second commit is shown as a part of its own, so its results cannot be read as the first's.
+		const parts = scenario.phases.flatMap((phase) => [
+			{ label: phase.phase as string, part: phase },
+			...(phase.again === undefined ? [] : [{ label: `${phase.phase} (again)`, part: phase.again }]),
+		]);
+		const rows = parts.flatMap(({ label, part }) =>
+			part.expectations.map(
+				(e) => `| ${label} | ${e.name} | ${cell(e.expected)} | ${cell(e.observed ?? "(nothing)")} | ${icon(e.ok)} |`,
 			),
 		);
 		if (rows.length > 0) {
 			lines.push("| Phase | Check | Expected | Observed | |", "| --- | --- | --- | --- | --- |", ...rows, "");
 		}
-		for (const phase of scenario.phases) {
-			if (phase.status === "pending") lines.push(`- ${phase.phase}: pending (${phase.reason ?? ""})`);
-			else if (phase.reason !== undefined) lines.push(`- ${phase.phase}: ${phase.status} (${phase.reason})`);
-			else if (phase.expectations.length === 0) lines.push(`- ${phase.phase}: ${phase.status}`);
-			for (const late of phase.late ?? []) lines.push(`- ${phase.phase}: ${lateLine(late)}`);
+		for (const { label, part } of parts) {
+			if (part.status === "pending") lines.push(`- ${label}: pending (${part.reason ?? ""})`);
+			else if (part.reason !== undefined) lines.push(`- ${label}: ${part.status} (${part.reason})`);
+			else if (part.expectations.length === 0) lines.push(`- ${label}: ${part.status}`);
+			for (const late of part.late ?? []) lines.push(`- ${label}: ${lateLine(late)}`);
 		}
 		if (scenario.cleanup !== undefined) {
 			const { prClosed, branchDeleted, error } = scenario.cleanup;

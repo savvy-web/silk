@@ -29,6 +29,7 @@ const loaded = (
 };
 
 const SHA = "a".repeat(40);
+const SHA2 = "b".repeat(40);
 const green = [
 	new CheckRunRef({ id: 1, name: "Savvy Web", url: "", status: "completed", headSha: SHA, conclusion: "success" }),
 ];
@@ -37,6 +38,11 @@ const fakeHost = (log: Array<string>, over: Partial<ScenarioHostShape> = {}) =>
 	Layer.succeed(
 		ScenarioHost,
 		ScenarioHost.of({
+			pushAgain: (repo, input) =>
+				Effect.sync(() => {
+					log.push(`push ${repo.fullName} ${input.branch} ${input.message} signoff=${input.signoff}`);
+					return { headSha: SHA2 };
+				}),
 			openRun: (repo, input) =>
 				Effect.gen(function* () {
 					log.push(`open ${repo.fullName} ${input.branch}`);
@@ -177,6 +183,82 @@ describe("runScenarios", () => {
 			expect(report.pending).toBe(6);
 			expect(report.runId).toBe("1");
 		}).pipe(Effect.provide(fakeHost(log)));
+	});
+});
+
+describe("the run marker", () => {
+	it.effect("adds a file naming the run and the scenario to every run's overlay", () => {
+		const overlays: Array<ReadonlyArray<unknown>> = [];
+		return Effect.gen(function* () {
+			yield* runScenarios([loaded("s", "savvy-web/silk-scenario-single")], "9-1");
+			expect(overlays).toEqual([
+				[
+					{ path: "note.md", content: "x\n", mode: "100644" },
+					{ path: ".silk-scenario-run", content: "run: 9-1\nscenario: s\n", mode: "100644" },
+				],
+			]);
+		}).pipe(
+			Effect.provide(
+				fakeHost([], {
+					openRun: (_repo, input) =>
+						Effect.sync(() => {
+							overlays.push(input.overlay);
+							return { prNumber: 1, headSha: SHA };
+						}),
+				}),
+			),
+		);
+	});
+});
+
+describe("a second push", () => {
+	const again = (first: "success" | "failure"): Phase => ({
+		_tag: "active",
+		expect: { checks: { "Savvy Web": first } },
+		again: { commitMessage: "docs: again", expect: { checks: { "Savvy Web": "success" } } },
+	});
+
+	it.effect("is not run when the first commit fails, and the phase says so", () => {
+		const log: Array<string> = [];
+		return Effect.gen(function* () {
+			const report = yield* runScenarios([loaded("s", "savvy-web/silk-scenario-single", again("failure"))], "1");
+			expect(report.scenarios[0]?.phases[0]?.status).toBe("fail");
+			expect(report.scenarios[0]?.phases[0]?.again).toEqual({
+				status: "not run",
+				reason: "the first commit failed",
+				expectations: [],
+			});
+			expect(log.filter((line) => line.startsWith("push"))).toEqual([]);
+		}).pipe(Effect.provide(fakeHost(log)));
+	});
+
+	it.effect("is not run when the pull request cannot be opened", () => {
+		const log: Array<string> = [];
+		return Effect.gen(function* () {
+			const report = yield* runScenarios([loaded("s", "savvy-web/silk-scenario-single", again("success"))], "1");
+			expect(report.scenarios[0]?.phases[0]?.again?.status).toBe("not run");
+		}).pipe(
+			Effect.provide(
+				fakeHost(log, { openRun: () => Effect.fail(new HostError({ step: "open the pull request", reason: "422" })) }),
+			),
+		);
+	});
+
+	it.effect("fails the phase when it cannot be pushed, and still cleans up", () => {
+		const log: Array<string> = [];
+		return Effect.gen(function* () {
+			const report = yield* runScenarios([loaded("s", "savvy-web/silk-scenario-single", again("success"))], "1");
+			const phase = report.scenarios[0]?.phases[0];
+			expect(phase?.status).toBe("fail");
+			expect(phase?.again?.status).toBe("fail");
+			expect(phase?.again?.reason).toContain("point the branch");
+			expect(report.failed).toBe(1);
+			expect(log.at(-1)).toBe("close savvy-web/silk-scenario-single scenario/s/1");
+		}).pipe(
+			Effect.provide(
+				fakeHost(log, { pushAgain: () => Effect.fail(new HostError({ step: "point the branch", reason: "422" })) }),
+			),
+		);
 	});
 });
 

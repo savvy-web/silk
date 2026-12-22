@@ -4,11 +4,14 @@
  */
 import type { CheckRunRef } from "@effected/github";
 import { Effect } from "effect";
-import type { PhaseName, PhaseReport } from "./evaluate.js";
+import type { AgainReport, CommitReport, PhaseName, PhaseReport } from "./evaluate.js";
 import { evaluateChecks, onlyUnfinished, pendingReport } from "./evaluate.js";
 import type { CloseOutcome } from "./host.js";
 import { ScenarioHost } from "./host.js";
-import type { LoadedScenario } from "./load.js";
+import type { LoadedScenario, OverlayFile } from "./load.js";
+import { RUN_MARKER } from "./load.js";
+import type { TestRepository } from "./repos.js";
+import type { Expectation } from "./scenario.js";
 
 /**
  * The run id in branch names: the Actions run id and attempt, so a re-run never reuses an earlier attempt's branch, or
@@ -49,6 +52,35 @@ const laterPhases = (loaded: LoadedScenario): Array<PhaseReport> =>
 			: { phase: name, status: "fail", reason: "the runner cannot drive this phase yet", expectations: [] };
 	});
 
+const runMarker = (runId: string, scenario: string): OverlayFile => ({
+	path: RUN_MARKER,
+	content: `run: ${runId}\nscenario: ${scenario}\n`,
+	mode: "100644",
+});
+
+const notRun = (reason: string): AgainReport => ({ status: "not run", reason, expectations: [] });
+
+const failedCommit = (reason: string): CommitReport => ({ status: "fail", reason, expectations: [] });
+
+/** Waits for the bot's checks on one commit and judges them. */
+const judgeCommit = (
+	repository: TestRepository,
+	headSha: string,
+	expect: Expectation,
+	deadlineSeconds: number,
+): Effect.Effect<CommitReport, never, ScenarioHost> =>
+	Effect.gen(function* () {
+		const host = yield* ScenarioHost;
+		const worthWaiting = (runs: ReadonlyArray<CheckRunRef>) => onlyUnfinished(expect, headSha, runs);
+		return yield* host.awaitChecks(repository, headSha, `${deadlineSeconds} seconds`, worthWaiting).pipe(
+			Effect.map(({ runs, late }): CommitReport => {
+				const { status, expectations } = evaluateChecks(expect, headSha, runs);
+				return late.length === 0 ? { status, expectations } : { status, expectations, late };
+			}),
+			Effect.catch((error) => Effect.succeed(failedCommit(error.message))),
+		);
+	});
+
 const runOne = (loaded: LoadedScenario, runId: string): Effect.Effect<ScenarioReport, never, ScenarioHost> =>
 	Effect.gen(function* () {
 		const { scenario, repository } = loaded;
@@ -59,32 +91,36 @@ const runOne = (loaded: LoadedScenario, runId: string): Effect.Effect<ScenarioRe
 		}
 		const host = yield* ScenarioHost;
 		const branch = `scenario/${scenario.name}/${runId}`;
+		const signoff = scenario.trigger.signoff ?? true;
 		const opened = yield* Effect.result(
 			host.openRun(repository, {
 				branch,
 				title: scenario.trigger.title,
 				message: scenario.trigger.commitMessage,
-				overlay: loaded.overlay,
-				signoff: scenario.trigger.signoff ?? true,
+				overlay: [...loaded.overlay, runMarker(runId, scenario.name)],
+				signoff,
 			}),
 		);
+		const again = checks.again;
 		if (opened._tag === "Failure") {
-			const failed: PhaseReport = { phase: "checks", status: "fail", reason: opened.failure.message, expectations: [] };
-			return { ...base, phases: [failed, ...laterPhases(loaded)] };
+			const failed: PhaseReport = { phase: "checks", ...failedCommit(opened.failure.message) };
+			const phase = again === undefined ? failed : { ...failed, again: notRun("the pull request was not opened") };
+			return { ...base, phases: [phase, ...laterPhases(loaded)] };
 		}
 		const { prNumber, headSha } = opened.success;
-		const deadline = `${checks.deadlineSeconds ?? DEFAULT_DEADLINE_SECONDS} seconds` as const;
-		const worthWaiting = (runs: ReadonlyArray<CheckRunRef>) => onlyUnfinished(checks.expect, headSha, runs);
-		const verdict = yield* host.awaitChecks(repository, headSha, deadline, worthWaiting).pipe(
-			Effect.map(({ runs, late }): PhaseReport => {
-				const report = evaluateChecks(checks.expect, headSha, runs);
-				return late.length === 0 ? report : { ...report, late };
-			}),
-			Effect.catch((error) =>
-				Effect.succeed<PhaseReport>({ phase: "checks", status: "fail", reason: error.message, expectations: [] }),
-			),
-			Effect.onInterrupt(() => host.closeRun(repository, prNumber, branch)),
-		);
+		const deadlineSeconds = checks.deadlineSeconds ?? DEFAULT_DEADLINE_SECONDS;
+		const judged = Effect.gen(function* () {
+			const first = yield* judgeCommit(repository, headSha, checks.expect, deadlineSeconds);
+			const report: PhaseReport = { phase: "checks", ...first };
+			if (again === undefined) return report;
+			if (first.status === "fail") return { ...report, again: notRun("the first commit failed") };
+			const second = yield* host.pushAgain(repository, { branch, headSha, message: again.commitMessage, signoff }).pipe(
+				Effect.flatMap((pushed) => judgeCommit(repository, pushed.headSha, again.expect, deadlineSeconds)),
+				Effect.catch((error) => Effect.succeed(failedCommit(error.message))),
+			);
+			return { ...report, status: second.status, again: second };
+		});
+		const verdict = yield* judged.pipe(Effect.onInterrupt(() => host.closeRun(repository, prNumber, branch)));
 		const cleanup = yield* host.closeRun(repository, prNumber, branch);
 		return { ...base, phases: [verdict, ...laterPhases(loaded)], cleanup };
 	});

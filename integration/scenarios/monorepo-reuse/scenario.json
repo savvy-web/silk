@@ -1,0 +1,67 @@
+{
+	"name": "monorepo-reuse",
+	"repo": "savvy-web/silk-integration",
+	"trigger": {
+		"_tag": "open-pr",
+		"title": "docs: add a scenario note",
+		"commitMessage": "docs: add a scenario note"
+	},
+	"phases": {
+		"checks": {
+			"_tag": "active",
+			"expect": {
+				"checks": {
+					"Savvy Web": "success",
+					"PR Title": "success",
+					"Conventional Commits": "success",
+					"DCO": "success",
+					"Markdown": "success",
+					"Code Quality": "success",
+					"Build": "success",
+					"Test 1": "success",
+					"Test 2": "success"
+				}
+			},
+			"again": {
+				"commitMessage": "docs: push the same files again",
+				"expect": {
+					"checks": {
+						"Savvy Web": "success",
+						"PR Title": "success",
+						"Conventional Commits": "success",
+						"DCO": "success",
+						"Markdown": "success",
+						"Code Quality": "success",
+						"Build": "success",
+						"Test 1": "success",
+						"Test 2": "success"
+					},
+					"titles": {
+						"Build": "Passed earlier",
+						"Test 1": "Passed earlier",
+						"Test 2": "Passed earlier"
+					},
+					"notTitles": {
+						"PR Title": "Passed earlier",
+						"Conventional Commits": "Passed earlier",
+						"DCO": "Passed earlier",
+						"Markdown": "Passed earlier",
+						"Code Quality": "Passed earlier"
+					}
+				}
+			}
+		},
+		"releasePr": {
+			"_tag": "pending",
+			"reason": "the bot does not handle this phase yet"
+		},
+		"publish": {
+			"_tag": "pending",
+			"reason": "the bot does not handle this phase yet"
+		},
+		"update": {
+			"_tag": "pending",
+			"reason": "the bot does not handle this phase yet"
+		}
+	}
+}

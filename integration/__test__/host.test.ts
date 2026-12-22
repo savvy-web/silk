@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import type { FileChange } from "@effected/github";
-import { CheckRun, CheckRunRef, GitBranch, GitCommit, PullRequest } from "@effected/github";
+import { CheckRun, CheckRunRef, GitBranch, GitCommit, PullRequest, ReportedCheckRunOutput } from "@effected/github";
 import { Effect, Exit, Fiber, Layer } from "effect";
 import { TestClock } from "effect/testing";
 import { DeadlineExpired, HostError, ScenarioHost } from "../src/host.js";
@@ -387,6 +387,150 @@ describe("the extra wait for a check that is not completed", () => {
 			);
 			expect(phase?.status).toBe("pass");
 			expect(reads).toBe(6);
+		}),
+	);
+});
+
+describe("a second push of the same tree", () => {
+	const SECOND_SHA = "d".repeat(40);
+	const PENDING = { _tag: "pending", reason: "later" } as const;
+	const scenario = (signoff: boolean): LoadedScenario => ({
+		scenario: {
+			name: "monorepo-reuse",
+			repo: REPO.fullName,
+			trigger: { _tag: "open-pr", title: "docs: x", commitMessage: "docs: x", signoff },
+			phases: {
+				checks: {
+					_tag: "active",
+					expect: { checks: { "Savvy Web": "success", Build: "success" } },
+					again: {
+						commitMessage: "docs: again",
+						expect: {
+							checks: { "Savvy Web": "success", Build: "success" },
+							titles: { Build: "Passed earlier" },
+						},
+					},
+				},
+				releasePr: PENDING,
+				publish: PENDING,
+				update: PENDING,
+			},
+		},
+		repository: REPO,
+		overlay: [],
+		directory: "/scenarios/monorepo-reuse",
+	});
+
+	const checksOn = (headSha: string, title: string) =>
+		["Savvy Web", "Build"].map(
+			(name, index) =>
+				new CheckRunRef({
+					id: index + 1,
+					name,
+					url: "",
+					status: "completed",
+					headSha,
+					conclusion: "success",
+					output: new ReportedCheckRunOutput({ title, summary: null, annotationsCount: 0 }),
+				}),
+		);
+
+	/** Runs the scenario against a repository whose second commit carries `second`. */
+	const judge = (second: ReadonlyArray<CheckRunRef>, signoff = true) => {
+		const calls = fresh();
+		const resets: Array<[string, string]> = [];
+		const layer = ScenarioHost.layer({ botAppId: BOT_APP_ID, signoff: SIGNOFF, pollInterval: "15 seconds" }).pipe(
+			Layer.provide(
+				Layer.mergeAll(
+					GitBranch.layerTest({
+						sha: () => Effect.succeed(MAIN_SHA),
+						upsert: () => Effect.succeed("created" as never),
+						reset: (name, sha) => Effect.sync(() => void resets.push([name, sha])),
+						delete: () => Effect.void,
+					}),
+					GitCommit.layerTest({
+						get: (sha) =>
+							Effect.succeed({ sha, treeSha: sha === NEW_SHA ? "n".repeat(40) : MAIN_TREE, parents: [] } as never),
+						createTree: () => Effect.succeed("n".repeat(40)),
+						createCommit: (options) =>
+							Effect.sync(() => {
+								calls.commits.push(options);
+								return calls.commits.length === 1 ? NEW_SHA : SECOND_SHA;
+							}),
+					}),
+					PullRequest.layerTest({
+						create: () => Effect.succeed({ number: 7 } as never),
+						update: (() => Effect.succeed({ number: 7 })) as never,
+					}),
+					CheckRun.layerTest({
+						list: (ref) => Effect.succeed(ref === NEW_SHA ? checksOn(NEW_SHA, "Built") : second),
+					}),
+				),
+			),
+		);
+		return Effect.gen(function* () {
+			const fiber = yield* Effect.forkChild(runScenarios([scenario(signoff)], "1"));
+			yield* TestClock.adjust("700 seconds");
+			const report = yield* Fiber.join(fiber);
+			return {
+				calls,
+				resets,
+				report,
+				phase: report.scenarios[0]?.phases[0],
+				markdown: renderMarkdown(report),
+			};
+		}).pipe(Effect.provide(layer));
+	};
+
+	it.effect("commits the first commit's tree on top of it, signed off, and judges that commit's checks", () =>
+		Effect.gen(function* () {
+			const { calls, resets, phase, report, markdown } = yield* judge(checksOn(SECOND_SHA, "Passed earlier"));
+			expect(calls.commits[1]).toEqual({
+				message: `docs: again\n\n${SIGNOFF}`,
+				tree: "n".repeat(40),
+				parents: [NEW_SHA],
+			});
+			expect(resets).toEqual([["scenario/monorepo-reuse/1", SECOND_SHA]]);
+			expect(phase?.status).toBe("pass");
+			expect(phase?.again?.status).toBe("pass");
+			expect(report.failed).toBe(0);
+			expect(markdown).toContain('| checks (again) | Build | title "Passed earlier" | title "Passed earlier" | ✅ |');
+			expect(JSON.stringify(report)).toContain('"again":{"status":"pass"');
+		}),
+	);
+
+	it.effect("leaves the trailer off when the scenario does not sign off", () =>
+		Effect.gen(function* () {
+			const { calls } = yield* judge(checksOn(SECOND_SHA, "Passed earlier"), false);
+			expect(calls.commits[1]?.message).toBe("docs: again");
+		}),
+	);
+
+	it.effect("fails a second commit the bot ran again", () =>
+		Effect.gen(function* () {
+			const { phase, report } = yield* judge(checksOn(SECOND_SHA, "Built"));
+			expect(phase?.status).toBe("fail");
+			expect(phase?.again?.status).toBe("fail");
+			expect(report.failed).toBe(1);
+		}),
+	);
+
+	it.effect("fails a second commit that gets no checks", () =>
+		Effect.gen(function* () {
+			const { phase, report, markdown } = yield* judge([]);
+			expect(phase?.expectations.every((e) => e.ok)).toBe(true);
+			expect(phase?.status).toBe("fail");
+			expect(phase?.again?.status).toBe("fail");
+			expect(phase?.again?.reason).toContain("no result from the bot by 600s");
+			expect(markdown).toContain("- checks (again): fail (DeadlineExpired");
+			expect(report.failed).toBe(1);
+		}),
+	);
+
+	it.effect("does not take the first commit's checks for the second's", () =>
+		Effect.gen(function* () {
+			const { phase } = yield* judge(checksOn(NEW_SHA, "Passed earlier"));
+			expect(phase?.again?.status).toBe("fail");
 		}),
 	);
 });

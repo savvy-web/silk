@@ -88,7 +88,7 @@ export const evaluateChecks = (
 	expect: Expectation,
 	headSha: string,
 	runs: ReadonlyArray<CheckRunRef>,
-): CommitReport & { readonly phase: "checks" } => {
+): CommitReport => {
 	const newest = newestByName(runs.filter((run) => run.headSha === headSha));
 	const expectations: Array<ExpectationResult> = [];
 	for (const [name, expected] of Object.entries(expect.checks)) {
@@ -111,7 +111,7 @@ export const evaluateChecks = (
 			expectations.push({ name, expected: "absent", observed: observedOf(run), ok: false });
 		}
 	}
-	return { phase: "checks", status: expectations.every((e) => e.ok) ? "pass" : "fail", expectations };
+	return { status: expectations.every((e) => e.ok) ? "pass" : "fail", expectations };
 };
 
 /**

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { CheckRunRef } from "@effected/github";
-import { Effect, Layer } from "effect";
+import { Deferred, Effect, Exit, Fiber, Layer } from "effect";
 import type { CloseOutcome, ScenarioHostShape } from "../src/host.js";
 import { DeadlineExpired, HostError, ScenarioHost } from "../src/host.js";
 import type { LoadedScenario } from "../src/load.js";
@@ -260,6 +260,50 @@ describe("a second push", () => {
 			),
 		);
 	});
+});
+
+describe("cleanup when judging does not finish", () => {
+	const phase: Phase = {
+		_tag: "active",
+		expect: { checks: { "Savvy Web": "success" } },
+		again: { commitMessage: "docs: again", expect: { checks: { "Savvy Web": "success" } } },
+	};
+	const scenarios = [loaded("s", "savvy-web/silk-scenario-single", phase)];
+	const closes = (log: ReadonlyArray<string>) => log.filter((line) => line.startsWith("close"));
+	const once = ["close savvy-web/silk-scenario-single scenario/s/1"];
+
+	it.effect("closes the run once when the second push dies", () => {
+		const log: Array<string> = [];
+		return Effect.gen(function* () {
+			const exit = yield* Effect.exit(runScenarios(scenarios, "1"));
+			expect(Exit.hasDies(exit)).toBe(true);
+			expect(closes(log)).toEqual(once);
+		}).pipe(Effect.provide(fakeHost(log, { pushAgain: () => Effect.die(new Error("bug")) })));
+	});
+
+	/** Interrupts the run once `stuck` has been reached, and says what was closed. */
+	const interruptAt = (log: Array<string>, over: (stuck: Effect.Effect<never>) => Partial<ScenarioHostShape>) =>
+		Effect.gen(function* () {
+			const reached = yield* Deferred.make<void>();
+			const stuck = Deferred.succeed(reached, undefined).pipe(Effect.andThen(Effect.never));
+			const fiber = yield* Effect.forkChild(
+				runScenarios(scenarios, "1").pipe(Effect.provide(fakeHost(log, over(stuck)))),
+			);
+			yield* Deferred.await(reached);
+			expect(closes(log)).toEqual([]);
+			yield* Fiber.interrupt(fiber);
+			expect(closes(log)).toEqual(once);
+		});
+
+	it.effect("closes the run once when interrupted during the second push", () =>
+		interruptAt([], (stuck) => ({ pushAgain: () => stuck })),
+	);
+
+	it.effect("closes the run once when interrupted while waiting for the second commit's checks", () =>
+		interruptAt([], (stuck) => ({
+			awaitChecks: (_repo, headSha) => (headSha === SHA2 ? stuck : Effect.succeed({ runs: green, late: [] })),
+		})),
+	);
 });
 
 describe("runIdFrom", () => {

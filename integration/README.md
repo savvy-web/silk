@@ -14,7 +14,7 @@ A scenario is a directory under `scenarios/`:
 A run works like this:
 
 1. Read the repository's current `main`.
-2. Build one commit with the overlay, plus a `.silk-scenario-run` file holding the run id and the scenario's name, through the GitHub API, so GitHub signs it. The bot does not start a lane whose files passed in the last 14 days, and it fingerprints every file of the commit, so this file makes every run's lanes really run. The commit carries a `Signed-off-by` trailer unless the scenario sets `"signoff": false`.
+2. Build one commit with the overlay, plus a `.silk-scenario-run` file holding the run id and the scenario's name, through the GitHub API, so GitHub signs it. The bot does not start a lane that depends on files alone when its files passed in the last 14 days (Quality always runs). It fingerprints every file of the commit, so this file makes every run's lanes really run. The commit carries a `Signed-off-by` trailer unless the scenario sets `"signoff": false`.
 3. Point a fresh branch `scenario/<name>/<run id>` at that commit, and open a pull request into `main`.
 4. Wait for the bot's `Savvy Web` check run on that commit to complete, then up to 30 seconds more for the bot's other checks to complete. When open checks are the only thing short of the expectation, it waits up to 90 seconds beyond that, long enough for the bot's re-check to repair a check GitHub put back to in progress. A check still open after that is judged as it stands. The default deadline is 600 seconds per commit.
 5. Compare every check run the bot App created on that commit with the expectation.

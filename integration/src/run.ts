@@ -74,8 +74,8 @@ const judgeCommit = (
 		const worthWaiting = (runs: ReadonlyArray<CheckRunRef>) => onlyUnfinished(expect, headSha, runs);
 		return yield* host.awaitChecks(repository, headSha, `${deadlineSeconds} seconds`, worthWaiting).pipe(
 			Effect.map(({ runs, late }): CommitReport => {
-				const { status, expectations } = evaluateChecks(expect, headSha, runs);
-				return late.length === 0 ? { status, expectations } : { status, expectations, late };
+				const report = evaluateChecks(expect, headSha, runs);
+				return late.length === 0 ? report : { ...report, late };
 			}),
 			Effect.catch((error) => Effect.succeed(failedCommit(error.message))),
 		);
@@ -120,7 +120,8 @@ const runOne = (loaded: LoadedScenario, runId: string): Effect.Effect<ScenarioRe
 			);
 			return { ...report, status: second.status, again: second };
 		});
-		const verdict = yield* judged.pipe(Effect.onInterrupt(() => host.closeRun(repository, prNumber, branch)));
+		// `onError` covers a defect as well as an interrupt; after it the failure propagates, so the run is closed once.
+		const verdict = yield* judged.pipe(Effect.onError(() => host.closeRun(repository, prNumber, branch)));
 		const cleanup = yield* host.closeRun(repository, prNumber, branch);
 		return { ...base, phases: [verdict, ...laterPhases(loaded)], cleanup };
 	});

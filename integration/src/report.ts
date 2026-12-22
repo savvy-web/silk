@@ -1,7 +1,7 @@
 /**
  * Renders a run report as markdown for a job summary.
  */
-import type { LateCheck } from "./evaluate.js";
+import type { AgainReport, LateCheck, PhaseReport } from "./evaluate.js";
 import { OVERALL_CHECK } from "./host.js";
 import type { RunReport } from "./run.js";
 
@@ -31,10 +31,12 @@ export const renderMarkdown = (report: RunReport): string => {
 	for (const scenario of report.scenarios) {
 		lines.push("", `## ${scenario.scenario} (${scenario.repo})`, "");
 		// A phase's second commit is shown as a part of its own, so its results cannot be read as the first's.
-		const parts = scenario.phases.flatMap((phase) => [
-			{ label: phase.phase as string, part: phase },
-			...(phase.again === undefined ? [] : [{ label: `${phase.phase} (again)`, part: phase.again }]),
-		]);
+		const parts = scenario.phases.flatMap(
+			(phase): Array<{ label: string; part: PhaseReport | AgainReport }> => [
+				{ label: phase.phase, part: phase },
+				...(phase.again === undefined ? [] : [{ label: `${phase.phase} (again)`, part: phase.again }]),
+			],
+		);
 		const rows = parts.flatMap(({ label, part }) =>
 			part.expectations.map(
 				(e) => `| ${label} | ${e.name} | ${cell(e.expected)} | ${cell(e.observed ?? "(nothing)")} | ${icon(e.ok)} |`,

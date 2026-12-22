@@ -26,7 +26,6 @@ describe("evaluateChecks", () => {
 			run("DCO", "success"),
 		]);
 		expect(report.status).toBe("pass");
-		expect(report.phase).toBe("checks");
 		expect(report.expectations.every((e) => e.ok)).toBe(true);
 	});
 

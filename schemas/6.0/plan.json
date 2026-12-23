@@ -505,6 +505,29 @@
 			"description": "What to set up before the operations run, always in this order: runtimes, package manager, install, tools. A part left out is not set up. Every version is exact, except a download's and a build's, which are the plan's own text. At least one part is named. The action refuses a plan that breaks a rule between fields, which this document cannot state: a Biome has major version 2 or later, bats-assert and bats-file need bats-support, a tools list names biome at most once and bats at most once and uses each tool name once, a download's subdirectory needs format tar or zip, a build's env names neither PATH nor SILK_TOOL_PREFIX in any case, no __proto__, and no two names that differ only by case, an install needs a packageManager, a pnpm package manager has major version 12 or later and an npm one major version 11 or later (a pre-release of that major is accepted), an npm or pnpm package manager needs the node runtime, a bun package manager needs the bun runtime at the same version, and a bun package manager takes no integrity.",
 			"minProperties": 1
 		},
+		"PlanTurboCacheEncoded": {
+			"type": "object",
+			"properties": {
+				"api": {
+					"type": "string",
+					"pattern": "^https:\\/\\/[^\\s\\\\/?#@\\u0000-\\u001f\\u007f]+(?:[/?#][^\\s\\\\\\u0000-\\u001f\\u007f]*)?$",
+					"maxLength": 2048,
+					"description": "The cache's address: an https address with no user or password, no whitespace, no control character and no backslash, at most 2048 characters."
+				},
+				"token": {
+					"type": "string",
+					"pattern": "^[\\x21-\\x7e]{1,4096}$",
+					"description": "The token the cache accepts: 1 to 4096 printable ASCII characters with no space."
+				}
+			},
+			"required": [
+				"api",
+				"token"
+			],
+			"additionalProperties": false,
+			"title": "Plan Turbo cache",
+			"description": "Access to Turbo's remote cache for this run."
+		},
 		"PlanCacheEncoded": {
 			"type": "object",
 			"properties": {
@@ -528,6 +551,17 @@
 						"pattern": "^[a-z0-9][a-z0-9._]{0,62}$",
 						"description": "A cache namespace: lower-case letters, digits, dots and underscores, 1 to 63 characters, starting with a letter or digit."
 					}
+				},
+				"restore": {
+					"type": "boolean",
+					"allOf": [
+						{
+							"description": "Default true. False saves under write and restores nothing, so it needs a write and an empty read, which this document does not state."
+						}
+					]
+				},
+				"turbo": {
+					"$ref": "#/$defs/PlanTurboCacheEncoded"
 				}
 			},
 			"required": [
@@ -535,7 +569,52 @@
 			],
 			"additionalProperties": false,
 			"title": "Plan cache",
-			"description": "The namespaces the install's store and the trees of the tools the plan builds are written to and read from. Needs setup.install or a tool of kind build in setup.tools, which this document cannot state, and write or at least one read. A namespace is a name two plans share on purpose, not a boundary: the plan's commands are trusted and can reach the cache."
+			"description": "The namespaces the install's store and the trees of the tools the plan builds are written to and read from, and access to Turbo's remote cache. Names write, at least one read or turbo. A write or a read needs setup.install or a tool of kind build in setup.tools, and restore false needs a write and an empty read, neither of which this document states. A namespace is a name two plans share on purpose, not a boundary: the plan's commands are trusted and can reach the cache."
+		},
+		"ChangesSourceEncoded": {
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"enum": [
+						"changes"
+					],
+					"description": "changes is everything that differs from the checked-out commit after the operations, as one document."
+				}
+			},
+			"required": [
+				"kind"
+			],
+			"additionalProperties": false,
+			"title": "Changes source",
+			"description": "The source of an artifact. Version 1 has only changes, which needs a checkout."
+		},
+		"PlanArtifactEncoded": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": "string",
+					"pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+					"description": "The artifact's name: lower-case letters, digits and dashes, 1 to 64 characters, starting with a letter or digit. Unique within the plan."
+				},
+				"retentionDays": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 90,
+					"description": "Days the artifact is kept: an integer from 1 to 90."
+				},
+				"source": {
+					"$ref": "#/$defs/ChangesSourceEncoded"
+				}
+			},
+			"required": [
+				"name",
+				"retentionDays",
+				"source"
+			],
+			"additionalProperties": false,
+			"title": "Plan artifact",
+			"description": "A document the action makes after the operations and uploads as an artifact of the run."
 		},
 		"RunOperationEncoded": {
 			"type": "object",
@@ -578,7 +657,18 @@
 					},
 					"allOf": [
 						{
-							"description": "Variables added to the command's environment. No name is __proto__."
+							"description": "Variables added to the command's environment. No name is __proto__, and with githubToken none is GITHUB_TOKEN."
+						}
+					]
+				},
+				"githubToken": {
+					"type": "boolean",
+					"enum": [
+						true
+					],
+					"allOf": [
+						{
+							"description": "Gives the command the job's token as GITHUB_TOKEN."
 						}
 					]
 				},
@@ -607,9 +697,13 @@
 			"type": "object",
 			"properties": {
 				"$schema": {
-					"type": "string",
-					"enum": [
-						"https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json"
+					"anyOf": [
+						{
+							"type": "string",
+							"enum": [
+								"https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json"
+							]
+						}
 					],
 					"description": "URL of the JSON Schema document that validates this plan."
 				},
@@ -635,6 +729,19 @@
 						}
 					]
 				},
+				"artifacts": {
+					"type": "array",
+					"minItems": 1,
+					"maxItems": 10,
+					"allOf": [
+						{
+							"description": "What to upload after the operations: 1 to 10 artifacts, their names unique. A changes source needs checkout. Absent means nothing is uploaded."
+						}
+					],
+					"items": {
+						"$ref": "#/$defs/PlanArtifactEncoded"
+					}
+				},
 				"operations": {
 					"type": "array",
 					"description": "The ordered operations, possibly none. Ids are unique within the plan.",
@@ -650,7 +757,7 @@
 			],
 			"additionalProperties": false,
 			"title": "Silk plan",
-			"description": "A plan for the silk-action executor: what to check out, what to set up, and the operations to run, in order."
+			"description": "A plan for the silk-action executor: what to check out, what to set up, the operations to run, in order, and what to upload after them."
 		}
 	}
 }

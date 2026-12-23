@@ -252,7 +252,7 @@ describe("dist/ run as the runner runs it", () => {
 		const TURBO = { api: "https://turbo.example.test", token: TOKEN };
 
 		/** Runs an inline plan whose one operation writes what it sees of Turbo's variables, the token as its length. */
-		const runTurbo = async (plan: { readonly $schema: string; readonly cache?: unknown }) => {
+		const runTurbo = async (plan: { readonly cache?: unknown }) => {
 			const directory = mkdtempSync(join(tmpdir(), "silk-turbo-"));
 			try {
 				const seen = join(directory, "seen");
@@ -269,8 +269,8 @@ describe("dist/ run as the runner runs it", () => {
 			}
 		};
 
-		it("a 6.1 plan with cache.turbo gives a command the variables, and prints the token only to mask it", async () => {
-			const { run, seen } = await runTurbo({ $schema: PlanIdentity.idFor("6.1"), cache: { read: [], turbo: TURBO } });
+		it("a plan with cache.turbo gives a command the variables, and prints the token only to mask it", async () => {
+			const { run, seen } = await runTurbo({ cache: { read: [], turbo: TURBO } });
 			const { main, post } = run;
 			assert.strictEqual(seen, `${TURBO.api} silk ${TOKEN.length}`);
 			assert.deepStrictEqual(
@@ -292,15 +292,15 @@ describe("dist/ run as the runner runs it", () => {
 			]) {
 				assert.notInclude(text, TOKEN);
 			}
-			const result = await resultOf(run, "a 6.1 plan with Turbo access");
+			const result = await resultOf(run, "a plan with Turbo access");
 			assert.strictEqual(result.$schema, ActionIdentity.$id);
 			assert.strictEqual(result.turboCache, true);
 		}, 30_000);
 
-		it("a plan labelled 6.0, which has no turbo, still runs and says none was given", async () => {
-			const { run, seen } = await runTurbo({ $schema: PlanIdentity.idFor("6.0") });
+		it("a plan with no turbo still runs and says none was given", async () => {
+			const { run, seen } = await runTurbo({});
 			assert.strictEqual(seen, "  0");
-			const result = await resultOf(run, "a 6.0 plan");
+			const result = await resultOf(run, "a plan with no Turbo access");
 			assert.strictEqual(result.conclusion, "success");
 			assert.strictEqual(result.turboCache, false);
 		}, 30_000);

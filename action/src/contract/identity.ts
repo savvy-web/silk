@@ -21,52 +21,46 @@ import { HostedSchema } from "@effected/schemastore";
  * (`major.minor`).
  *
  * @remarks
- * Not the hosted document label: the documents are labelled by the Silk
- * release (`6.0`); this is the two-part version a bot and an action negotiate
- * over HTTP, and it moves only when the plan contract does.
+ * Not the hosted document label: that is {@link LABEL}. This is the two-part
+ * version a bot and an action negotiate over HTTP. It stays `1.0` until the
+ * public announcement (`docs/04-contract.md`, Versioning).
  */
-export const PLAN_VERSION = "1.2";
+export const PLAN_VERSION = "1.0";
+
+/**
+ * The one label of every hosted document. The contract is not versioned until
+ * the public announcement: a change rewrites the documents under this label.
+ */
+const LABEL = "6.0";
 
 /**
  * The hosted documents' shared shape: hosted raw in the `savvy-web/silk` repository under
  * `schemas/<version>/<name>.json`, the version directory alone naming the
- * release (`appendVersion: false`). The label is the `major.minor` of the Silk
- * release that last changed the document, so an unchanged document keeps its
- * label. `versions` lists every label the document has had, oldest first; the
- * last is current.
+ * label (`appendVersion: false`).
  */
-const silkSchema = (name: string, versions: ReadonlyArray<string>): HostedSchema =>
+const silkSchema = (name: string): HostedSchema =>
 	HostedSchema.github({
 		repo: "savvy-web/silk",
 		path: "schemas",
 		name,
-		versions,
+		versions: [LABEL],
 		appendVersion: false,
 	});
 
-/** The labels of the plan and action documents, which move together. */
-const PLAN_LABELS: ReadonlyArray<string> = ["6.0", "6.1", "6.2"];
-
 /** The hosted JSON Schema of a plan. */
-export const PlanIdentity: HostedSchema = silkSchema("plan", PLAN_LABELS);
+export const PlanIdentity: HostedSchema = silkSchema("plan");
 
-/**
- * The `$schema` of every plan this build reads, oldest first.
- *
- * @remarks
- * The bot may answer with any plan at or below {@link PLAN_VERSION}, so every
- * listed label is accepted, not the current one alone.
- */
-export const PLAN_SCHEMA_IDS: ReadonlyArray<string> = PLAN_LABELS.map((label) => PlanIdentity.idFor(label));
+/** The `$schema` of every plan this build reads: one, until the contract is versioned. */
+export const PLAN_SCHEMA_IDS: ReadonlyArray<string> = [PlanIdentity.$id];
 
 /**
  * The hosted JSON Schema of what the action sends the bot: an event, or the
  * run result. Both payloads stamp this one identity.
  */
-export const ActionIdentity: HostedSchema = silkSchema("action", PLAN_LABELS);
+export const ActionIdentity: HostedSchema = silkSchema("action");
 
-/** The hosted JSON Schema of the changes document an artifact holds. It first appeared with label `6.2`. */
-export const ChangesIdentity: HostedSchema = silkSchema("changes", ["6.2"]);
+/** The hosted JSON Schema of the changes document an artifact holds. */
+export const ChangesIdentity: HostedSchema = silkSchema("changes");
 
 /** The hosted JSON Schema of a repository's `.config/silk.toml` (`SilkConfig` in `@savvy-web/silk-core`). */
-export const ConfigIdentity: HostedSchema = silkSchema("config", ["6.0"]);
+export const ConfigIdentity: HostedSchema = silkSchema("config");

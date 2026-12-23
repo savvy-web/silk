@@ -2429,7 +2429,7 @@ jobs:
         with:
           plan: |
             {
-              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.1/plan.json",
+              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
               "id": "local-test-cache-save-only",
               "setup": {
                 "runtimes": [{ "name": "node", "version": "26.14.0" }],
@@ -2489,7 +2489,7 @@ jobs:
         with:
           plan: |
             {
-              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.1/plan.json",
+              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
               "id": "local-test-cache-save-only-read",
               "setup": {
                 "runtimes": [{ "name": "node", "version": "26.14.0" }],

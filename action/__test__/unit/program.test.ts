@@ -523,7 +523,7 @@ describe("program", () => {
 		/** A run of one operation per entry of `marks`, each recording the `GITHUB_TOKEN` it saw. */
 		const runRecording = (
 			marks: ReadonlyArray<boolean>,
-			arrangement: Pick<Arrangement, "supplied" | "runner"> = { supplied: WITH_TOKEN },
+			arrangement: Pick<Arrangement, "supplied" | "runner" | "onSecret"> = { supplied: WITH_TOKEN },
 		) =>
 			Effect.scoped(
 				Effect.gen(function* () {
@@ -563,7 +563,13 @@ describe("program", () => {
 		it.live("an empty token input warns once, naming the operation, which still runs without it", () =>
 			Effect.gen(function* () {
 				const masked: Array<string> = [];
-				const { exit, seen, lines } = yield* runRecording([false, true], { supplied: { ...INLINE, token: "" } });
+				const onSecret = (value: string) => {
+					masked.push(value);
+				};
+				const { exit, seen, lines } = yield* runRecording([false, true], {
+					supplied: { ...INLINE, token: "" },
+					onSecret,
+				});
 				assert.isTrue(Exit.isSuccess(exit), Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "");
 				assert.deepStrictEqual(seen, ["unset", "unset"]);
 				assert.deepStrictEqual(warnings(lines), [
@@ -573,6 +579,7 @@ describe("program", () => {
 				const inherited = yield* runRecording([true], {
 					supplied: { ...INLINE, token: "" },
 					runner: { GITHUB_TOKEN: "the-jobs-own" },
+					onSecret,
 				});
 				assert.deepStrictEqual(inherited.seen, ["the-jobs-own"]);
 				assert.deepStrictEqual(masked, []);
@@ -617,12 +624,13 @@ describe("program", () => {
 		it.live("the token is in no log line, output, event or result, at Debug too", () =>
 			Effect.gen(function* () {
 				// A command that succeeds, one that fails, and one that cannot start.
+				// The first is the control that the command was given a token: without one it would not succeed.
 				const cases = [
-					tokenOp("a", 'test -n "$GITHUB_TOKEN"', true),
-					tokenOp("a", "exit 1", true),
-					tokenOp("a", "true", true, "no-such-directory"),
-				];
-				for (const operation of cases) {
+					[tokenOp("a", 'test -n "$GITHUB_TOKEN"', true), "success"],
+					[tokenOp("a", "exit 1", true), "failure"],
+					[tokenOp("a", "true", true, "no-such-directory"), "failure"],
+				] as const;
+				for (const [operation, conclusion] of cases) {
 					for (const supplied of [WITH_TOKEN, { ...DISPATCHED, token: JOB_TOKEN }]) {
 						const masked: Array<string> = [];
 						const { lines, outputs, events, exit } = yield* runProgram({
@@ -635,6 +643,13 @@ describe("program", () => {
 						});
 						// The controls: the run had the token, logged at Debug and published a result and an event.
 						assert.deepStrictEqual(masked, [JOB_TOKEN]);
+						const published = JSON.parse(outputs.sets.filter((entry) => entry.name === "result").at(-1)?.value ?? "{}");
+						assert.deepStrictEqual(
+							(published as { readonly operations: ReadonlyArray<{ conclusion: string }> }).operations.map(
+								(each) => each.conclusion,
+							),
+							[conclusion],
+						);
 						assert.isTrue(lines.some(isDebugInputs));
 						assert.isNotEmpty(outputs.sets);
 						assert.isNotEmpty(outputs.summaries);

@@ -168,7 +168,7 @@ describe("PlanSource.layerRemote", () => {
 			assert.strictEqual(exit._tag, "Success");
 			assert.strictEqual(sent.length, 1);
 			assert.strictEqual(sent[0]?.url, `${API_URL}/plans/pln_1`);
-			assert.strictEqual(sent[0]?.headers["silk-plan-version"], "1.2");
+			assert.strictEqual(sent[0]?.headers["silk-plan-version"], "1.0");
 			assert.strictEqual(sent[0]?.headers.authorization, `Bearer ${ISSUED}`);
 			assert.strictEqual(sent[0]?.headers.accept, "application/json");
 			assert.deepStrictEqual(audiences, [API_URL]);
@@ -394,15 +394,6 @@ describe("PlanSource.layerRemote", () => {
 			assert.strictEqual(error.reason, "unsupported-version");
 			assert.include(error.message, PlanIdentity.$id);
 			assert.include(error.message, "Update the action");
-		}),
-	);
-
-	it.effect("remote: a plan labelled 6.0 resolves", () =>
-		Effect.gen(function* () {
-			const $schema = PlanIdentity.idFor("6.0");
-			const { exit } = yield* resolveRemote([ok(planJson({ $schema }))]);
-			assert.strictEqual(exit._tag, "Success");
-			if (exit._tag === "Success") assert.strictEqual(exit.value.$schema, $schema);
 		}),
 	);
 

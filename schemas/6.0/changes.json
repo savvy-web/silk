@@ -1,6 +1,6 @@
 {
 	"$schema": "http://json-schema.org/draft-07/schema#",
-	"$id": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.2/changes.json",
+	"$id": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/changes.json",
 	"$ref": "#/$defs/ChangesDocumentEncoded",
 	"$defs": {
 		"ChangesDocumentEncoded": {
@@ -9,7 +9,7 @@
 				"$schema": {
 					"type": "string",
 					"enum": [
-						"https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.2/changes.json"
+						"https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/changes.json"
 					],
 					"description": "URL of the JSON Schema document that validates this document."
 				},

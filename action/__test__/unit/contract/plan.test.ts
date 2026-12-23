@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
-import { PLAN_SCHEMA_IDS, PlanIdentity } from "../../../src/contract/identity.js";
+import { PlanIdentity } from "../../../src/contract/identity.js";
 import type { IssuePath } from "../../../src/contract/plan.js";
 import * as planContract from "../../../src/contract/plan.js";
 import {
@@ -175,22 +175,23 @@ describe("setup and cache", () => {
 	const index = (at: number) => ({ _tag: "Index", index: at }) as const;
 	const other = (name: string) => ({ _tag: "Other", name }) as const;
 
-	for (const id of PLAN_SCHEMA_IDS) {
-		it.effect(`decodes a plan labelled ${id}`, () =>
+	it.effect("decodes a plan labelled 6.0", () =>
+		Effect.gen(function* () {
+			assert.include(PlanIdentity.$id, "/schemas/6.0/plan.json");
+			const plan = yield* decodePlan({ ...valid, setup: setupFull, $schema: PlanIdentity.$id });
+			assert.strictEqual(plan.$schema, PlanIdentity.$id);
+		}),
+	);
+
+	for (const label of ["6.1", "6.2", "7.0"]) {
+		it.effect(`refuses a plan labelled ${label}`, () =>
 			Effect.gen(function* () {
-				const plan = yield* decodePlan({ ...valid, setup: setupFull, $schema: id });
-				assert.strictEqual(plan.$schema, id);
+				const $schema = PlanIdentity.$id.replace(/\/schemas\/[^/]+\//, `/schemas/${label}/`);
+				assert.include($schema, `/schemas/${label}/plan.json`);
+				assert.deepStrictEqual(yield* refusedAt({ ...valid, setup: setupFull, $schema }), [[key("$schema")]]);
 			}),
 		);
 	}
-
-	it.effect("refuses a plan labelled with a version that is not listed", () =>
-		Effect.gen(function* () {
-			const $schema = PlanIdentity.$id.replace(/\/schemas\/[^/]+\//, "/schemas/7.0/");
-			assert.include($schema, "/schemas/7.0/plan.json");
-			assert.deepStrictEqual(yield* refusedAt({ ...valid, setup: setupFull, $schema }), [[key("$schema")]]);
-		}),
-	);
 
 	const turbo = { api: "https://cache.savvyweb.systems", token: "secret-token" };
 
@@ -1316,15 +1317,13 @@ describe("githubToken and artifacts", () => {
 		}),
 	);
 
-	for (const label of ["6.0", "6.1"]) {
-		it.effect(`decodes a ${label} plan, which names neither`, () =>
-			Effect.gen(function* () {
-				const plan = yield* decodePlan({ ...valid, $schema: PlanIdentity.idFor(label) });
-				assert.isUndefined(plan.artifacts);
-				assert.isUndefined(plan.operations[0]?.githubToken);
-			}),
-		);
-	}
+	it.effect("decodes a plan which names neither", () =>
+		Effect.gen(function* () {
+			const plan = yield* decodePlan(valid);
+			assert.isUndefined(plan.artifacts);
+			assert.isUndefined(plan.operations[0]?.githubToken);
+		}),
+	);
 
 	it("knows every new key", () => {
 		for (const name of ["githubToken", "artifacts", "name", "retentionDays", "source", "kind"]) {

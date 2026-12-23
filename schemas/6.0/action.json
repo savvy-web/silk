@@ -21,9 +21,10 @@
 						"plan",
 						"checkout",
 						"setup",
-						"operations"
+						"operations",
+						"artifacts"
 					],
-					"description": "The phase: plan, checkout, setup or operations."
+					"description": "The phase: plan, checkout, setup, operations or artifacts."
 				},
 				"conclusion": {
 					"type": "string",
@@ -141,6 +142,14 @@
 						}
 					]
 				},
+				"turboCache": {
+					"type": "boolean",
+					"allOf": [
+						{
+							"description": "Whether the plan gave access to Turbo's remote cache. Absent when the run does not say."
+						}
+					]
+				},
 				"setup": {
 					"type": "object",
 					"properties": {
@@ -246,7 +255,7 @@
 										"miss",
 										"off"
 									],
-									"description": "How the cache served the install: exact (the store of this very key), partial (any other hit: an older store of the same identity, as after a lockfile change, or one from another namespace, or a hit the service did not name), miss (nothing restored, and also a restore that failed or a store that could not be placed because HOME is not set), or off when the plan named no cache."
+									"description": "How the cache served the install: exact (the store of this very key), partial (any other hit: an older store of the same identity, as after a lockfile change, or one from another namespace, or a hit the service did not name), miss (nothing restored, and also a restore that failed or a store that could not be placed because HOME is not set), or off when nothing was asked to be restored: the plan named no namespace to cache in, or said not to restore."
 								}
 							},
 							"required": [
@@ -427,7 +436,7 @@
 													"miss",
 													"off"
 												],
-												"description": "What the cache answered: hit (an entry was restored, even when it then failed its check and was built again), miss (it was asked and gave nothing, or failed) or off (it was not asked: the plan has no cache, or the tree was already on the runner)."
+												"description": "What the cache answered: hit (an entry was restored, even when it then failed its check and was built again), miss (it was asked and gave nothing, or failed) or off (no restore was asked for: the plan names no namespace to cache in or said not to restore, or the tree was already on the runner)."
 											}
 										},
 										"required": [
@@ -461,6 +470,51 @@
 					"items": {
 						"$ref": "#/$defs/OperationResultEncoded"
 					}
+				},
+				"artifacts": {
+					"type": "array",
+					"minItems": 1,
+					"maxItems": 10,
+					"allOf": [
+						{
+							"description": "The artifacts that were uploaded. Absent when the plan named none or none was uploaded."
+						}
+					],
+					"items": {
+						"type": "object",
+						"properties": {
+							"name": {
+								"type": "string",
+								"pattern": "^[a-z0-9][a-z0-9-]{0,63}-[1-9][0-9]*$",
+								"description": "The name it was uploaded under: the artifact's name from the plan, a dash and the run attempt."
+							},
+							"id": {
+								"type": "integer",
+								"minimum": 0,
+								"maximum": 9007199254740991,
+								"description": "GitHub's id of the artifact."
+							},
+							"digest": {
+								"type": "string",
+								"pattern": "^[0-9a-f]{64}$",
+								"description": "The SHA-256 of the document's bytes, as 64 lower-case hex characters."
+							},
+							"size": {
+								"type": "integer",
+								"minimum": 0,
+								"maximum": 9007199254740991,
+								"description": "The size of the document in bytes, not of the stored artifact."
+							}
+						},
+						"required": [
+							"name",
+							"id",
+							"digest",
+							"size"
+						],
+						"additionalProperties": false,
+						"description": "An artifact that was uploaded."
+					}
 				}
 			},
 			"required": [
@@ -472,7 +526,7 @@
 			],
 			"additionalProperties": false,
 			"title": "Silk run result",
-			"description": "The result of a silk-action run: the phases and operations that ran, each with a conclusion, exit code and duration. It carries no command output.\nhttps://github.com/savvy-web/silk-action"
+			"description": "The result of a silk-action run: the phases and operations that ran, each with a conclusion, exit code and duration. It carries no command output and no file content.\nhttps://github.com/savvy-web/silk-action"
 		},
 		"EventEnvelopeEncoded": {
 			"type": "object",

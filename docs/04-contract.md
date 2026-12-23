@@ -6,31 +6,32 @@ Three JSON documents cross this action's boundary:
 - the **events** the action posts back while the plan runs,
 - the **result** of the run, which is also the `result` output and the body of the last event.
 
-Each is an Effect Schema in `src/contract/`, published as a JSON Schema document under `schemas/`. This page says what is in them, where the documents live, what the bot must serve, and how the contract changes. The action has been released since 6.0.0, so the contract changes by version (see [Versioning](#versioning)).
+Each is an Effect Schema in `src/contract/`, published as a JSON Schema document under `schemas/`. This page says what is in them, where the documents live, what the bot must serve, and how the contract changes. The contract is not versioned yet: every document is labelled `6.0` and changes in place (see [Versioning](#versioning)).
 
 ## The pieces
 
 | Path | Role |
 | --- | --- |
-| `src/contract/identity.ts` | `PlanIdentity`, `ActionIdentity` and `ConfigIdentity` (each a `HostedSchema`: where the document lives and which version is current), and `PLAN_VERSION`. |
+| `src/contract/identity.ts` | `PlanIdentity`, `ActionIdentity`, `ChangesIdentity` and `ConfigIdentity` (each a `HostedSchema`: where the document lives and its label), and `PLAN_VERSION`. |
 | `src/contract/plan.ts` | `Plan`, and `decodePlan`, the strict decoder. |
 | `src/contract/setup.ts` | The `setup` and `cache` sections of a plan, and the patterns the result reuses. |
 | `src/contract/event.ts` | `EventEnvelope`. |
 | `src/contract/result.ts` | `RunResult`, and `emptyResult`, the baseline that says nothing ran. |
 | `schemastore.config.ts` | The config `effected schema` reads: one entry per document, each `hosted` by its identity. The action document is the union of `EventEnvelope` and `RunResult`; the config document is `SilkConfig` from `@savvy-web/silk-core`. |
-| `schemas/6.0/`, `schemas/6.1/` | The committed documents. The current ones are `6.1/plan.json`, `6.1/action.json` and `6.0/config.json`; the `6.0` plan and action documents stay as published. Generated; never hand-edited. |
+| `schemas/6.0/` | The committed documents: `plan.json`, `action.json`, `changes.json` and `config.json`. Generated; never hand-edited. |
 
 ## Where a payload names its document
 
-Every payload carries `$schema`, the URL of the document that validates it. A document is labelled by the `major.minor` of the Silk release that last changed it, so an unchanged document keeps its label. The current URLs are:
+Every payload carries `$schema`, the URL of the document that validates it. Every document has one label, `6.0`, until the public announcement. The URLs are:
 
 ```text
-https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.1/plan.json
-https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.1/action.json
+https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json
+https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/action.json
+https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/changes.json
 https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/config.json
 ```
 
-`plan.json` validates a plan. `action.json` validates what the action sends: an event, or the run result (both stamp the same `$schema`, and the `run-finished` event carries the result inside it). `config.json` validates a repository's `.config/silk.toml`. The action reads a plan that names the `6.0` or the `6.1` plan document, and everything it sends names the `6.1` action document (see [Versioning](#versioning)).
+`plan.json` validates a plan. `action.json` validates what the action sends: an event, or the run result (both stamp the same `$schema`, and the `run-finished` event carries the result inside it). `config.json` validates a repository's `.config/silk.toml`. `changes.json` validates the document in an artifact of the run. The action reads a plan that names the plan document above and no other, and everything it sends names the action document above.
 
 Each identity is declared once and read twice. The payload asserts the identity's `$id` as `$schema`, as a literal, so a payload can only name the document that validates it. `schemastore.config.ts` hands the same value to the schema command as `hosted`. The document's `$id`, its path (`schemas/<version>/<name>.json`) and the URL in every payload derive from that one value.
 
@@ -42,7 +43,7 @@ Documents are closed: `additionalProperties` is `false` on every object, so a pa
 
 ```json
 {
-  "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.1/plan.json",
+  "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
   "id": "pln_01JEXAMPLE",
   "checkout": {
     "ref": "refs/pull/128/head",
@@ -64,7 +65,7 @@ Documents are closed: `additionalProperties` is `false` on every object, so a pa
 
 | Field | Required | Rule |
 | --- | --- | --- |
-| `$schema` | yes | The `$id` of the `6.0` or the `6.1` plan document. Any other string is refused as an unsupported version. A plan that uses `cache.turbo` or `cache.restore` is labelled `6.1` (see [Versioning](#versioning)). |
+| `$schema` | yes | The `$id` of the `6.0` plan document. Any other string is refused as an unsupported version (see [Versioning](#versioning)). |
 | `id` | yes | A non-empty string. With `plan-id`, it must equal the id that was asked for. |
 | `checkout` | no | Absent means no checkout and an empty workspace. |
 | `checkout.ref` | yes | Matches `^refs/.+`: `refs/heads/...`, `refs/tags/...` or `refs/pull/<n>/head`. |
@@ -538,7 +539,7 @@ The action posts events as work happens, so the bot can move a check while the r
 
 ```json
 {
-  "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.1/action.json",
+  "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/action.json",
   "planId": "pln_01JEXAMPLE",
   "sequence": 1,
   "at": 1765238400000,
@@ -579,7 +580,7 @@ The same document is the `result` output, the `result` field of the `run-finishe
 
 ```json
 {
-  "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.1/action.json",
+  "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/action.json",
   "planId": "pln_01JEXAMPLE",
   "conclusion": "failure",
   "phases": [
@@ -623,7 +624,7 @@ Both routes live under `api-url`, which must be `https` (plain `http` only for `
 
 | Request | Headers the action sends | Answer |
 | --- | --- | --- |
-| `GET {api-url}/plans/{plan-id}` | `Authorization`, `Accept: application/json`, `silk-plan-version: 1.1` | `200` with the plan. `404`: no such plan. `409`: the work cannot be expressed at the version the action sent. Any other non-2xx status, including `401` and `403`, is a refusal. |
+| `GET {api-url}/plans/{plan-id}` | `Authorization`, `Accept: application/json`, `silk-plan-version: 1.0` | `200` with the plan. `404`: no such plan. `409`: the work cannot be expressed at the version the action sent. Any other non-2xx status, including `401` and `403`, is a refusal. |
 | `POST {api-url}/plans/{plan-id}/events` | `Authorization`, `Content-Type: application/json` | `204`. The action accepts any 2xx. |
 
 How the action treats the answers:
@@ -649,13 +650,21 @@ The bot reads the run id and the attempt from the token, not from a body. Every 
 
 ## Versioning
 
-The bot and the action deploy independently, and a client's `silk.yml` pins the action by tag. So:
+**The contract is not versioned yet.** The action is in a soft launch. Every hosted document is labelled `6.0`, and a change to the contract rewrites the `6.0` document in place. So the label does not promise that a document stays the same. Labels are kept from the public announcement on.
 
-- The action sends the highest plan version it understands with every plan request, in `silk-plan-version` (`major.minor`, currently `1.1`). The version is `PLAN_VERSION` in `src/contract/identity.ts`. It is the two-part version the two sides negotiate over HTTP; the document labels (`6.0`, `6.1`) are separate.
-- The bot answers with a plan at or below that version, or refuses with `409` when the work cannot be expressed for it. The action then fails with a message that says to update the action. This is the one rule for every version.
-- Two plan documents exist, and this build reads both: a plan whose `$schema` names `6.0` (plan version `1.0`) or `6.1` (plan version `1.1`), and no other. `6.1` adds `cache.restore` and `cache.turbo`. The action decodes both labels with one schema, but the published `6.0` plan document refuses the new fields, so a bot must label a plan that uses `cache.turbo` or `cache.restore` `6.1`. A build that sends a newer version must also accept every earlier label of the same major before it ships; `__test__/unit/contract/identity.test.ts` pins the labels and fails when one is added.
-- Events and results name the current action document, `6.1`, whatever label the plan had, and a result carries `turboCache`. The documents are closed, so a bot that validates what the action sends must read `6.1` before it receives it.
-- Adding an optional section (for example `setup` or `cache`) is a minor version. Removing or changing a field is a major version and a new hosted document.
+Until then:
+
+- The action sends `silk-plan-version: 1.0` with every plan request. The version is `PLAN_VERSION` in `src/contract/identity.ts`. It is the two-part version the two sides negotiate over HTTP, and it is separate from the document label.
+- The bot answers with a plan the action can read, or refuses with `409` when it cannot express the work. The action then fails with a message that says to update the action.
+- The action reads one plan document, `6.0`. A `$schema` naming any other document is refused.
+- Events and results name the `6.0` action document. The documents are closed, so a bot that validates what the action sends must read the current document before a new build sends it something new.
+- Release `6.1.0` of the action sends `silk-plan-version: 1.1`, reads a plan labelled `6.0`, and names a `6.1` action document that this repository no longer holds. A bot that serves it accepts events labelled `6.1` as well.
+
+At the public announcement:
+
+- `drift: "open"` is removed from every entry of `schemastore.config.ts`, so a published label can no longer change its contract (see [`drift`](#drift-the-lifecycle-switch)).
+- A contract change then adds a label in `src/contract/identity.ts`, and the earlier document stays as published. An added optional section is a minor version. A removed or changed field is a major version.
+- `PLAN_VERSION` then moves with the plan contract. A build that sends a newer version must also read every earlier plan label of the same major.
 
 ## The commands
 
@@ -672,18 +681,18 @@ Both are the `effected schema` command from [`@effected/plugin`](https://github.
 
 ## `drift`: the lifecycle switch
 
-`drift: "open"` on an entry of `schemastore.config.ts` lets its current document regenerate in place through any change, contract included. That is right only while no consumer can have fetched the label, so an entry may carry the key while a new label is unreleased, and loses it when that label ships. No entry has it now: `6.1` (`plan` and `action`) and `6.0` (`config`) are published. A label that is no longer the newest is never regenerated.
+`drift: "open"` on an entry of `schemastore.config.ts` lets its document regenerate in place through any change, contract included. Every entry has it until the public announcement (see [Versioning](#versioning)).
 
-An entry without the key falls under the default `"semantic"` rules, as all three entries do now. A published label never changes its contract in place. A contract change (anything a validator asserts, including `default`, `examples`, `readOnly` and `writeOnly`) makes `build` and `check` exit `1` and write nothing, naming the label to bump to (`needs a version bump`). An annotation-only change, such as a `description` edit, still rewrites the file in place. The response to drift is a version bump, never `--force`:
+An entry without the key falls under the default `"semantic"` rules. A published label then never changes its contract in place. A contract change (anything a validator asserts, including `default`, `examples`, `readOnly` and `writeOnly`) makes `build` and `check` exit `1` and write nothing, naming the label to bump to (`needs a version bump`). An annotation-only change, such as a `description` edit, still rewrites the file in place. The response to drift is then a version bump, never `--force`:
 
-1. Append the suggested label to the labels in `src/contract/identity.ts`. `PLAN_LABELS` is the list of the plan and the action document, which move together: appending to it gives both a new document, even the one that did not change. The config document has its own list, in `ConfigIdentity`. The newest label is current. The previous one becomes a **frozen** file the command verifies on every run (it exists and declares its derived `$id`) and never regenerates.
-2. When the plan contract changed, raise `PLAN_VERSION` in the same file, and update `__test__/unit/contract/identity.test.ts`, which pins the labels and the version.
+1. Append the suggested label to the document's labels in `src/contract/identity.ts`. The plan and the action document move together. The newest label is current. The previous one becomes a **frozen** file the command verifies on every run (it exists and declares its derived `$id`) and never regenerates.
+2. When the plan contract changed, raise `PLAN_VERSION` in the same file, add the new plan `$schema` to `PLAN_SCHEMA_IDS`, and update `__test__/unit/contract/identity.test.ts`, which pins the label and the version.
 3. Run `pnpm schema:build` and commit the new documents beside the old ones. Payloads now carry the new `$id`.
 
 ## When the check goes red
 
 - **`would write (annotations|contract)`**: the committed document is stale. If the schema changed on purpose, run `pnpm schema:build` and commit. If it changed by accident, such as a field renamed in a refactor or a type widened, revert it.
-- **`needs a version bump`**: the contract moved on a published label. Bump the version as above.
+- **`needs a version bump`**: the contract moved on a label that may not change. This cannot happen while every entry has `drift: "open"`.
 - **A gate failure** (a lint warning or an ajv strict-mode finding): the document would be broken for the editors it serves. `--force` does not override it; fix the schema.
 
 Never hand-edit a committed document to make the check pass. Comparison is by parsed content, so a formatter reflowing the committed JSON is not drift.

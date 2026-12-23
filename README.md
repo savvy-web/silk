@@ -21,7 +21,7 @@ Upgrading from the separate `savvy-web/systems` and `silk-action` releases (5.x 
 
 A GitHub Action that carries out a plan on a runner. The Savvy Web bot dispatches a workflow with a plan id. The action fetches the plan from the bot, optionally checks out the plan's commit, sets up what the plan names (runtimes, a package manager, the dependency install and its cache, Biome, BATS, tools the plan describes and tools the plan builds), runs the plan's shell commands in order, and reports the results back to the bot.
 
-**The action is released.** Its first release was 6.0.0, and `savvy-web/silk@v6` follows the newest 6.x. The contract (the plan, the events and the result) changes by version: see [docs/04-contract.md](./docs/04-contract.md#versioning).
+**The action is released.** Its first release was 6.0.0, and `savvy-web/silk@v6` follows the newest 6.x. The contract (the plan, the events and the result) is not versioned yet and stays at `6.0` until the public announcement: see [docs/04-contract.md](./docs/04-contract.md#versioning).
 
 ### How it runs
 

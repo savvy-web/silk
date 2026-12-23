@@ -19,14 +19,12 @@
  * The config composes no layers; the command supplies the engine and the
  * platform.
  *
- * No entry sets `drift`, so all four fall under the default `"semantic"`
- * rules: their current labels are published. A contract change at the current
- * label is DRIFT, and the command refuses every write (exit 1) and names the
- * label to bump to. The response is to append that label in
- * `src/contract/identity.ts`; the previous label becomes a frozen file the
- * command verifies on every run but never regenerates. `drift: "open"`
- * (regenerate in place) is only for a label nobody has fetched. Never
- * `--force` a schema consumers pin. See `docs/04-contract.md`.
+ * Every entry sets `drift: "open"`, until the action's public announcement. The action is in a soft launch and the
+ * contract is not versioned yet: every document stays at label `6.0` and a change regenerates it in place, contract
+ * changes included. Without the key the default `"semantic"` rules would refuse such a change and name a label to
+ * bump to. At the announcement the key is removed from every entry, so a published label never changes its contract
+ * again, and `src/contract/identity.ts` starts to gain labels and to move `PLAN_VERSION`. See
+ * `docs/04-contract.md`.
  *
  * `name` is the config's own identity (the base name of its catalog slice).
  *
@@ -55,9 +53,9 @@ export default defineConfig({
 	name: "silk",
 	outputDir: "../schemas",
 	schemas: {
-		[PlanIdentity.name]: { schema: Plan, hosted: PlanIdentity },
-		[ActionIdentity.name]: { schema: ActionPayload, hosted: ActionIdentity },
-		[ChangesIdentity.name]: { schema: ChangesDocument, hosted: ChangesIdentity },
-		[ConfigIdentity.name]: { schema: SilkConfig, hosted: ConfigIdentity },
+		[PlanIdentity.name]: { schema: Plan, hosted: PlanIdentity, drift: "open" },
+		[ActionIdentity.name]: { schema: ActionPayload, hosted: ActionIdentity, drift: "open" },
+		[ChangesIdentity.name]: { schema: ChangesDocument, hosted: ChangesIdentity, drift: "open" },
+		[ConfigIdentity.name]: { schema: SilkConfig, hosted: ConfigIdentity, drift: "open" },
 	},
 });

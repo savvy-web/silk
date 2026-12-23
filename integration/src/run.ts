@@ -114,7 +114,8 @@ const runOne = (loaded: LoadedScenario, runId: string): Effect.Effect<ScenarioRe
 			const report: PhaseReport = { phase: "checks", ...first };
 			if (again === undefined) return report;
 			if (first.status === "fail") return { ...report, again: notRun("the first commit failed") };
-			const second = yield* host.pushAgain(repository, { branch, headSha, message: again.commitMessage, signoff }).pipe(
+			const push = { branch, headSha, message: again.commitMessage, overlay: loaded.overlayAgain, signoff };
+			const second = yield* host.pushAgain(repository, push).pipe(
 				Effect.flatMap((pushed) => judgeCommit(repository, pushed.headSha, again.expect, deadlineSeconds)),
 				Effect.catch((error) => Effect.succeed(failedCommit(error.message))),
 			);

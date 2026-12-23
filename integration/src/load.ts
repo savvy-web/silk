@@ -1,5 +1,6 @@
 /**
- * Reads scenario directories: `<dir>/<name>/scenario.json` and the `files/` overlay beside it.
+ * Reads scenario directories: `<dir>/<name>/scenario.json` and the `files/` and `files-again/` overlays
+ * beside it.
  */
 import { Data, Effect, FileSystem } from "effect";
 import type { TestRepository } from "./repos.js";
@@ -7,7 +8,7 @@ import { RepositoryRefused, resolveTestRepository } from "./repos.js";
 import type { Scenario } from "./scenario.js";
 import { decodeScenario } from "./scenario.js";
 
-/** One file the run's commit adds or replaces, by path relative to the repository root. */
+/** One file a run's commit adds or replaces, by path relative to the repository root. */
 export interface OverlayFile {
 	readonly path: string;
 	readonly content: string;
@@ -17,11 +18,13 @@ export interface OverlayFile {
 /** The file the runner adds to every run's commit, so no run's files have been seen before. No overlay may have it. */
 export const RUN_MARKER = ".silk-scenario-run";
 
-/** A decoded scenario with its resolved repository and overlay. */
+/** A decoded scenario with its resolved repository and overlays. */
 export interface LoadedScenario {
 	readonly scenario: Scenario;
 	readonly repository: TestRepository;
 	readonly overlay: ReadonlyArray<OverlayFile>;
+	/** What the checks phase's second commit changes; empty when it commits the same tree again. */
+	readonly overlayAgain: ReadonlyArray<OverlayFile>;
 	readonly directory: string;
 }
 
@@ -54,6 +57,9 @@ const readOverlay = (
 		return files;
 	}).pipe(Effect.mapError((cause) => new ScenarioLoadError({ scenario: name, reason: String(cause) })));
 
+const hasRunMarker = (overlay: ReadonlyArray<OverlayFile>): boolean =>
+	overlay.some((file) => file.path === RUN_MARKER || file.path.startsWith(`${RUN_MARKER}/`));
+
 /** Loads every scenario under `dir`, or only those named in `only`. */
 export const loadScenarios = (
 	dir: string,
@@ -84,13 +90,22 @@ export const loadScenarios = (
 				);
 				const repository = yield* resolveTestRepository(scenario.repo);
 				const overlay = yield* readOverlay(fs, `${directory}/files`, name);
-				if (overlay.some((file) => file.path === RUN_MARKER || file.path.startsWith(`${RUN_MARKER}/`))) {
+				const overlayAgain = yield* readOverlay(fs, `${directory}/files-again`, name);
+				const marked = hasRunMarker(overlay) ? "files" : hasRunMarker(overlayAgain) ? "files-again" : undefined;
+				if (marked !== undefined) {
 					return yield* new ScenarioLoadError({
 						scenario: name,
-						reason: `files/${RUN_MARKER} is the runner's own file`,
+						reason: `${marked}/${RUN_MARKER} is the runner's own file`,
 					});
 				}
-				return { scenario, repository, overlay, directory };
+				const checks = scenario.phases.checks;
+				if (overlayAgain.length > 0 && (checks._tag !== "active" || checks.again === undefined)) {
+					return yield* new ScenarioLoadError({
+						scenario: name,
+						reason: "files-again/ needs a checks phase with again, or nothing would push it",
+					});
+				}
+				return { scenario, repository, overlay, overlayAgain, directory };
 			}),
 		);
 	});

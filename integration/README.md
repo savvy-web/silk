@@ -10,6 +10,7 @@ A scenario is a directory under `scenarios/`:
 
 - `scenario.json` names the test repository, how the run starts (today, opening a pull request), and what each phase must produce.
 - `files/` holds the files the run's commit adds to the repository, at the paths they take there. `.silk-scenario-run` is the runner's own: a scenario with that path fails to load.
+- `files-again/`, optional, holds the files the second commit of [Pushing again](#pushing-again) adds or replaces, with the same rule. A scenario with such files and no `again` in its `checks` phase fails to load, since nothing would push them.
 
 A run works like this:
 
@@ -34,7 +35,7 @@ The runner never retries a scenario to get a pass, and never merges anything.
 
 ## Pushing again
 
-An active `checks` phase may take `again: { "commitMessage": ..., "expect": ... }`. Once the first commit passes, the runner commits the same tree on top of it, through the API with the same signoff rule, moves the pull request's branch to it, and waits for and judges that commit's checks the same way. If the first commit fails, the second is not pushed and the report says it was not run. A second commit that gets no checks fails. In the report its rows and lines are labelled `checks (again)`, and in the JSON they are under the phase's `again`.
+An active `checks` phase may take `again: { "commitMessage": ..., "expect": ... }`. Once the first commit passes, the runner commits on top of it the same tree, or that tree with the files of `files-again/` when the scenario has them, through the API with the same signoff rule, moves the pull request's branch to it, and waits for and judges that commit's checks the same way. If the first commit fails, the second is not pushed and the report says it was not run. A second commit that gets no checks fails. In the report its rows and lines are labelled `checks (again)`, and in the JSON they are under the phase's `again`.
 
 ## Expectations
 
@@ -47,7 +48,9 @@ An active `checks` phase may take `again: { "commitMessage": ..., "expect": ... 
 
 ## Several lanes
 
-`monorepo-green` and `monorepo-reuse` are the scenarios for a run split into lanes. Their repository, `savvy-web/silk-integration`, has the `npm-library@1` recipe with two test shards in the staging console, so the bot starts one `silk.yml` run each for the quality checks, the build and each shard. If the recipe's shard count changes, change the `Test` checks both scenarios expect with it.
+`monorepo-green`, `monorepo-reuse` and `monorepo-ignored` are the scenarios for a run split into lanes. Their repository, `savvy-web/silk-integration`, has the `npm-library@1` recipe with two test shards in the staging console, so the bot starts one `silk.yml` run each for the quality checks, the build and each shard. If the recipe's shard count changes, change the `Test` checks all three scenarios expect with it.
+
+That recipe also has `ignore: ["docs/**"]` in the staging console, and `monorepo-ignored` relies on it: without it, its second commit runs every lane again and the scenario fails. It expects what `monorepo-reuse` expects, but its second commit rewrites `docs/scenario.md`. `monorepo-reuse` proves only that a commit of the same files reuses the earlier lanes; `monorepo-ignored` proves that a commit changing only ignored Markdown does too.
 
 ## The allowlist
 

@@ -123,10 +123,39 @@ describe("loadScenarios", () => {
 		}).pipe(Effect.provide(NodeFileSystem.layer)),
 	);
 
+	it.effect("reads the files-again/ overlay apart from files/", () =>
+		Effect.gen(function* () {
+			const [loaded] = yield* loadScenarios(FIXTURES, ["again-good"]);
+			expect(loaded?.overlay).toEqual([{ path: "note.md", content: "# Scenario note\n", mode: "100644" }]);
+			expect(loaded?.overlayAgain).toEqual([
+				{ path: "note.md", content: "# Scenario note\n\nReworded.\n", mode: "100644" },
+			]);
+		}).pipe(Effect.provide(NodeFileSystem.layer)),
+	);
+
+	it.effect("fails a scenario whose files-again/ has the run marker's path", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(loadScenarios(FIXTURES, ["again-marker"]));
+			expect(error._tag).toBe("ScenarioLoadError");
+			expect(error.message).toContain("files-again/.silk-scenario-run is the runner's own file");
+		}).pipe(Effect.provide(NodeFileSystem.layer)),
+	);
+
+	it.effect("fails a scenario with files-again/ and no second push to use it", () =>
+		Effect.gen(function* () {
+			for (const name of ["again-unused", "again-pending"]) {
+				const error = yield* Effect.flip(loadScenarios(FIXTURES, [name]));
+				expect(error._tag, name).toBe("ScenarioLoadError");
+				expect(error.message, name).toContain("files-again/ needs a checks phase with again");
+			}
+		}).pipe(Effect.provide(NodeFileSystem.layer)),
+	);
+
 	it.effect("reads the files/ overlay with modes", () =>
 		Effect.gen(function* () {
 			const [loaded] = yield* loadScenarios(FIXTURES, ["good"]);
 			expect(loaded?.repository.fullName).toBe("savvy-web/silk-scenario-single");
+			expect(loaded?.overlayAgain).toEqual([]);
 			const files = [...(loaded?.overlay ?? [])].sort((a, b) => a.path.localeCompare(b.path));
 			expect(files).toEqual([
 				{ path: "bin/run", content: "#!/bin/sh\necho ok\n", mode: "100755" },

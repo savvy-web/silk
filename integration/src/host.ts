@@ -69,6 +69,8 @@ export interface PushAgainInput {
 	/** The branch's head: the new commit's parent, and the source of its tree. */
 	readonly headSha: string;
 	readonly message: string;
+	/** The files the commit adds or replaces; empty to commit the head's tree again. */
+	readonly overlay: ReadonlyArray<OverlayFile>;
 	readonly signoff: boolean;
 }
 
@@ -91,7 +93,7 @@ export interface ScenarioHostShape {
 		repo: TestRepository,
 		input: OpenRunInput,
 	) => Effect.Effect<{ readonly prNumber: number; readonly headSha: string }, HostError>;
-	/** Commits the head's tree again on top of it and moves the run's branch there. */
+	/** Commits the head's tree, with the overlay's files, on top of it and moves the run's branch there. */
 	readonly pushAgain: (
 		repo: TestRepository,
 		input: PushAgainInput,
@@ -143,18 +145,17 @@ const make = (options: ScenarioHostOptions) =>
 		const withSignoff = (message: string, signoff: boolean): string =>
 			signoff ? `${message}\n\n${options.signoff}` : message;
 
+		const createTreeWith = (baseTree: string, overlay: ReadonlyArray<OverlayFile>) =>
+			commits.createTree({
+				baseTree,
+				changes: overlay.map((file) => new FileContent({ path: file.path, content: file.content, mode: file.mode })),
+			});
+
 		const openRun: ScenarioHostShape["openRun"] = (repo, input) =>
 			Effect.gen(function* () {
 				const mainSha = yield* branches.sha("main").pipe(step("read main"));
 				const main = yield* commits.get(mainSha).pipe(step("read main's commit"));
-				const tree = yield* commits
-					.createTree({
-						baseTree: main.treeSha,
-						changes: input.overlay.map(
-							(file) => new FileContent({ path: file.path, content: file.content, mode: file.mode }),
-						),
-					})
-					.pipe(step("build the tree"));
+				const tree = yield* createTreeWith(main.treeSha, input.overlay).pipe(step("build the tree"));
 				const headSha = yield* commits
 					.createCommit({ message: withSignoff(input.message, input.signoff), tree, parents: [mainSha] })
 					.pipe(step("create the commit"));
@@ -170,10 +171,14 @@ const make = (options: ScenarioHostOptions) =>
 		const pushAgain: ScenarioHostShape["pushAgain"] = (repo, input) =>
 			Effect.gen(function* () {
 				const parent = yield* commits.get(input.headSha).pipe(step("read the head commit"));
+				const tree =
+					input.overlay.length === 0
+						? parent.treeSha
+						: yield* createTreeWith(parent.treeSha, input.overlay).pipe(step("build the second tree"));
 				const headSha = yield* commits
 					.createCommit({
 						message: withSignoff(input.message, input.signoff),
-						tree: parent.treeSha,
+						tree,
 						parents: [input.headSha],
 					})
 					.pipe(step("create the second commit"));

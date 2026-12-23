@@ -1,0 +1,27 @@
+{
+	"name": "again-pending",
+	"repo": "savvy-web/silk-scenario-single",
+	"trigger": {
+		"_tag": "open-pr",
+		"title": "docs: x",
+		"commitMessage": "docs: x"
+	},
+	"phases": {
+		"checks": {
+			"_tag": "pending",
+			"reason": "later"
+		},
+		"releasePr": {
+			"_tag": "pending",
+			"reason": "later"
+		},
+		"publish": {
+			"_tag": "pending",
+			"reason": "later"
+		},
+		"update": {
+			"_tag": "pending",
+			"reason": "later"
+		}
+	}
+}

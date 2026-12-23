@@ -1,6 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
 import type { FileChange } from "@effected/github";
-import { CheckRun, CheckRunRef, GitBranch, GitCommit, PullRequest, ReportedCheckRunOutput } from "@effected/github";
+import {
+	CheckRun,
+	CheckRunRef,
+	FileContent,
+	GitBranch,
+	GitCommit,
+	PullRequest,
+	ReportedCheckRunOutput,
+} from "@effected/github";
 import { Effect, Exit, Fiber, Layer } from "effect";
 import { TestClock } from "effect/testing";
 import { DeadlineExpired, HostError, ScenarioHost } from "../src/host.js";
@@ -215,6 +223,7 @@ describe("the extra wait for a check that is not completed", () => {
 		},
 		repository: REPO,
 		overlay: [],
+		overlayAgain: [],
 		directory: "/scenarios/single-green",
 	});
 
@@ -391,10 +400,12 @@ describe("the extra wait for a check that is not completed", () => {
 	);
 });
 
-describe("a second push of the same tree", () => {
+describe("a second push", () => {
 	const SECOND_SHA = "d".repeat(40);
 	const PENDING = { _tag: "pending", reason: "later" } as const;
-	const scenario = (signoff: boolean): LoadedScenario => ({
+	const FIRST_TREE = "n".repeat(40);
+	const SECOND_TREE = "s".repeat(40);
+	const scenario = (signoff: boolean, overlayAgain: LoadedScenario["overlayAgain"]): LoadedScenario => ({
 		scenario: {
 			name: "monorepo-reuse",
 			repo: REPO.fullName,
@@ -418,6 +429,7 @@ describe("a second push of the same tree", () => {
 		},
 		repository: REPO,
 		overlay: [],
+		overlayAgain,
 		directory: "/scenarios/monorepo-reuse",
 	});
 
@@ -436,7 +448,18 @@ describe("a second push of the same tree", () => {
 		);
 
 	/** Runs the scenario against a repository whose second commit carries `second`. */
-	const judge = (second: ReadonlyArray<CheckRunRef>, signoff = true) => {
+	const judge = (
+		second: ReadonlyArray<CheckRunRef>,
+		{
+			signoff = true,
+			overlayAgain = [],
+			secondTree = Effect.succeed(SECOND_TREE),
+		}: {
+			signoff?: boolean;
+			overlayAgain?: LoadedScenario["overlayAgain"];
+			secondTree?: Effect.Effect<string, HostError>;
+		} = {},
+	) => {
 		const calls = fresh();
 		const resets: Array<[string, string]> = [];
 		const layer = ScenarioHost.layer({ botAppId: BOT_APP_ID, signoff: SIGNOFF, pollInterval: "15 seconds" }).pipe(
@@ -450,8 +473,12 @@ describe("a second push of the same tree", () => {
 					}),
 					GitCommit.layerTest({
 						get: (sha) =>
-							Effect.succeed({ sha, treeSha: sha === NEW_SHA ? "n".repeat(40) : MAIN_TREE, parents: [] } as never),
-						createTree: () => Effect.succeed("n".repeat(40)),
+							Effect.succeed({ sha, treeSha: sha === NEW_SHA ? FIRST_TREE : MAIN_TREE, parents: [] } as never),
+						createTree: (options) =>
+							Effect.suspend(() => {
+								calls.trees.push(options);
+								return (calls.trees.length === 1 ? Effect.succeed(FIRST_TREE) : secondTree) as Effect.Effect<string>;
+							}),
 						createCommit: (options) =>
 							Effect.sync(() => {
 								calls.commits.push(options);
@@ -469,7 +496,7 @@ describe("a second push of the same tree", () => {
 			),
 		);
 		return Effect.gen(function* () {
-			const fiber = yield* Effect.forkChild(runScenarios([scenario(signoff)], "1"));
+			const fiber = yield* Effect.forkChild(runScenarios([scenario(signoff, overlayAgain)], "1"));
 			yield* TestClock.adjust("700 seconds");
 			const report = yield* Fiber.join(fiber);
 			return {
@@ -487,9 +514,11 @@ describe("a second push of the same tree", () => {
 			const { calls, resets, phase, report, markdown } = yield* judge(checksOn(SECOND_SHA, "Passed earlier"));
 			expect(calls.commits[1]).toEqual({
 				message: `docs: again\n\n${SIGNOFF}`,
-				tree: "n".repeat(40),
+				tree: FIRST_TREE,
 				parents: [NEW_SHA],
 			});
+			// Nothing to change, so only the first commit's tree was ever built.
+			expect(calls.trees).toHaveLength(1);
 			expect(resets).toEqual([["scenario/monorepo-reuse/1", SECOND_SHA]]);
 			expect(phase?.status).toBe("pass");
 			expect(phase?.again?.status).toBe("pass");
@@ -499,9 +528,38 @@ describe("a second push of the same tree", () => {
 		}),
 	);
 
+	const overlayAgain = [{ path: "docs/note.md", content: "# Reworded\n", mode: "100644" as const }];
+
+	it.effect("builds the second tree from the first commit's tree, not main's, when there are files to change", () =>
+		Effect.gen(function* () {
+			const { calls, phase } = yield* judge(checksOn(SECOND_SHA, "Passed earlier"), { overlayAgain });
+			expect(calls.trees).toHaveLength(2);
+			expect(calls.trees[1]?.baseTree).toBe(FIRST_TREE);
+			expect(calls.trees[1]?.changes).toEqual([
+				new FileContent({ path: "docs/note.md", content: "# Reworded\n", mode: "100644" }),
+			]);
+			expect(calls.commits[1]?.tree).toBe(SECOND_TREE);
+			expect(calls.commits[1]?.parents).toEqual([NEW_SHA]);
+			expect(phase?.status).toBe("pass");
+		}),
+	);
+
+	it.effect("fails the second commit, and pushes nothing, when its tree cannot be built", () =>
+		Effect.gen(function* () {
+			const { calls, resets, phase } = yield* judge(checksOn(SECOND_SHA, "Passed earlier"), {
+				overlayAgain,
+				secondTree: Effect.fail(new HostError({ step: "x", reason: "422" })),
+			});
+			expect(phase?.again?.status).toBe("fail");
+			expect(phase?.again?.reason).toContain("build the second tree");
+			expect(calls.commits).toHaveLength(1);
+			expect(resets).toEqual([]);
+		}),
+	);
+
 	it.effect("leaves the trailer off when the scenario does not sign off", () =>
 		Effect.gen(function* () {
-			const { calls } = yield* judge(checksOn(SECOND_SHA, "Passed earlier"), false);
+			const { calls } = yield* judge(checksOn(SECOND_SHA, "Passed earlier"), { signoff: false });
 			expect(calls.commits[1]?.message).toBe("docs: again");
 		}),
 	);

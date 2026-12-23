@@ -16,6 +16,7 @@ describe("the committed scenarios", () => {
 				"failures-signoff",
 				"failures-title",
 				"monorepo-green",
+				"monorepo-ignored",
 				"monorepo-reuse",
 				"private-green",
 				"single-green",
@@ -48,6 +49,23 @@ describe("the committed scenarios", () => {
 				Markdown: "Passed earlier",
 				"Code Quality": "Passed earlier",
 			});
+		}).pipe(Effect.provide(NodeFileSystem.layer)),
+	);
+
+	it.effect("monorepo-ignored expects what monorepo-reuse does while its second commit changes ignored Markdown", () =>
+		Effect.gen(function* () {
+			const [ignored, reuse] = yield* loadScenarios(SCENARIOS, ["monorepo-ignored", "monorepo-reuse"]);
+			const checks = ignored?.scenario.phases.checks;
+			const base = reuse?.scenario.phases.checks;
+			if (checks?._tag !== "active" || base?._tag !== "active") return expect.fail("checks must be active");
+			expect(ignored?.repository.fullName).toBe("savvy-web/silk-integration");
+			expect(checks.expect).toEqual(base.expect);
+			expect(checks.again?.expect).toEqual(base.again?.expect);
+			// The repository's recipe ignores `docs/**`: anything else here would make every lane run again.
+			expect(ignored?.overlayAgain.map((file) => file.path)).toEqual(["docs/scenario.md"]);
+			expect(ignored?.overlay.map((file) => file.path)).toEqual(["docs/scenario.md"]);
+			expect(ignored?.overlayAgain[0]?.content).not.toBe(ignored?.overlay[0]?.content);
+			expect(reuse?.overlayAgain).toEqual([]);
 		}).pipe(Effect.provide(NodeFileSystem.layer)),
 	);
 });

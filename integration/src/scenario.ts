@@ -21,7 +21,7 @@ export const Phase = Schema.Union([
 		expect: Expectation,
 		/** How long to wait for the bot, for each commit. */
 		deadlineSeconds: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
-		/** A second commit of the same tree, pushed once the first passes, and what its checks must show. */
+		/** A second commit, pushed once the first passes, and what its checks must show. Its files are `files-again/`. */
 		again: Schema.optionalKey(Schema.Struct({ commitMessage: Schema.String, expect: Expectation })),
 	}),
 	Schema.TaggedStruct("pending", { reason: Schema.String }),

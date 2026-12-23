@@ -8,4 +8,4 @@ The scenario runner: see `README.md` for what it does and how to run it.
 - A phase the bot does not handle yet is `pending`, with a reason. Never write an expectation that passes when nothing happens, and never count pending as a pass.
 - No retries that hide a failure, and no merges: a run opens and closes pull requests only.
 - Tests use the kit's `layerTest` doubles and `TestClock`. Never let a test reach GitHub.
-- `scenarios/*/files/**` is content for the test repositories, some of it broken on purpose. markdownlint skips it.
+- `scenarios/*/files/**` and `scenarios/*/files-again/**` are content for the test repositories, some of it broken on purpose. markdownlint skips it.

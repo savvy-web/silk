@@ -24,6 +24,7 @@ const loaded = (
 		},
 		repository: { owner, name: repoName, fullName: repo },
 		overlay: [{ path: "note.md", content: "x\n", mode: "100644" }],
+		overlayAgain: [],
 		directory: `/scenarios/${name}`,
 	};
 };
@@ -257,6 +258,32 @@ describe("a second push", () => {
 		}).pipe(
 			Effect.provide(
 				fakeHost(log, { pushAgain: () => Effect.fail(new HostError({ step: "point the branch", reason: "422" })) }),
+			),
+		);
+	});
+});
+
+describe("the second push's files", () => {
+	it.effect("pushes the files-again/ overlay and nothing else, the run marker included", () => {
+		const overlays: Array<ReadonlyArray<unknown>> = [];
+		const overlayAgain = [{ path: "docs/note.md", content: "y\n", mode: "100644" as const }];
+		const phase: Phase = {
+			_tag: "active",
+			expect: { checks: { "Savvy Web": "success" } },
+			again: { commitMessage: "docs: again", expect: { checks: { "Savvy Web": "success" } } },
+		};
+		return Effect.gen(function* () {
+			yield* runScenarios([{ ...loaded("s", "savvy-web/silk-scenario-single", phase), overlayAgain }], "1");
+			expect(overlays).toEqual([overlayAgain]);
+		}).pipe(
+			Effect.provide(
+				fakeHost([], {
+					pushAgain: (_repo, input) =>
+						Effect.sync(() => {
+							overlays.push(input.overlay);
+							return { headSha: SHA2 };
+						}),
+				}),
 			),
 		);
 	});

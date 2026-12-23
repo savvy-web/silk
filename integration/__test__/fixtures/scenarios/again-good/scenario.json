@@ -1,0 +1,39 @@
+{
+	"name": "again-good",
+	"repo": "savvy-web/silk-scenario-single",
+	"trigger": {
+		"_tag": "open-pr",
+		"title": "docs: x",
+		"commitMessage": "docs: x"
+	},
+	"phases": {
+		"checks": {
+			"_tag": "active",
+			"expect": {
+				"checks": {
+					"Savvy Web": "success"
+				}
+			},
+			"again": {
+				"commitMessage": "docs: again",
+				"expect": {
+					"checks": {
+						"Savvy Web": "success"
+					}
+				}
+			}
+		},
+		"releasePr": {
+			"_tag": "pending",
+			"reason": "later"
+		},
+		"publish": {
+			"_tag": "pending",
+			"reason": "later"
+		},
+		"update": {
+			"_tag": "pending",
+			"reason": "later"
+		}
+	}
+}

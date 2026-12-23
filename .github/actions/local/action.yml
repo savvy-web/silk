@@ -26,7 +26,8 @@ inputs:
       The bot's origin. Required with `plan-id`. Must be https; plain http is accepted only for localhost, 127.0.0.1 and [::1]. Ignored with `plan`.
     required: false
   token:
-    description: Token for the checkout.
+    description: >-
+      The token for the checkout, and for a `run` operation with `githubToken: true`, which gets it as GITHUB_TOKEN. Nothing else in a plan is given it.
     required: false
     default: ${{ github.token }}
 outputs:

@@ -29,11 +29,14 @@ A GitHub Action that carries out a plan on a runner. The Savvy Web bot dispatche
 2. **Checkout.** If the plan has a `checkout`, the action checks out that ref at that exact commit. If the ref no longer points at the commit, the checkout fails.
 3. **Setup.** If the plan has a `setup`, the action installs its runtimes, its package manager, its dependencies and its tools, and restores the install's store first when the plan has a `cache`. A tool the plan builds is restored from the same `cache` and saved to it once it is built. See [Setup](#setup).
 4. **Operations.** Each operation runs as `bash --noprofile --norc -eo pipefail -c <command>`, in order. A failed operation does not stop the later ones unless the plan sets `failFast`.
-5. **Report.** The action writes the job summary, sets the `result` output, and posts a `run-finished` event to the bot. The job fails if a phase failed: the plan, the checkout or setup, which means the run could not finish. When operations fail, a plan the bot dispatched (`plan-id`) ends the job without failing it, because the verdict is the bot's and goes on its check. An inline plan (`plan`) fails the job, because the job is its verdict.
+5. **Artifacts.** If the plan has `artifacts` and every operation succeeded, the action uploads what differs from the checked-out commit as one document, `changes.json`, and names it in the result with its digest and size. See [the contract](./docs/04-contract.md#artifacts).
+6. **Report.** The action writes the job summary, sets the `result` output, and posts a `run-finished` event to the bot. The job fails if a phase failed: the plan, the checkout, setup or the artifacts, which means the run could not finish. When operations fail, a plan the bot dispatched (`plan-id`) ends the job without failing it, because the verdict is the bot's and goes on its check. An inline plan (`plan`) fails the job, because the job is its verdict.
 
-The action also posts an `operation-started` and an `operation-finished` event around each operation, so the bot can update a check while the run is still going. Events and results carry ids, conclusions, exit codes and durations, and the names, versions and closed words of what setup did (the runtimes, the package manager, the install's mode and how its cache was restored, and the tools). No command output is sent to the bot.
+The action also posts an `operation-started` and an `operation-finished` event around each operation, so the bot can update a check while the run is still going. Events and results carry ids, conclusions, exit codes and durations, and the names, versions and closed words of what setup did (the runtimes, the package manager, the install's mode and how its cache was restored, and the tools). No command output is sent to the bot. A plan with `artifacts` does upload file content, to the run and not to the bot.
 
 An operation is close to a `run:` step, but not the same:
+
+- A `run` operation with `githubToken: true` gets the `token` input as `GITHUB_TOKEN`. The action gives it to nothing else in the plan.
 
 - Each operation gets its own empty `GITHUB_OUTPUT`, `GITHUB_ENV`, `GITHUB_PATH` and `GITHUB_STATE` files, and nothing written to them reaches the next operation. An operation that sets `PATH` or a variable for a later one has no effect: put commands that depend on each other in one operation. `GITHUB_STEP_SUMMARY`, `GITHUB_ARTIFACTS` and `GITHUB_ARTIFACTS_LIST` are the job's own, as in a `run:` step, so a command can add to the job summary and to the step's attestation subjects.
 - When the command exits, anything it left running in its process group is stopped with `SIGTERM`, then `SIGKILL` 5 seconds later if it ignores that.
@@ -75,7 +78,7 @@ jobs:
 
 The bot finds its run by the plan id, which must end the run's name. `title` and `runner` are optional: the bot sends a title such as `Test 1 · #12`, and a runner only when the repository's recipe names one other than `ubuntu-latest`.
 
-The job is given no secrets. `contents: read` is for the checkout. `id-token: write` is for the plan request and the events: without it the action cannot get a token and the job fails. Replace `<tag>` with a commit until a release exists.
+The job is given no secrets. `contents: read` is for the checkout. An operation with `githubToken: true` gets the job's token with exactly the permissions the workflow grants. `id-token: write` is for the plan request and the events: without it the action cannot get a token and the job fails. Replace `<tag>` with a commit until a release exists.
 
 ### Inputs
 
@@ -86,7 +89,7 @@ Set exactly one of `plan-id` and `plan`.
 | `plan-id` | no | | The plan to fetch from the bot. Exactly one of `plan-id` and `plan` is set. |
 | `plan` | no | | A whole plan, inline, as JSON. For this repository's own tests, local runs, and a manual run when the bot is unreachable. Nothing is fetched and nothing is reported to a bot. An inline plan with `cache.turbo` must take the token from a value that is already masked, such as a secret, because the runner prints this input before the action starts. |
 | `api-url` | no | | The bot's origin. Required with `plan-id`. Must be https; plain http is accepted only for localhost, 127.0.0.1 and [::1]. Ignored with `plan`. |
-| `token` | no | `${{ github.token }}` | Token for the checkout. |
+| `token` | no | `${{ github.token }}` | The token for the checkout, and for a `run` operation with `githubToken: true`, which gets it as GITHUB_TOKEN. Nothing else in a plan is given it. |
 
 ### Outputs
 
@@ -221,7 +224,7 @@ Running a plan means trusting the plan and the repository it runs in.
 
 ### The contract
 
-The plan, the events and the run result are published as JSON Schema documents under [`schemas/`](./schemas), generated from the Effect Schemas in `action/src/contract/`. Every payload names its document in `$schema`. [docs/04-contract.md](./docs/04-contract.md) covers the three documents, the routes and headers the bot serves, and the versioning rule.
+The plan, the events and the run result are published as JSON Schema documents under [`schemas/`](./schemas), generated from the Effect Schemas in `action/src/contract/`. Every payload names its document in `$schema`. [docs/04-contract.md](./docs/04-contract.md) covers the documents, the routes and headers the bot serves, and the versioning rule.
 
 ## Development
 

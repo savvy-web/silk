@@ -87,7 +87,8 @@ export class RunOperation extends Schema.Class<RunOperation>("RunOperation")(
 				"Variables added to the command's environment. No name is __proto__, and with githubToken none is GITHUB_TOKEN.",
 		}),
 		githubToken: Schema.optionalKey(Schema.Literal(true)).annotateKey({
-			description: "Gives the command the job's token as GITHUB_TOKEN.",
+			description:
+				"Gives the command the action's token input, the job's token unless the workflow sets another, as GITHUB_TOKEN.",
 		}),
 		timeoutSeconds: Schema.optionalKey(
 			Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)),

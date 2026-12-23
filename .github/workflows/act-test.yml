@@ -2568,6 +2568,91 @@ jobs:
             echo "$namespace: deleted $count cache entries"
           done
 
+  # A plan's `artifacts`: the action collects what the operations changed against the checked-out commit and uploads
+  # it, which needs the runner's artifact service, so it can only be seen through `uses:` on a real runner. This job
+  # changes one tracked file, adds one and deletes one; `artifacts-verify` downloads the document and checks it.
+  artifacts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      result: ${{ steps.plan.outputs.result }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Run a plan that changes, adds and deletes a file and uploads the changes
+        id: plan
+        uses: ./.github/actions/local
+        with:
+          plan: |
+            {
+              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
+              "id": "local-test-artifacts",
+              "checkout": { "ref": "${{ github.ref }}", "sha": "${{ github.sha }}" },
+              "artifacts": [{ "name": "local-test-changes", "retentionDays": 1, "source": { "kind": "changes" } }],
+              "operations": [
+                {
+                  "kind": "run",
+                  "id": "change",
+                  "name": "Change a tracked file",
+                  "command": "printf 'a line the plan added\\n' >> docs/README.md"
+                },
+                {
+                  "kind": "run",
+                  "id": "add",
+                  "name": "Add a file",
+                  "command": "printf 'added by the plan\\n' > added-by-the-plan.txt"
+                },
+                {
+                  "kind": "run",
+                  "id": "delete",
+                  "name": "Delete a tracked file",
+                  "command": "rm LICENSE"
+                }
+              ]
+            }
+
+  # Reads the artifact as a consumer would: by the id the result names, from this run.
+  artifacts-verify:
+    needs: artifacts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    env:
+      RESULT: ${{ needs.artifacts.outputs.result }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download the artifact the result names
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id="$(jq -r '.artifacts[0].id' <<<"$RESULT")"
+          meta="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id")"
+          name="$(jq -r '.artifacts[0].name' <<<"$RESULT")"
+          test "$(jq -r '.name' <<<"$meta")" = "$name" || { echo "::error::artifact $id is not named as the result says"; exit 1; }
+          test "$(jq -r '.workflow_run.id' <<<"$meta")" = "$GITHUB_RUN_ID" || { echo "::error::artifact $id is not of this run"; exit 1; }
+          [[ "$name" =~ ^local-test-changes-[1-9][0-9]*$ ]] || { echo "::error::unexpected artifact name"; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" >"$RUNNER_TEMP/changes.zip"
+          entries="$(unzip -Z1 "$RUNNER_TEMP/changes.zip")"
+          test "$entries" = "changes.json" || { echo "::error::expected the archive to hold changes.json alone, got: $entries"; exit 1; }
+          unzip -q "$RUNNER_TEMP/changes.zip" -d "$RUNNER_TEMP/changes"
+
+      - name: Assert the document against the result and what the plan did
+        run: bash lib/scripts/assert-changes.sh "$RUNNER_TEMP/changes/changes.json"
+
+      - name: Validate the result and the document against the committed schemas
+        env:
+          DOCUMENT: ${{ runner.temp }}/changes/changes.json
+        run: |
+          bash lib/scripts/validate-result.sh <<<"$RESULT"
+          bash lib/scripts/validate-result.sh <"$DOCUMENT"
+
   # A manual probe: dispatch with `cancel-probe` on, then cancel the run to see the action stop its command.
   # It is expected to be cancelled, and never runs on push or pull_request.
   cancel-probe:

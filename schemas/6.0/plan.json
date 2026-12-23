@@ -668,7 +668,7 @@
 					],
 					"allOf": [
 						{
-							"description": "Gives the command the job's token as GITHUB_TOKEN."
+							"description": "Gives the command the action's token input, the job's token unless the workflow sets another, as GITHUB_TOKEN."
 						}
 					]
 				},

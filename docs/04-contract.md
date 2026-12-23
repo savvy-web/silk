@@ -1,10 +1,11 @@
 # The contract
 
-Three JSON documents cross this action's boundary:
+Four JSON documents cross this action's boundary:
 
 - the **plan** the bot sends,
 - the **events** the action posts back while the plan runs,
-- the **result** of the run, which is also the `result` output and the body of the last event.
+- the **result** of the run, which is also the `result` output and the body of the last event,
+- the **changes** document, which holds what the run changed and is uploaded as an artifact when the plan asks for one.
 
 Each is an Effect Schema in `src/contract/`, published as a JSON Schema document under `schemas/`. This page says what is in them, where the documents live, what the bot must serve, and how the contract changes. The contract is not versioned yet: every document is labelled `6.0` and changes in place (see [Versioning](#versioning)).
 
@@ -17,6 +18,7 @@ Each is an Effect Schema in `src/contract/`, published as a JSON Schema document
 | `src/contract/setup.ts` | The `setup` and `cache` sections of a plan, and the patterns the result reuses. |
 | `src/contract/event.ts` | `EventEnvelope`. |
 | `src/contract/result.ts` | `RunResult`, and `emptyResult`, the baseline that says nothing ran. |
+| `src/contract/changes.ts` | `ChangesDocument`, the file name `changes.json` and the limits on the document. |
 | `schemastore.config.ts` | The config `effected schema` reads: one entry per document, each `hosted` by its identity. The action document is the union of `EventEnvelope` and `RunResult`; the config document is `SilkConfig` from `@savvy-web/silk-core`. |
 | `schemas/6.0/` | The committed documents: `plan.json`, `action.json`, `changes.json` and `config.json`. Generated; never hand-edited. |
 
@@ -75,6 +77,7 @@ Documents are closed: `additionalProperties` is `false` on every object, so a pa
 | `cache` | no | The namespaces the install's store and the trees of the tools the plan builds are saved under and restored from, and access to Turbo's remote cache. See [Cache](#cache). Naming a namespace needs `setup.install` or a tool of kind `build`. |
 | `failFast` | no | Default `false`: every operation runs even after an earlier one failed. `true`: the rest are reported `skipped`. |
 | `operations` | yes | An ordered list, possibly empty. Ids are unique within the plan. |
+| `artifacts` | no | 1 to 10 artifacts to upload after the operations. See [Artifacts](#artifacts). Needs `checkout`. |
 
 The only operation kind in version 1 is `run`:
 
@@ -85,7 +88,8 @@ The only operation kind in version 1 is `run`:
 | `name` | yes | A non-empty display name, shown in the log and the job summary. |
 | `command` | yes | A non-empty string, run as `bash --noprofile --norc -eo pipefail -c <command>`. |
 | `cwd` | no | Relative to the workspace. An absolute path, a `..` segment or a line break is refused. |
-| `env` | no | A string map added to the command's environment. Its entries are applied last, so each replaces a variable of the same name, including the runner's own files. A name here also removes a variable setup added that equals it in any case, so an operation that names the store variable in one spelling replaces both of setup's. A differently-cased name from the runner's own environment stays beside it. A name of `__proto__` is refused. |
+| `env` | no | A string map added to the command's environment. Its entries are applied last, so each replaces a variable of the same name, including the runner's own files. A name here also removes a variable setup added that equals it in any case, so an operation that names the store variable in one spelling replaces both of setup's. A differently-cased name from the runner's own environment stays beside it. A name of `__proto__` is refused, and with `githubToken` so is `GITHUB_TOKEN`. |
+| `githubToken` | no | Only `true`. The command gets the action's `token` input as `GITHUB_TOKEN`. See [The job's token](#the-jobs-token). |
 | `timeoutSeconds` | no | An integer of 1 or more. On expiry the process group is stopped and the operation concludes `timed_out`. |
 
 A command runs much as a `run:` step with `shell: bash` does, with these differences:
@@ -94,6 +98,14 @@ A command runs much as a `run:` step with `shell: bash` does, with these differe
 - When `bash` exits, any process still in its process group is sent `SIGTERM`, then `SIGKILL` 5 seconds later. A process that left the group, such as a daemon, is left running.
 - The action's inputs, saved state, Actions runtime token and OIDC request variables are removed from the command's environment.
 - `PATH` is the runner's own, with the directories the setup phase produced in front of it, in the order the setup phase gave them. The first directory wins a name collision. A plan with no `setup` leaves `PATH` as the runner has it. An operation whose `env` sets `PATH` replaces the whole value, the setup directories included.
+
+### The job's token
+
+The action's `token` input defaults to the job's own token. A `run` operation with `githubToken: true` gets it as `GITHUB_TOKEN` in the command's environment. No other variable is set, `GH_TOKEN` included. Nothing else in the plan gets it from the action: not another operation, not the dependency install, not a `build` tool's commands and not a version probe. A `GITHUB_TOKEN` that the workflow puts in the job's own environment is carried to every command, and a marked operation gets the input's value in its place.
+
+- The action masks the token in the log as soon as the plan resolves, when an operation is marked and the input is not empty.
+- When the input is empty, each marked operation that runs logs one warning and runs without the action's token.
+- The command can do what the token's permissions allow, which is what the workflow grants the job. It can also write the token into a file, and a file it changed or added can be in an [artifact](#artifacts). The action does not look for it.
 
 Decoding is strict: an unknown key anywhere in a plan is an error. A plan carrying a section this build does not know would otherwise run without it, which is worse than failing.
 
@@ -533,6 +545,105 @@ When no cache service is reachable from the job (`misconfigured`), the restore w
 
 A warning names the tool, the operation (restore or save), the reason and the HTTP status when the service gave one. It carries nothing else the service said, nothing a command printed and no path. A namespace is a name that plans which cooperate share. It is not a boundary: the plan's commands are trusted, and code that runs in the job can reach the cache service with the job's own credentials. A restore puts the files on disk as the service gave them, so read only namespaces your own runs write.
 
+## Artifacts
+
+A plan can ask the action to upload what the run changed, so that a bot can turn it into a commit:
+
+```json
+{
+  "checkout": { "ref": "refs/pull/128/head", "sha": "9f2c1e0b6c8d4a7f9e3b5d1c2a4f6e8b0d9c7a51" },
+  "artifacts": [{ "name": "changes", "retentionDays": 3, "source": { "kind": "changes" } }]
+}
+```
+
+| Field | Required | Rule |
+| --- | --- | --- |
+| `artifacts` | no | 1 to 10 entries. Absent means nothing is uploaded. |
+| `artifacts[].name` | yes | Matches `^[a-z0-9][a-z0-9-]{0,63}$`. Unique within the plan. |
+| `artifacts[].retentionDays` | yes | An integer from 1 to 90. |
+| `artifacts[].source` | yes | `{ "kind": "changes" }`, the only source. A plan with it needs `checkout`. |
+
+### When it runs
+
+The `artifacts` phase runs after the operations, and only when every operation concluded `success`. With a failed, timed out or skipped operation the phase is skipped, the log says so and nothing is uploaded.
+
+The changes are collected once. Each entry uploads the same document under `<name>-<run attempt>`, so a re-run does not collide with the first attempt's artifact. The artifact holds one file, `changes.json`. The upload uses the runner's artifact service, which is reachable only from a `uses:` step, and needs no job permission.
+
+### The changes document
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/changes.json",
+  "commit": "9f2c1e0b6c8d4a7f9e3b5d1c2a4f6e8b0d9c7a51",
+  "files": [
+    { "path": "docs/old.md", "deleted": true },
+    { "path": "src/index.ts", "content": "export {};\n" }
+  ]
+}
+```
+
+| Field | Rule |
+| --- | --- |
+| `commit` | The commit that was checked out. Every change is against it. |
+| `files` | At most 2,000 entries, sorted by UTF-16 code unit, each path once. A rename is one deletion and one new file. |
+| `files[].path` | Relative to the workspace, segments joined by `/`. No leading, trailing or doubled slash, no `.` or `..` segment and no NUL. Any other character can occur. |
+| `files[].content` | The whole new content of an added or changed file, as UTF-8 text. |
+| `files[].deleted` | `true`, in place of `content`. |
+
+The whole document is at most 10,000,000 bytes. The JSON Schema does not check the order, the uniqueness or the size.
+
+The document is everything that differs in the working tree from `commit` when the operations have run. It is not a record of what the operations did. So:
+
+- What the dependency install changed is in it, such as a lockfile rewritten by an `update` install.
+- What a command committed is compared like anything else. The index a command staged into is not read.
+- An untracked file that git ignores is left out. A file a command committed although an ignore rule matches it is listed. A command can add ignore rules, and `.git/info/exclude` is not itself in the document, so a command can hide an untracked file.
+- An untracked empty directory, FIFO or socket is not listed, because git lists none.
+- A deleted symbolic link or executable file is listed as a deletion.
+- A modified executable file is listed with its content. The document carries no file mode.
+
+### What is refused
+
+The action does not repair or leave out what it cannot say exactly. It fails the phase with one of these messages. A path is quoted onto one line.
+
+| Message | When |
+| --- | --- |
+| `The changes cannot be uploaded: <path> is a symbolic link.` | A symbolic link was added, or a file was changed to or from one. |
+| `... <path> is a submodule or a repository of its own.` | A submodule was changed or removed, a command committed a submodule pointer, or an untracked directory is a repository. |
+| `... <path> changed its file mode.` | A file of the commit has another mode. |
+| `... <path> is a new executable file.` | An added file has its owner's execute bit set. |
+| `... <path> is not a regular file.` | A file to be listed with content is something else, such as a named pipe. |
+| `... <path> would be committed with other bytes than it has on disk, by the repository's attributes or filters.` | A commit of the file would not hold the bytes on disk. |
+| `... <path> is not UTF-8 text.` | The content is not UTF-8. |
+| `... <path> has a name that is not UTF-8.` | The name is not UTF-8. |
+| `... <path> could not be read.` | Reading the file or its directory failed. |
+| `The changes hold more than 2000 paths.` | More than 2,000 paths differ. An unignored `node_modules` does this. |
+| `The changes document would be more than 10000000 bytes.` | The document is over the limit. |
+| `Collecting the changes failed: git <subcommand> exited with code <n>.` | A git call failed, or could not be run (`could not be run` in place of the code). What git printed is not shown. |
+| `A temporary directory could not be made under the runner's temp directory.` | As it says. |
+| `The changes document could not be written under the runner's temp directory.` | As it says. |
+| `Cannot upload the artifacts: GITHUB_RUN_ATTEMPT could not be read.` | As it says. |
+| `Cannot upload the artifact <name>: <reason> (status <n>).` | The upload failed. The reason is one of the kit's fixed words, and the status is there when the service answered one. |
+
+A failed phase fails the job, a dispatched plan's too. The result has `artifacts: failure` in `phases`, `conclusion` `failure` and, in `artifacts`, the entries that were uploaded before the failure. `run-finished` is still sent. The message is in the log, not in the result or an event.
+
+### What the result says
+
+`artifacts` in the run result lists what was uploaded: `name` (with the attempt), `id` (GitHub's id of the artifact), `digest` (the SHA-256 of `changes.json`, 64 lower-case hex characters) and `size` (its bytes, not the stored archive's). It never holds the content.
+
+### What a bot must check
+
+The action does not commit anything. A bot that writes a commit from an artifact must check all of this itself. The result and the document are claims made by code that ran in the job.
+
+- The artifact is one of the run the bot started for the plan, and of the attempt that ended that run. Take the run id and the attempt from the token. The name ends with `-<attempt>`, and earlier attempts' artifacts stay on the run.
+- The SHA-256 and the size of `changes.json`, as unpacked, equal the result's `digest` and `size`.
+- The document decodes strictly against its schema, and its paths are unique.
+- `commit` equals the `checkout.sha` of the plan the bot issued, and the new commit is written on that base.
+- Every path. A name can hold quotes, line breaks and backslashes, so never build a command, a query or JSON by joining strings. Refuse the paths the bot will not write, such as workflow files.
+- The mode of a file it overwrites must be kept, because the document carries none. A file that is not in the base commit is a regular, non-executable file.
+- The content is written as it is, with no line ending or newline changed.
+
+The document holds file content, so it can hold a secret a command wrote into a file. The runner's log masks do not apply to an artifact, and whoever can read the repository's artifacts can read it.
+
 ## The events
 
 The action posts events as work happens, so the bot can move a check while the run is still going. Every event is an envelope:
@@ -600,23 +711,24 @@ The same document is the `result` output, the `result` field of the `run-finishe
 | --- | --- |
 | `planId` | The plan the result is for. Empty when the run ended before a plan was resolved. |
 | `conclusion` | `success` only when every phase and every operation succeeded; otherwise `failure`. |
-| `phases` | The phases that ran, in order: `plan`, `checkout` (only when the plan has one), `setup` (only when the plan has one) and `operations`. A run that stops early lists only the phases that ran, with the failed one last. Each has a `name`, a `conclusion` (`success` or `failure`) and a `durationMs`. |
+| `phases` | The phases that ran, in order: `plan`, `checkout` (only when the plan has one), `setup` (only when the plan has one), `operations` and `artifacts` (only when the plan has `artifacts` and every operation succeeded). A run that stops early lists only the phases that ran, with the failed one last. Each has a `name`, a `conclusion` (`success` or `failure`) and a `durationMs`. |
 | `checkout` | The `ref` and `sha` the checkout landed on. Absent when the plan has no checkout or the checkout did not happen. |
 | `setup` | Optional. Absent when the plan named no setup, and when the run stopped before the setup phase (a refused runner or a failed checkout). What the setup phase finished, by name and version only (the version is exact, except a `download`'s and a `build`'s, which are the plan's own text): `runtimes` (a list of `name`, `version` and `verified`), `packageManager` (`name`, `version`, `verified` and `integrity` when the plan named one) and `install` (`mode`, `ignoreScripts` and `cache`, one of `exact`, `partial`, `miss` or `off`) and `tools` (a list in plan order of the tools that finished, each with its `kind`: a `biome` entry has its `version` and its `source`, `plan` or `config`, a `bats` entry its `version` and `libraries`, the name and version of each library installed, a `download` entry its `name`, `version` and `verified`, and a `build` entry its `name`, `version`, `origin` and `cache`). After a failed setup it holds what finished. Every string in it is a closed set or one of the plan's own patterns, so it cannot carry free text. `runtimes` lists the ones that finished, in plan order, `packageManager` is written when it finished, and `install` when it ran and succeeded, with `cache` saying how the cache was restored. `tools` is written when a tool finished. |
 | `turboCache` | Optional. Whether the plan gave access to Turbo's remote cache (`cache.turbo`). Present once a plan is resolved, in interim results too, and absent before that. |
 | `operations` | One entry per operation, in plan order: `id`, `conclusion`, `exitCode` (optional) and `durationMs`. |
+| `artifacts` | Optional. The artifacts that were uploaded, each with `name`, `id`, `digest` and `size`. See [Artifacts](#artifacts). Absent when the plan named none or none was uploaded. |
 
 An operation's `conclusion` is `success`, `failure`, `timed_out` or `skipped`. `exitCode` is absent when there is none: the operation was skipped, was killed by a signal or on a timeout, or could not start.
 
 Before any work happens, the action publishes `emptyResult` as the `result` output: `planId` empty, `conclusion` `failure`, no phases and no operations. Every later write refines it, so the output has a value on every exit path.
 
-**Interim results.** After each phase that is not the last one, the action publishes the result so far: the phases that have finished, the `checkout` when it landed, the `setup` when it finished, and no operations. An interim result always says `conclusion` `failure`, because the run is not over and an interim result never claims success. A job that is cancelled or killed after a phase leaves the last interim result in the `result` output, so the output says how far the run got. The final result is published once, when the run ends, and it is the only one sent to the bot.
+**Interim results.** After each phase that is not the last one, the action publishes the result so far: the phases that have finished, the `checkout` when it landed, the `setup` when it finished. It has no operations, except the one published just before the `artifacts` phase, which has all of them. An interim result always says `conclusion` `failure`, because the run is not over and an interim result never claims success. A job that is cancelled or killed after a phase leaves the last interim result in the `result` output, so the output says how far the run got. The final result is published once, when the run ends, and it is the only one sent to the bot.
 
 **The runner is checked first.** Right after the plan phase, and before the checkout, the action reads the runner variables the operations need (`GITHUB_WORKSPACE`, `RUNNER_TEMP` and `RUNNER_OS`) and refuses a Windows runner. A refusal fails the `operations` phase, and so does one of those variables being missing or unreadable: the phases are `plan: success` and `operations: failure`, there is no `checkout`, and every operation is `skipped`. Nothing has been fetched. A variable the operations do not use, such as one only a checkout or the setup phase reads, is not looked at here.
 
 Each `durationMs` in the result, of a phase and of an operation, is whole milliseconds measured on a monotonic clock, so a wall clock that is set back during it cannot make it negative. The `Action completed in` line the post step logs is not one of these: it spans two processes, which share no monotonic clock, so it is the wall-clock time since `main` started.
 
-**No command output leaves the runner.** The runner masks secrets in its own log, but it cannot mask a body this action posts elsewhere, and the action cannot know which values the runner treats as secret. No field in the events or the result can carry output. The bot's check should link to the run for the log.
+**No command output goes to the bot or into `result`.** The runner masks secrets in its own log, but it cannot mask a body this action posts elsewhere, and the action cannot know which values the runner treats as secret. No field in the events or the result can carry output or file content. The bot's check should link to the run for the log. File content does leave the runner when a plan has [`artifacts`](#artifacts): whatever a command wrote into a changed file, its own output included, is uploaded to the run.
 
 ## What the bot must serve
 
@@ -642,9 +754,10 @@ What the bot must check, since the contract depends on it:
 - the token's signature and audience;
 - that the token's repository id matches the dispatch;
 - that the token's run id is the run the bot started for that plan;
-- that the token's workflow is `silk.yml` on the default branch.
+- that the token's workflow is `silk.yml` on the default branch;
+- for a commit made from an artifact, everything under [What a bot must check](#what-a-bot-must-check).
 
-**The run's conclusion is not the verdict** (savvy-web/systems#977). A dispatched plan's job fails only when the run could not finish: the plan could not be resolved, the checkout or setup failed, or the runner could not be read. When the operations ran, the job concludes success whatever they concluded, and the log says which operations failed. The verdict is `conclusion` in the `run-finished` event and the `result` output. A run that concluded success with no `run-finished` received has no verdict, and the bot must not read it as a pass. An inline plan (`plan`) has no bot to tell, so it fails the job when an operation fails or times out.
+**The run's conclusion is not the verdict** (savvy-web/systems#977). A dispatched plan's job fails only when the run could not finish: the plan could not be resolved, the checkout or setup failed, the runner could not be read, or an artifact could not be made or uploaded. When the operations ran, the job concludes success whatever they concluded, and the log says which operations failed. The verdict is `conclusion` in the `run-finished` event and the `result` output. A run that concluded success with no `run-finished` received has no verdict, and the bot must not read it as a pass. An inline plan (`plan`) has no bot to tell, so it fails the job when an operation fails or times out.
 
 The bot reads the run id and the attempt from the token, not from a body. Every `silk.yml` run is a `workflow_dispatch` on the default branch, whatever the plan checks out, so nothing may grant trust from the ref of the token. The code a plan runs can mint the same tokens, so posted events and results are claims made by that code.
 

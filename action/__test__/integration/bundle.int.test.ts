@@ -1922,7 +1922,7 @@ describe("dist/ talks to the bot", () => {
 		try {
 			const run = await runBundleAsync({ distDir, inputs: inputsFor(bot.apiUrl), runner: bot.runnerEnv });
 			assert.strictEqual(run.main.status, 0, run.main.stdout + run.main.stderr);
-			assert.deepStrictEqual(bot.planRequests(), [{ planId: "pln_test", planVersion: "1.2" }]);
+			assert.deepStrictEqual(bot.planRequests(), [{ planId: "pln_test", planVersion: "1.0" }]);
 
 			const events = wireEvents(bot.events());
 			assert.deepStrictEqual(

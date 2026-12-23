@@ -25,6 +25,10 @@ interface Arrangement {
 	readonly change?: string;
 	/** Added to the environment the action was started with. */
 	readonly environment?: Record<string, string>;
+	/** Makes `../other`, another working tree of the repository, after the commit; it is then the one collected from. */
+	readonly from?: string;
+	/** `bash` lines a stand-in `git` on `PATH` runs before the real one, with the call's arguments as `"$@"`. */
+	readonly shim?: string;
 }
 
 const collect = (arrangement: Arrangement) =>
@@ -32,15 +36,35 @@ const collect = (arrangement: Arrangement) =>
 		Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
 			const repository = yield* makeRepository(arrangement.seed ?? SEED);
-			shell(repository.workspace, arrangement.change ?? "true");
+			let workspace = repository.workspace;
+			if (arrangement.from !== undefined) {
+				shell(repository.workspace, arrangement.from);
+				workspace = `${repository.workspace}/../other`;
+			}
+			const environment: Record<string, string> = { ...repositoryEnvironment, ...arrangement.environment };
+			const calls = `${repository.temp}/../calls`;
+			if (arrangement.shim !== undefined) {
+				const bin = `${repository.temp}/../bin`;
+				const real = shell(repository.workspace, "command -v git");
+				yield* fs.makeDirectory(bin);
+				yield* fs.writeFileString(
+					`${bin}/git`,
+					`#!/bin/bash\nprintf '%s\\n' "$*" >> '${calls}'\n${arrangement.shim}\nexec '${real}' "$@"\n`,
+					{ mode: 0o755 },
+				);
+				environment.PATH = `${bin}:${environment.PATH}`;
+			}
+			shell(workspace, arrangement.change ?? "true");
 			const reads: Array<string> = [];
-			const staged = () => shell(repository.workspace, "test ! -d .git || git ls-files -v --stage");
+			const staged = () => shell(workspace, "test ! -e .git || git ls-files -v --stage");
+			const objects = () => shell(workspace, "test ! -e .git || git count-objects -v");
+			const stored = objects();
 			const before = staged();
 			const outcome = yield* collectChanges({
-				workspace: repository.workspace,
+				workspace,
 				commit: repository.commit,
 				tempDirectory: repository.temp,
-				environment: { ...repositoryEnvironment, ...arrangement.environment },
+				environment,
 				os: "Linux",
 			}).pipe(
 				Effect.provideService(FileSystem.FileSystem, {
@@ -49,7 +73,10 @@ const collect = (arrangement: Arrangement) =>
 				}),
 				Effect.result,
 			);
+			const git = arrangement.shim === undefined ? "" : yield* fs.readFileString(calls);
 			return {
+				git,
+				objects: [stored, objects()],
 				outcome,
 				reads,
 				repository,
@@ -294,6 +321,117 @@ describe("collectChanges", () => {
 		}),
 	);
 
+	// CRLF committed with no attributes, and attributes added after it without renormalizing.
+	const crlfUnder = (attributes: string) =>
+		[
+			"printf 'a\\r\\n' > f",
+			"git add f && git commit -qm crlf",
+			// Kept out of the seed's last `git add -A`, which would otherwise normalize a file git still thinks is new.
+			"git update-index --skip-worktree f",
+			`printf '${attributes}\\n' > .gitattributes`,
+		].join("\n");
+
+	it.live("lists CRLF that git keeps because the committed file has it", () =>
+		Effect.gen(function* () {
+			const files = yield* filesOf({ seed: crlfUnder("* text=auto"), change: "printf 'b\\r\\n' > f" });
+			assert.deepStrictEqual(files, [added("f", "b\r\n")]);
+		}),
+	);
+
+	it.live("takes a name that reads as a pathspec literally, and replaced files and directories", () =>
+		Effect.gen(function* () {
+			const files = yield* filesOf({
+				change: [
+					// Read as pathspecs, these would match other files, and the last would leave some out.
+					"printf 'x' > ':(glob)*' && printf 'y' > 'a*' && printf 'z' > ':!a*'",
+					"rm kept && mkdir kept && printf 'in' > kept/inner",
+					"rm -r dir && printf 'flat' > dir",
+				].join("\n"),
+			});
+			assert.deepStrictEqual(files, [
+				added(":!a*", "z"),
+				added(":(glob)*", "x"),
+				added("a*", "y"),
+				added("dir", "flat"),
+				deleted("dir/x"),
+				deleted("kept"),
+				added("kept/inner", "in"),
+			]);
+		}),
+	);
+
+	for (const [name, from] of [
+		["the repository", undefined],
+		["a linked worktree", "git worktree add -q --detach ../other"],
+		["a shallow clone", 'git clone -q --depth 1 "file://$PWD" ../other'],
+	] as const) {
+		it.live(`writes no object into the store of ${name}`, () =>
+			Effect.gen(function* () {
+				const run = yield* collect({
+					change: "printf 'TWO\\n' > changed && printf 'new content\\n' > added",
+					...(from === undefined ? {} : { from }),
+				});
+				if (Result.isFailure(run.outcome)) assert.fail(run.outcome.failure.message);
+				assert.deepStrictEqual(run.outcome.success.files, [added("added", "new content\n"), added("changed", "TWO\n")]);
+				assert.strictEqual(run.objects[1], run.objects[0]);
+			}),
+		);
+	}
+
+	it.live("leaves out an untouched file whose committed bytes the attributes would no longer make", () =>
+		Effect.gen(function* () {
+			const seed = crlfUnder("f text eol=lf");
+			assert.deepStrictEqual(yield* filesOf({ seed }), []);
+			assert.deepStrictEqual(yield* filesOf({ seed, change: "touch f\nprintf 'n' > n" }), [added("n", "n")]);
+			// The same file changed is still refused: a commit would not hold what is on disk.
+			for (const change of ["printf 'b\\r\\n' > f", "printf 'bb\\r\\n' > f"]) {
+				assert.strictEqual((yield* refusalOf({ seed, change })).reason, "converted");
+			}
+			assert.strictEqual((yield* refusalOf({ seed, change: "chmod +x f" })).reason, "mode");
+		}),
+	);
+
+	it.live(
+		"counts untouched files of that kind against no limit",
+		() =>
+			Effect.gen(function* () {
+				const files = yield* filesOf({
+					seed: [
+						`seq 1 2001 | while read -r n; do printf 'a\\r\\n' > "f$n"; done`,
+						`head -c ${MAX_CHANGES_BYTES} /dev/zero | tr '\\0' 'a' > big && printf '\\r\\n' >> big`,
+						"git add -A && git commit -qm crlf",
+						"git ls-files -z | xargs -0 git update-index --skip-worktree",
+						"printf '* text eol=lf\\n' > .gitattributes",
+					].join("\n"),
+					change: "printf 'n' > n",
+				});
+				assert.deepStrictEqual(files, [added("n", "n")]);
+			}),
+		// Thousands of files through git take more than the default five seconds on a loaded machine.
+		30_000,
+	);
+
+	it.live("has the size limit refuse a changed file before git reads it", () =>
+		Effect.gen(function* () {
+			const run = yield* collect({ change: `head -c ${MAX_CHANGES_BYTES + 1} /dev/zero > kept`, shim: "" });
+			assert.isTrue(Result.isFailure(run.outcome));
+			if (Result.isFailure(run.outcome)) assert.strictEqual(run.outcome.failure.reason, "too-large");
+			assert.include(run.git, "diff-files");
+			assert.notInclude(run.git, "hash-object");
+		}),
+	);
+
+	it.live("passes over a tracked name that is not UTF-8 when it compares names by case", () =>
+		Effect.gen(function* () {
+			// Not every file system here holds such a name, so a stand-in git adds one to the listing of tracked paths.
+			const files = yield* filesOf({
+				change: "printf 'n' > n",
+				shim: `[[ "$*" != *"ls-files -z --full-name" ]] || printf 'bad\\xff\\0'`,
+			});
+			assert.deepStrictEqual(files, [added("n", "n")]);
+		}),
+	);
+
 	const SUBMODULE = [
 		"git init -q ../library && (cd ../library && git commit -q --allow-empty -m one)",
 		"git -c protocol.file.allow=always submodule add -q ../library vendored",
@@ -321,6 +459,19 @@ describe("collectChanges", () => {
 			["a moved submodule", "cd vendored && git commit -q --allow-empty -m two", "submodule", "vendored", SUBMODULE],
 			["a removed submodule", "rm -rf vendored", "submodule", "vendored", SUBMODULE],
 			["a new repository of its own", "git init -q nested && printf 'f' > nested/f", "submodule", "nested"],
+			[
+				"a committed new pointer of an unpopulated submodule",
+				'rm -rf vendored && mkdir vendored && git update-index --cacheinfo "160000,$(git rev-parse HEAD),vendored" && git commit -qm bump',
+				"submodule",
+				"vendored",
+				SUBMODULE,
+			],
+			[
+				"a committed repository of its own that an ignore rule matches",
+				"git init -q ignored-nested && (cd ignored-nested && git commit -q --allow-empty -m one) && git add -f ignored-nested && git commit -qm n",
+				"submodule",
+				"ignored-nested",
+			],
 			["a mode change", "chmod +x plain", "mode", "plain", SUBMODULE],
 			[
 				"a mode change the configuration hides",
@@ -372,21 +523,25 @@ describe("collectChanges", () => {
 		}),
 	);
 
-	it.live("takes 2,000 paths and refuses 2,001 before anything is read", () =>
-		Effect.gen(function* () {
-			const many = (count: number) => `mkdir many && cd many && seq 1 ${count} | xargs touch`;
-			assert.strictEqual((yield* filesOf({ change: many(2000) })).length, 2000);
-			const error = yield* refusalOf({ change: many(2001) });
-			assert.strictEqual(error.reason, "too-many-paths", error.message);
-			assert.include(error.message, "2000");
-			assert.deepStrictEqual(error.reads, []);
-			// Deletions and new files together.
-			const mixed = yield* refusalOf({
-				seed: "seq 1 1001 | xargs touch",
-				change: "rm *\nseq 2001 3000 | xargs touch",
-			});
-			assert.strictEqual(mixed.reason, "too-many-paths", mixed.message);
-		}),
+	it.live(
+		"takes 2,000 paths and refuses 2,001 before anything is read",
+		() =>
+			Effect.gen(function* () {
+				const many = (count: number) => `mkdir many && cd many && seq 1 ${count} | xargs touch`;
+				assert.strictEqual((yield* filesOf({ change: many(2000) })).length, 2000);
+				const error = yield* refusalOf({ change: many(2001) });
+				assert.strictEqual(error.reason, "too-many-paths", error.message);
+				assert.include(error.message, "2000");
+				assert.deepStrictEqual(error.reads, []);
+				// Deletions and new files together.
+				const mixed = yield* refusalOf({
+					seed: "seq 1 1001 | xargs touch",
+					change: "rm *\nseq 2001 3000 | xargs touch",
+				});
+				assert.strictEqual(mixed.reason, "too-many-paths", mixed.message);
+			}),
+		// Thousands of files through git take more than the default five seconds on a loaded machine.
+		30_000,
 	);
 
 	it.live("takes a document of exactly the limit and refuses one byte more", () =>

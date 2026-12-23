@@ -8,13 +8,18 @@
  * **The commands' index is not read.** A command can stage, `git add -N`, or mark a changed file skip-worktree or
  * assume-unchanged, so the comparison runs on a private index of its own (`GIT_INDEX_FILE` in the runner's temp
  * directory), read from the commit: `read-tree`, `update-index --refresh`, `diff-files`, and `ls-files --others` for
- * what the commit does not hold. One thing comes from `HEAD`: a path a command committed that an ignore rule matches
- * is tracked, not ignored, so what `HEAD` adds over the commit is listed too.
+ * what the commit does not hold. Two things come from `HEAD`: a path a command committed that an ignore rule matches
+ * is tracked, not ignored, so what `HEAD` adds over the commit is listed too, and a submodule pointer it changes is
+ * refused.
+ *
+ * The private index knows nothing of the checkout, so `diff-files` also lists an untouched file whose committed bytes
+ * its attributes would no longer make. A file that holds exactly the committed blob is not a change.
  *
  * The configuration that decides what counts as a change is pinned (`GIT_CONFIG`), so a command's `git config` cannot
  * hide one, hooks do not run and replace refs are ignored. The repository's attributes and filters still apply to
  * that comparison, as they would to a commit, and a changed file whose bytes a commit would not hold as they are on
- * disk is refused.
+ * disk is refused. That is decided by adding it to the private index, which keeps CRLF where the committed file has it;
+ * the objects this writes go to a store in the scratch directory and not into the repository.
  *
  * Git is spawned here and not through `@effected/git`: its `Git.raw` answers text, which would replace the bytes of a
  * path that is not UTF-8, and it has no member that compares the working tree through a private index. git gets the
@@ -106,8 +111,8 @@ const REPOSITORY_VARIABLES: ReadonlyArray<string> = [
 	"GIT_WORK_TREE",
 ];
 
-/** The files handed to one `git hash-object`, which keeps its argument list well under the system's limit. */
-const HASH_BATCH = 100;
+/** The paths handed to one git call, which keeps its argument list well under the system's limit. */
+const GIT_BATCH = 100;
 
 const SYMLINK_MODE = "120000";
 const GITLINK_MODE = "160000";
@@ -136,6 +141,9 @@ type Refusal = ArtifactRefusal & {
 const refuse = (refusal: Refusal) =>
 	Effect.fail(new ArtifactStepError({ reason: refusal.reason, message: formatArtifactRefusal(refusal) }));
 
+const scratchFailed = () =>
+	new ArtifactStepError({ reason: "write", message: formatArtifactRefusal({ reason: "scratch" }) });
+
 const unreadable = (path: string) => () =>
 	new ArtifactStepError({ reason: "read", message: formatArtifactRefusal({ reason: "unreadable", path }) });
 
@@ -158,6 +166,22 @@ const decodePath = (bytes: Uint8Array) => {
 		: Effect.succeed(path);
 };
 
+/** A `-z` raw diff: `:<old mode> <new mode> <old id> <new id> <status>` and then the path, record by record. */
+const rawDiff = (output: Uint8Array) => {
+	const found = records(output);
+	return Array.from({ length: found.length >> 1 }, (_, index) => {
+		const meta = new TextDecoder().decode(found[2 * index]);
+		const [before = "", after = "", id = ""] = meta.slice(1).split(" ");
+		return { before, after, id, name: found[2 * index + 1] ?? new Uint8Array() };
+	});
+};
+
+/** `items` in runs of at most `GIT_BATCH`. */
+const batches = <A>(items: ReadonlyArray<A>): ReadonlyArray<ReadonlyArray<A>> =>
+	Array.from({ length: Math.ceil(items.length / GIT_BATCH) }, (_, index) =>
+		items.slice(index * GIT_BATCH, (index + 1) * GIT_BATCH),
+	);
+
 /**
  * Everything that differs from `options.commit` in the working tree, tracked or not, ignored files left out, a rename
  * as one deletion and one new file.
@@ -176,23 +200,28 @@ export const collectChanges = (
 			const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 			const scratch = yield* fs
 				.makeTempDirectoryScoped({ directory: options.tempDirectory, prefix: "silk-changes-" })
-				.pipe(
-					Effect.mapError(
-						() => new ArtifactStepError({ reason: "write", message: formatArtifactRefusal({ reason: "scratch" }) }),
-					),
-				);
-			const childEnvironment = ChildEnv.withhold(options.environment, {
-				names: [...ChildEnv.actionAndStepPrivate.names, ...REPOSITORY_VARIABLES],
-				prefixes: ChildEnv.actionAndStepPrivate.prefixes,
-				platform: platformOf(options.os),
-				set: { GIT_INDEX_FILE: path.join(scratch, "index"), GIT_NO_REPLACE_OBJECTS: "1" },
-			});
+				.pipe(Effect.mapError(scratchFailed));
+			const childEnvironment = (set: Readonly<Record<string, string>>) =>
+				ChildEnv.withhold(options.environment, {
+					names: [...ChildEnv.actionAndStepPrivate.names, ...REPOSITORY_VARIABLES],
+					prefixes: ChildEnv.actionAndStepPrivate.prefixes,
+					platform: platformOf(options.os),
+					set: {
+						GIT_INDEX_FILE: path.join(scratch, "index"),
+						GIT_LITERAL_PATHSPECS: "1",
+						GIT_NO_REPLACE_OBJECTS: "1",
+						...set,
+					},
+				});
 
 			/**
 			 * `git <args>` in the workspace, its stdout as bytes. `maxRecords` stops a listing as soon as it holds more
 			 * NUL-terminated records than that, so an enormous one is not read whole.
 			 */
-			const git = (args: readonly [string, ...Array<string>], maxRecords = Number.POSITIVE_INFINITY) =>
+			const git = (
+				args: readonly [string, ...Array<string>],
+				{ maxRecords = Number.POSITIVE_INFINITY, set = {} as Readonly<Record<string, string>> } = {},
+			) =>
 				Effect.scoped(
 					Effect.gen(function* () {
 						const failed = (code?: number) =>
@@ -200,7 +229,7 @@ export const collectChanges = (
 						const handle = yield* spawner
 							.spawn(
 								ChildProcess.make("git", [...GIT_CONFIG, ...args], {
-									...childEnvironment,
+									...childEnvironment(set),
 									cwd: options.workspace,
 									stdin: "ignore",
 									stderr: "ignore",
@@ -224,9 +253,11 @@ export const collectChanges = (
 					}),
 				);
 
-			/** The paths of a NUL-terminated listing. */
-			const paths = (args: readonly [string, ...Array<string>], maxRecords?: number) =>
-				git(args, maxRecords).pipe(Effect.flatMap((output) => Effect.forEach(records(output), decodePath)));
+			/** The ids of the files' bytes as they are on disk. */
+			const hashes = (names: ReadonlyArray<string>) =>
+				git(["hash-object", "--no-filters", "--", ...names]).pipe(
+					Effect.map((output) => new TextDecoder().decode(output).split("\n")),
+				);
 
 			const at = (relative: string): string => path.join(options.workspace, relative);
 
@@ -253,13 +284,13 @@ export const collectChanges = (
 			yield* git(["read-tree", options.commit]);
 			yield* git(["update-index", "-q", "--refresh"]);
 
-			// The commit's own paths that differ: `:<old mode> <new mode> <old id> <new id> <status>`, then the path.
-			const diff = records(
-				yield* git(["diff-files", "-z", "--no-renames", "--ignore-submodules=none"], 2 * MAX_CHANGED_PATHS + 1),
-			);
-			for (let index = 0; index + 1 < diff.length; index += 2) {
-				const [before = "", after = ""] = new TextDecoder().decode(diff[index]).slice(1).split(" ");
-				const changed = yield* decodePath(diff[index + 1] ?? new Uint8Array());
+			// The commit's own paths that git calls changed. The listing is read whole: it cannot be longer than the commit,
+			// and how many of its paths count is only known once those still holding the committed bytes are dropped.
+			const modified: Array<{ readonly name: string; readonly id: string }> = [];
+			for (const { before, after, id, name } of rawDiff(
+				yield* git(["diff-files", "-z", "--no-abbrev", "--no-renames", "--ignore-submodules=none"]),
+			)) {
+				const changed = yield* decodePath(name);
 				if (before === GITLINK_MODE || after === GITLINK_MODE) {
 					return yield* refuse({ reason: "submodule", path: changed });
 				}
@@ -273,18 +304,51 @@ export const collectChanges = (
 				if (before !== after) {
 					return yield* refuse({ reason: "mode", path: changed });
 				}
-				changes.set(changed, false);
+				modified.push({ name: changed, id });
+			}
+
+			// The private index has no record of the checkout, so git also lists an untouched file whose committed bytes its
+			// attributes would no longer make. A file that holds exactly the committed blob does not differ from the commit.
+			// It is hashed only when it is a regular file (never a pipe) of the blob's own size, so what is read for a file
+			// that turns out unchanged is bounded by what the commit already holds at that path, and a file that grew is
+			// left to the size limit unread.
+			for (const batch of batches(modified)) {
+				const names = batch.map((file) => file.name);
+				const sizes = new Map(
+					records(yield* git(["ls-tree", "-r", "-l", "-z", options.commit, "--", ...names])).map((record) => {
+						const [, , id = "", size = ""] = new TextDecoder().decode(record).split(/\s+/u, 4);
+						return [id, Number(size)] as const;
+					}),
+				);
+				const sameSize: Array<(typeof batch)[number]> = [];
+				for (const file of batch) {
+					const info = yield* fs.lstat(at(file.name)).pipe(Effect.mapError(unreadable(file.name)));
+					if (info.type === "File" && Number(info.size) === sizes.get(file.id)) sameSize.push(file);
+					else changes.set(file.name, false);
+				}
+				if (sameSize.length === 0) continue;
+				const raw = yield* hashes(sameSize.map((file) => file.name));
+				for (const [index, file] of sameSize.entries()) {
+					if (raw[index] !== file.id) changes.set(file.name, false);
+				}
 			}
 
 			// What the commit does not hold: what is untracked and not ignored, and what a command committed.
-			const untracked = yield* paths(
-				["ls-files", "-z", "--others", "--exclude-standard", "--full-name"],
-				MAX_CHANGED_PATHS,
-			);
-			const committed = yield* paths(
-				["diff-tree", "-r", "-z", "--no-renames", "--name-only", "--diff-filter=A", options.commit, "HEAD"],
-				MAX_CHANGED_PATHS,
-			);
+			const untracked = yield* git(["ls-files", "-z", "--others", "--exclude-standard", "--full-name"], {
+				maxRecords: MAX_CHANGED_PATHS,
+			}).pipe(Effect.flatMap((output) => Effect.forEach(records(output), decodePath)));
+			// A new submodule pointer a command committed shows nowhere else when the submodule is not populated.
+			const committed: Array<string> = [];
+			for (const { before, after, name } of rawDiff(
+				yield* git(["diff-tree", "-r", "-z", "--no-abbrev", "--no-renames", options.commit, "HEAD"]),
+			)) {
+				if (before === GITLINK_MODE || after === GITLINK_MODE) {
+					return yield* refuse({ reason: "submodule", path: yield* decodePath(name) });
+				}
+				if (before !== ABSENT_MODE) continue;
+				committed.push(yield* decodePath(name));
+				if (committed.length > MAX_CHANGED_PATHS) return yield* refuse({ reason: "too-many-paths" });
+			}
 			const others = new Set(untracked);
 			const added: Array<string> = [];
 			for (const candidate of new Set([...untracked, ...committed])) {
@@ -309,8 +373,15 @@ export const collectChanges = (
 			// that differs from a tracked one by case is checked against the names the directory really holds.
 			if (added.length > 0) {
 				const folded = new Set(added.map((name) => name.toLowerCase()));
-				for (const tracked of yield* paths(["ls-files", "-z", "--full-name"])) {
-					if (folded.has(tracked.toLowerCase()) && changes.get(tracked) !== true && !(yield* presentExactly(tracked))) {
+				for (const record of records(yield* git(["ls-files", "-z", "--full-name"]))) {
+					// A tracked name that is not UTF-8 is none of the new names, and nothing here would list it.
+					const tracked = decodeStrictly(record);
+					if (
+						tracked !== undefined &&
+						folded.has(tracked.toLowerCase()) &&
+						changes.get(tracked) !== true &&
+						!(yield* presentExactly(tracked))
+					) {
 						changes.set(tracked, true);
 					}
 				}
@@ -332,12 +403,36 @@ export const collectChanges = (
 				if (size > MAX_CHANGES_BYTES) return yield* refuse({ reason: "too-large" });
 			}
 
-			// A commit holds what git's clean step makes of a file, and the document holds what is on disk.
-			for (let start = 0; start < contents.length; start += HASH_BATCH) {
-				const batch = contents.slice(start, start + HASH_BATCH);
-				const raw = new TextDecoder().decode(yield* git(["hash-object", "--no-filters", "--", ...batch])).split("\n");
-				const cleaned = new TextDecoder().decode(yield* git(["hash-object", "--", ...batch])).split("\n");
-				const converted = batch.find((_, index) => raw[index] !== cleaned[index]);
+			// The blobs that adding writes go to a store in the scratch directory, which reads the repository's own as an
+			// alternate, so nothing is written into the repository.
+			const objects = path.join(scratch, "objects");
+			const [repositoryObjects = ""] = new TextDecoder()
+				.decode(yield* git(["rev-parse", "--git-path", "objects"]))
+				.split("\n");
+			yield* fs
+				.makeDirectory(path.join(objects, "info"), { recursive: true })
+				.pipe(
+					Effect.andThen(
+						fs.writeFileString(
+							path.join(objects, "info", "alternates"),
+							`${path.resolve(options.workspace, repositoryObjects)}\n`,
+						),
+					),
+					Effect.mapError(scratchFailed),
+				);
+
+			// A commit holds what git's clean step makes of a file, and the document holds what is on disk. Adding to the
+			// private index is how git itself decides that: unlike `hash-object` it keeps CRLF the committed file already has.
+			for (const batch of batches(contents)) {
+				const raw = yield* hashes(batch);
+				yield* git(["update-index", "--add", "--replace", "--", ...batch], { set: { GIT_OBJECT_DIRECTORY: objects } });
+				const staged = new Map(
+					records(yield* git(["ls-files", "-s", "-z", "--full-name", "--", ...batch])).map((record) => {
+						const [meta = "", name = ""] = new TextDecoder().decode(record).split(/\t(.*)/su);
+						return [name, meta.split(" ")[1]] as const;
+					}),
+				);
+				const converted = batch.find((name, index) => staged.get(name) !== raw[index]);
 				if (converted !== undefined) return yield* refuse({ reason: "converted", path: converted });
 			}
 

@@ -168,7 +168,7 @@ describe("PlanSource.layerRemote", () => {
 			assert.strictEqual(exit._tag, "Success");
 			assert.strictEqual(sent.length, 1);
 			assert.strictEqual(sent[0]?.url, `${API_URL}/plans/pln_1`);
-			assert.strictEqual(sent[0]?.headers["silk-plan-version"], "1.1");
+			assert.strictEqual(sent[0]?.headers["silk-plan-version"], "1.2");
 			assert.strictEqual(sent[0]?.headers.authorization, `Bearer ${ISSUED}`);
 			assert.strictEqual(sent[0]?.headers.accept, "application/json");
 			assert.deepStrictEqual(audiences, [API_URL]);

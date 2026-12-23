@@ -293,7 +293,7 @@ describe("dist/ run as the runner runs it", () => {
 				assert.notInclude(text, TOKEN);
 			}
 			const result = await resultOf(run, "a 6.1 plan with Turbo access");
-			assert.strictEqual(result.$schema, ActionIdentity.idFor("6.1"));
+			assert.strictEqual(result.$schema, ActionIdentity.$id);
 			assert.strictEqual(result.turboCache, true);
 		}, 30_000);
 
@@ -1922,7 +1922,7 @@ describe("dist/ talks to the bot", () => {
 		try {
 			const run = await runBundleAsync({ distDir, inputs: inputsFor(bot.apiUrl), runner: bot.runnerEnv });
 			assert.strictEqual(run.main.status, 0, run.main.stdout + run.main.stderr);
-			assert.deepStrictEqual(bot.planRequests(), [{ planId: "pln_test", planVersion: "1.1" }]);
+			assert.deepStrictEqual(bot.planRequests(), [{ planId: "pln_test", planVersion: "1.2" }]);
 
 			const events = wireEvents(bot.events());
 			assert.deepStrictEqual(

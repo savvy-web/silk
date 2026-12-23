@@ -12,13 +12,16 @@
  * are custom checks that the generator leaves out of the document and the
  * decoder still enforces: unique operation ids (a check on `operations`), and
  * the rules of the setup and cache sections (a runtime name once, what a
- * package manager or an install needs, a cache that can do nothing).
+ * package manager or an install needs, a cache that can do nothing), no
+ * `GITHUB_TOKEN` in the `env` of an operation that asks for the job's token,
+ * artifact names unique, and a `changes` artifact needing a checkout.
  *
  * @module contract/plan
  */
 
 import type { Effect } from "effect";
 import { Schema, SchemaIssue } from "effect";
+import { ARTIFACT_NAME, COMMIT_SHA, MAX_ARTIFACTS } from "./changes.js";
 import { PLAN_SCHEMA_IDS } from "./identity.js";
 import * as setupContract from "./setup.js";
 import { PlanCache, PlanSetup, namesNamespace } from "./setup.js";
@@ -32,7 +35,7 @@ export class PlanCheckout extends Schema.Class<PlanCheckout>("PlanCheckout")(
 		ref: Schema.String.check(Schema.isPattern(/^refs\/.+/u)).annotate({
 			description: "A fully qualified ref: refs/heads/..., refs/tags/... or refs/pull/<n>/head.",
 		}),
-		sha: Schema.String.check(Schema.isPattern(/^[0-9a-f]{40}$/u)).annotate({
+		sha: Schema.String.check(Schema.isPattern(COMMIT_SHA)).annotate({
 			description:
 				"The forty-hex-character commit the ref must resolve to. A ref that resolves elsewhere means the head moved and the run is stale.",
 		}),
@@ -80,21 +83,65 @@ export class RunOperation extends Schema.Class<RunOperation>("RunOperation")(
 				),
 			),
 		).annotateKey({
-			description: "Variables added to the command's environment. No name is __proto__.",
+			description:
+				"Variables added to the command's environment. No name is __proto__, and with githubToken none is GITHUB_TOKEN.",
+		}),
+		githubToken: Schema.optionalKey(Schema.Literal(true)).annotateKey({
+			description: "Gives the command the job's token as GITHUB_TOKEN.",
 		}),
 		timeoutSeconds: Schema.optionalKey(
 			Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)),
 		).annotateKey({
 			description: "Seconds before the process tree is killed and the operation concludes timed_out.",
 		}),
-	}).annotate({
-		title: "Run operation",
-		description: "Runs one shell command in the workspace.",
-	}),
+	})
+		.annotate({
+			title: "Run operation",
+			description: "Runs one shell command in the workspace.",
+		})
+		.check(
+			Schema.makeFilter(
+				(operation) =>
+					operation.githubToken === true && operation.env !== undefined && Object.hasOwn(operation.env, "GITHUB_TOKEN")
+						? { path: ["env", "GITHUB_TOKEN"], issue: "env may not name GITHUB_TOKEN with githubToken" }
+						: undefined,
+				{ description: "With githubToken, env does not name GITHUB_TOKEN." },
+			),
+		),
 ) {}
 
 /** The operation kinds a plan may carry. Version 1 has one. */
 export type Operation = RunOperation;
+
+/** What an artifact is made of: everything the operations changed, as one changes document. */
+export class ChangesSource extends Schema.Class<ChangesSource>("ChangesSource")(
+	Schema.Struct({
+		kind: Schema.Literal("changes").annotate({
+			description:
+				"changes is everything that differs from the checked-out commit after the operations, as one document.",
+		}),
+	}).annotate({
+		title: "Changes source",
+		description: "The source of an artifact. Version 1 has only changes, which needs a checkout.",
+	}),
+) {}
+
+/** An artifact to upload after the operations. */
+export class PlanArtifact extends Schema.Class<PlanArtifact>("PlanArtifact")(
+	Schema.Struct({
+		name: Schema.String.check(Schema.isPattern(ARTIFACT_NAME)).annotate({
+			description:
+				"The artifact's name: lower-case letters, digits and dashes, 1 to 64 characters, starting with a letter or digit. Unique within the plan.",
+		}),
+		retentionDays: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 90 })).annotate({
+			description: "Days the artifact is kept: an integer from 1 to 90.",
+		}),
+		source: ChangesSource,
+	}).annotate({
+		title: "Plan artifact",
+		description: "A document the action makes after the operations and uploads as an artifact of the run.",
+	}),
+) {}
 
 /** A plan: what to check out, and the operations to run against it. */
 export class Plan extends Schema.Class<Plan>("Plan")(
@@ -120,6 +167,21 @@ export class Plan extends Schema.Class<Plan>("Plan")(
 			description:
 				"Default false: every operation runs even after an earlier one failed. True: the rest are reported skipped.",
 		}),
+		artifacts: Schema.optionalKey(
+			Schema.Array(PlanArtifact).check(
+				Schema.isMinLength(1),
+				Schema.isMaxLength(MAX_ARTIFACTS),
+				Schema.makeFilter(
+					(artifacts: ReadonlyArray<PlanArtifact>) =>
+						new Set(artifacts.map((artifact) => artifact.name)).size === artifacts.length
+							? undefined
+							: "an artifact name appears more than once",
+					{ description: "Artifact names are unique within the plan." },
+				),
+			),
+		).annotateKey({
+			description: `What to upload after the operations: 1 to ${MAX_ARTIFACTS} artifacts, their names unique. A changes source needs checkout. Absent means nothing is uploaded.`,
+		}),
 		operations: Schema.Array(RunOperation)
 			.annotate({
 				description: "The ordered operations, possibly none. Ids are unique within the plan.",
@@ -143,7 +205,7 @@ export class Plan extends Schema.Class<Plan>("Plan")(
 		.annotate({
 			title: "Silk plan",
 			description:
-				"A plan for the silk-action executor: what to check out, what to set up, and the operations to run, in order.",
+				"A plan for the silk-action executor: what to check out, what to set up, the operations to run, in order, and what to upload after them.",
 		})
 		.check(
 			Schema.makeFilter(
@@ -158,6 +220,15 @@ export class Plan extends Schema.Class<Plan>("Plan")(
 				{
 					description:
 						"A cache that names a namespace needs setup.install or a tool of kind build in setup.tools: what is cached is the install's store or a built tool's tree.",
+				},
+			),
+			Schema.makeFilter(
+				(plan) =>
+					plan.checkout === undefined && (plan.artifacts ?? []).some((artifact) => artifact.source.kind === "changes")
+						? { path: ["artifacts"], issue: "a changes artifact needs checkout" }
+						: undefined,
+				{
+					description: "An artifact of source changes needs checkout: the changes are against the checked-out commit.",
 				},
 			),
 		),
@@ -226,6 +297,8 @@ export const KNOWN_KEYS: ReadonlySet<string> = new Set([
 	...Object.keys(Plan.fields),
 	...Object.keys(PlanCheckout.fields),
 	...Object.keys(RunOperation.fields),
+	...Object.keys(PlanArtifact.fields),
+	...Object.keys(ChangesSource.fields),
 	...fieldNamesOf(setupContract),
 ]);
 

@@ -25,7 +25,7 @@ import { HostedSchema } from "@effected/schemastore";
  * release (`6.0`); this is the two-part version a bot and an action negotiate
  * over HTTP, and it moves only when the plan contract does.
  */
-export const PLAN_VERSION = "1.1";
+export const PLAN_VERSION = "1.2";
 
 /**
  * The hosted documents' shared shape: hosted raw in the `savvy-web/silk` repository under
@@ -45,7 +45,7 @@ const silkSchema = (name: string, versions: ReadonlyArray<string>): HostedSchema
 	});
 
 /** The labels of the plan and action documents, which move together. */
-const PLAN_LABELS: ReadonlyArray<string> = ["6.0", "6.1"];
+const PLAN_LABELS: ReadonlyArray<string> = ["6.0", "6.1", "6.2"];
 
 /** The hosted JSON Schema of a plan. */
 export const PlanIdentity: HostedSchema = silkSchema("plan", PLAN_LABELS);
@@ -64,6 +64,9 @@ export const PLAN_SCHEMA_IDS: ReadonlyArray<string> = PLAN_LABELS.map((label) =>
  * run result. Both payloads stamp this one identity.
  */
 export const ActionIdentity: HostedSchema = silkSchema("action", PLAN_LABELS);
+
+/** The hosted JSON Schema of the changes document an artifact holds. It first appeared with label `6.2`. */
+export const ChangesIdentity: HostedSchema = silkSchema("changes", ["6.2"]);
 
 /** The hosted JSON Schema of a repository's `.config/silk.toml` (`SilkConfig` in `@savvy-web/silk-core`). */
 export const ConfigIdentity: HostedSchema = silkSchema("config", ["6.0"]);

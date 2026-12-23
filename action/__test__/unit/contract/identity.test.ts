@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { EventEnvelope } from "../../../src/contract/event.js";
 import {
 	ActionIdentity,
+	ChangesIdentity,
 	ConfigIdentity,
 	PLAN_SCHEMA_IDS,
 	PLAN_VERSION,
@@ -15,10 +16,10 @@ import { RunResult } from "../../../src/contract/result.js";
  * the action must accept every listed label of its major.
  */
 describe("PlanIdentity", () => {
-	it("lists two plan versions, both accepted by decodePlan, and asks for 1.1", () => {
+	it("lists three plan versions, all accepted by decodePlan, and asks for 1.2", () => {
 		assert.strictEqual(
 			PlanIdentity.resolvedVersions.length,
-			2,
+			3,
 			[
 				"PlanIdentity lists another number of versions.",
 				"The bot may answer with any plan at or below the version the action sends, so before this ships,",
@@ -26,21 +27,27 @@ describe("PlanIdentity", () => {
 				"then update this tripwire to the new count.",
 			].join(" "),
 		);
-		assert.strictEqual(PLAN_VERSION, "1.1");
-		assert.deepStrictEqual(PLAN_SCHEMA_IDS, [PlanIdentity.idFor("6.0"), PlanIdentity.idFor("6.1")]);
+		assert.strictEqual(PLAN_VERSION, "1.2");
+		assert.deepStrictEqual(PLAN_SCHEMA_IDS, [
+			PlanIdentity.idFor("6.0"),
+			PlanIdentity.idFor("6.1"),
+			PlanIdentity.idFor("6.2"),
+		]);
 	});
 });
 
 /**
- * The three hosted documents, served from savvy-web/silk under one version
+ * The four hosted documents, served from savvy-web/silk under one version
  * directory, the file named by the document alone.
  */
 describe("hosted identities", () => {
 	const base = "https://raw.githubusercontent.com/savvy-web/silk/main/schemas";
 
-	it("serves the plan and the action document from schemas/6.1/, and the unchanged config from schemas/6.0/", () => {
-		assert.strictEqual(PlanIdentity.$id, `${base}/6.1/plan.json`);
-		assert.strictEqual(ActionIdentity.$id, `${base}/6.1/action.json`);
+	it("serves the plan, action and changes documents from schemas/6.2/, and the unchanged config from schemas/6.0/", () => {
+		assert.strictEqual(PlanIdentity.$id, `${base}/6.2/plan.json`);
+		assert.strictEqual(ActionIdentity.$id, `${base}/6.2/action.json`);
+		assert.strictEqual(ChangesIdentity.$id, `${base}/6.2/changes.json`);
+		assert.strictEqual(ChangesIdentity.resolvedVersions.length, 1);
 		assert.strictEqual(ConfigIdentity.$id, `${base}/6.0/config.json`);
 	});
 

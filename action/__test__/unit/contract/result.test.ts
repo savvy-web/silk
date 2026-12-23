@@ -554,3 +554,43 @@ describe("durations", () => {
 		assert.notMatch(JSON.stringify(Schema.toJsonSchemaDocument(RunResult)), /wall[- ]clock/i);
 	});
 });
+
+describe("RunResult artifacts", () => {
+	const artifact: Json = { name: "changes-1", id: 4242, digest: "0".repeat(64), size: 17 };
+	const decode = (input: unknown) => Schema.decodeUnknownEffect(RunResult)(input, { onExcessProperty: "error" });
+
+	it.effect("carries the uploaded artifacts and an artifacts phase", () =>
+		Effect.gen(function* () {
+			const input = {
+				...example,
+				phases: [{ name: "artifacts", conclusion: "success", durationMs: 5 }],
+				artifacts: [artifact, { ...artifact, name: `${"a".repeat(64)}-12` }],
+			};
+			const decoded = yield* decode(input);
+			const encoded = yield* Schema.encodeUnknownEffect(RunResult)(decoded);
+			assert.deepStrictEqual(JSON.parse(JSON.stringify(encoded)), input);
+			assert.notProperty(emptyResult, "artifacts");
+		}),
+	);
+
+	for (const [label, artifacts] of [
+		["a name with no attempt", [{ ...artifact, name: "changes" }]],
+		["a name that is free text", [{ ...artifact, name: "some output-1" }]],
+		["a fractional id", [{ ...artifact, id: 1.5 }]],
+		["an id that is text", [{ ...artifact, id: "4242" }]],
+		["a short digest", [{ ...artifact, digest: "0".repeat(63) }]],
+		["a digest with a prefix", [{ ...artifact, digest: `sha256:${"0".repeat(64)}` }]],
+		["an upper-case digest", [{ ...artifact, digest: "A".repeat(64) }]],
+		["a negative size", [{ ...artifact, size: -1 }]],
+		["a fractional size", [{ ...artifact, size: 0.5 }]],
+		["file content beside an artifact", [{ ...artifact, content: "x" }]],
+		["eleven artifacts", Array.from({ length: 11 }, () => artifact)],
+	] as const) {
+		it.effect(`refuses ${label}`, () =>
+			Effect.gen(function* () {
+				const exit = yield* Effect.exit(decode({ ...example, artifacts }));
+				assert.strictEqual(exit._tag, "Failure");
+			}),
+		);
+	}
+});

@@ -1,0 +1,85 @@
+{
+	"$schema": "http://json-schema.org/draft-07/schema#",
+	"$id": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.2/changes.json",
+	"$ref": "#/$defs/ChangesDocumentEncoded",
+	"$defs": {
+		"ChangesDocumentEncoded": {
+			"type": "object",
+			"properties": {
+				"$schema": {
+					"type": "string",
+					"enum": [
+						"https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.2/changes.json"
+					],
+					"description": "URL of the JSON Schema document that validates this document."
+				},
+				"commit": {
+					"type": "string",
+					"pattern": "^[0-9a-f]{40}$",
+					"description": "The forty-hex-character commit the changes are against: the one that was checked out."
+				},
+				"files": {
+					"type": "array",
+					"description": "The changed paths, at most 2000. Each path appears once, and they are sorted by UTF-16 code unit. A rename is one deleted path and one new one.",
+					"maxItems": 2000,
+					"items": {
+						"anyOf": [
+							{
+								"type": "object",
+								"properties": {
+									"path": {
+										"type": "string",
+										"pattern": "^(?!\\/)(?![\\s\\S]*\\/$)(?![\\s\\S]*\\/\\/)(?![\\s\\S]*(?:^|\\/)\\.{1,2}(?:\\/|$))[^\\u0000]+$",
+										"description": "A path relative to the workspace, its segments joined by a slash: none empty (so no leading, trailing or doubled slash), none . or .., and no NUL."
+									},
+									"content": {
+										"type": "string",
+										"description": "The whole of the file's new content, as UTF-8 text."
+									}
+								},
+								"required": [
+									"path",
+									"content"
+								],
+								"additionalProperties": false,
+								"description": "A file that was added or changed."
+							},
+							{
+								"type": "object",
+								"properties": {
+									"path": {
+										"type": "string",
+										"pattern": "^(?!\\/)(?![\\s\\S]*\\/$)(?![\\s\\S]*\\/\\/)(?![\\s\\S]*(?:^|\\/)\\.{1,2}(?:\\/|$))[^\\u0000]+$",
+										"description": "A path relative to the workspace, its segments joined by a slash: none empty (so no leading, trailing or doubled slash), none . or .., and no NUL."
+									},
+									"deleted": {
+										"type": "boolean",
+										"enum": [
+											true
+										],
+										"description": "Always true: the path no longer holds a file."
+									}
+								},
+								"required": [
+									"path",
+									"deleted"
+								],
+								"additionalProperties": false,
+								"description": "A file that was deleted."
+							}
+						],
+						"description": "One changed path."
+					}
+				}
+			},
+			"required": [
+				"$schema",
+				"commit",
+				"files"
+			],
+			"additionalProperties": false,
+			"title": "Silk changes",
+			"description": "What a silk-action run's operations changed, against the commit that was checked out. It is the one file, changes.json, of an artifact of source changes, at most 10000000 bytes.\nhttps://github.com/savvy-web/silk"
+		}
+	}
+}

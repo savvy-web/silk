@@ -1217,3 +1217,116 @@ describe("the keys the contract defines", () => {
 		});
 	}
 });
+
+describe("githubToken and artifacts", () => {
+	const key = (name: string) => ({ _tag: "Key", name }) as const;
+	const index = (at: number) => ({ _tag: "Index", index: at }) as const;
+	const other = (name: string) => ({ _tag: "Other", name }) as const;
+	const artifact = (fields: Json = {}): Json => ({
+		name: "changes",
+		retentionDays: 1,
+		source: { kind: "changes" },
+		...fields,
+	});
+	const withArtifacts = (artifacts: Json): Json => ({ ...valid, artifacts });
+
+	it.effect("decodes an operation that asks for the job's token", () =>
+		Effect.gen(function* () {
+			const plan = yield* decodePlan(withOp(valid, { githubToken: true, env: { CI: "true" } }));
+			assert.strictEqual(plan.operations[0]?.githubToken, true);
+		}),
+	);
+
+	for (const githubToken of [false, "true", 1, null]) {
+		it.effect(`refuses githubToken ${JSON.stringify(githubToken)}`, () =>
+			Effect.gen(function* () {
+				assert.deepStrictEqual(yield* refusedAt(withOp(valid, { githubToken })), [
+					[key("operations"), index(0), key("githubToken")],
+				]);
+			}),
+		);
+	}
+
+	it.effect("refuses GITHUB_TOKEN in the env of an operation that asks for the job's token", () =>
+		Effect.gen(function* () {
+			const plan = withOp(valid, { githubToken: true, env: { GITHUB_TOKEN: "x" } });
+			assert.deepStrictEqual(yield* refusedAt(plan), [
+				[key("operations"), index(0), key("env"), other("GITHUB_TOKEN")],
+			]);
+		}),
+	);
+
+	it.effect("leaves GITHUB_TOKEN to the env of an operation that does not ask", () =>
+		Effect.gen(function* () {
+			const plan = yield* decodePlan(withOp(valid, { env: { GITHUB_TOKEN: "x" } }));
+			assert.strictEqual(plan.operations[0]?.env?.GITHUB_TOKEN, "x");
+		}),
+	);
+
+	it.effect("decodes artifacts at both ends of every bound", () =>
+		Effect.gen(function* () {
+			const artifacts = [
+				artifact({ name: "a", retentionDays: 1 }),
+				artifact({ name: `0-${"a".repeat(62)}`, retentionDays: 90 }),
+				...Array.from({ length: 8 }, (_, at) => artifact({ name: `n${at}` })),
+			];
+			const plan = yield* decodePlan(withArtifacts(artifacts));
+			assert.strictEqual(plan.artifacts?.length, 10);
+			assert.strictEqual(plan.artifacts?.[0]?.source.kind, "changes");
+			assert.strictEqual(plan.artifacts?.[1]?.retentionDays, 90);
+		}),
+	);
+
+	const atArtifacts = [key("artifacts")];
+	const atName = [...atArtifacts, index(0), key("name")];
+	const atDays = [...atArtifacts, index(0), key("retentionDays")];
+	for (const [label, artifacts, path] of [
+		["no artifact in the list", [], atArtifacts],
+		["eleven artifacts", Array.from({ length: 11 }, (_, at) => artifact({ name: `n${at}` })), atArtifacts],
+		["two artifacts of one name", [artifact(), artifact({ retentionDays: 2 })], atArtifacts],
+		["an empty name", [artifact({ name: "" })], atName],
+		["a name of 65 characters", [artifact({ name: "a".repeat(65) })], atName],
+		["a name starting with a dash", [artifact({ name: "-a" })], atName],
+		["a name with an upper-case letter", [artifact({ name: "A" })], atName],
+		["a name with a slash", [artifact({ name: "a/b" })], atName],
+		["a retention of zero days", [artifact({ retentionDays: 0 })], atDays],
+		["a retention of 91 days", [artifact({ retentionDays: 91 })], atDays],
+		["a fractional retention", [artifact({ retentionDays: 1.5 })], atDays],
+		[
+			"another source kind",
+			[artifact({ source: { kind: "path" } })],
+			[...atArtifacts, index(0), key("source"), key("kind")],
+		],
+		["an unknown key in a source", [artifact({ source: { kind: "changes", extra: 1 } })], undefined],
+	] as const) {
+		it.effect(`refuses ${label}`, () =>
+			Effect.gen(function* () {
+				const paths = yield* refusedAt(withArtifacts(artifacts));
+				if (path !== undefined) assert.deepStrictEqual(paths, [path]);
+			}),
+		);
+	}
+
+	it.effect("refuses a changes artifact in a plan with no checkout", () =>
+		Effect.gen(function* () {
+			const { checkout: _, ...plan } = withArtifacts([artifact()]);
+			assert.deepStrictEqual(yield* refusedAt(plan), [atArtifacts]);
+		}),
+	);
+
+	for (const label of ["6.0", "6.1"]) {
+		it.effect(`decodes a ${label} plan, which names neither`, () =>
+			Effect.gen(function* () {
+				const plan = yield* decodePlan({ ...valid, $schema: PlanIdentity.idFor(label) });
+				assert.isUndefined(plan.artifacts);
+				assert.isUndefined(plan.operations[0]?.githubToken);
+			}),
+		);
+	}
+
+	it("knows every new key", () => {
+		for (const name of ["githubToken", "artifacts", "name", "retentionDays", "source", "kind"]) {
+			assert.isTrue(KNOWN_KEYS.has(name), `${name} is not in KNOWN_KEYS`);
+		}
+	});
+});

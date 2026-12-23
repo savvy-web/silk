@@ -8,12 +8,14 @@
  * words of what setup did (the package manager's integrity as the plan gave it, `verified`, the install's mode and
  * cache outcome) only. No field here carries command output: the runner masks secrets in its own
  * log but cannot mask a body this action posts elsewhere, so output never
- * leaves the runner.
+ * leaves the runner. No field carries file content either: an uploaded artifact
+ * is named here by its name, id, digest and size alone.
  *
  * @module contract/result
  */
 
 import { Schema } from "effect";
+import { MAX_ARTIFACTS, UPLOADED_ARTIFACT_NAME } from "./changes.js";
 import { ActionIdentity } from "./identity.js";
 import {
 	ExactVersion,
@@ -57,8 +59,8 @@ export class OperationResult extends Schema.Class<OperationResult>("OperationRes
 /** The outcome of one phase of the run. */
 export class PhaseResult extends Schema.Class<PhaseResult>("PhaseResult")(
 	Schema.Struct({
-		name: Schema.Literals(["plan", "checkout", "setup", "operations"]).annotate({
-			description: "The phase: plan, checkout, setup or operations.",
+		name: Schema.Literals(["plan", "checkout", "setup", "operations", "artifacts"]).annotate({
+			description: "The phase: plan, checkout, setup, operations or artifacts.",
 		}),
 		conclusion: Verdict.annotate({ description: "Whether the phase succeeded." }),
 		durationMs: Schema.Finite.annotate({
@@ -168,6 +170,20 @@ const SetupResult = Schema.Struct({
 		"What the setup phase finished: runtimes, a package manager, an install and tools, by name and exact version. After a failed setup it holds what finished.",
 });
 
+/** One uploaded artifact: its name, GitHub's id for it, and the digest and size of the document in it. Never the content. */
+const ArtifactResult = Schema.Struct({
+	name: Schema.String.check(Schema.isPattern(UPLOADED_ARTIFACT_NAME)).annotate({
+		description: "The name it was uploaded under: the plan's name, a dash and the run attempt.",
+	}),
+	id: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).annotate({ description: "GitHub's id of the artifact." }),
+	digest: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u)).annotate({
+		description: "The SHA-256 of the document's bytes, as 64 lower-case hex characters.",
+	}),
+	size: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).annotate({
+		description: "The size of the document in bytes, not of the stored artifact.",
+	}),
+}).annotate({ description: "An artifact that was uploaded." });
+
 /** The run result. */
 export class RunResult extends Schema.Class<RunResult>("RunResult")(
 	Schema.Struct({
@@ -192,10 +208,13 @@ export class RunResult extends Schema.Class<RunResult>("RunResult")(
 			description: "Absent when the plan named no setup, or the run stopped before the setup phase.",
 		}),
 		operations: Schema.Array(OperationResult).annotate({ description: "One entry per operation, in plan order." }),
+		artifacts: Schema.optionalKey(Schema.Array(ArtifactResult).check(Schema.isMaxLength(MAX_ARTIFACTS))).annotateKey({
+			description: "The artifacts that were uploaded. Absent when the plan named none or none was uploaded.",
+		}),
 	}).annotate({
 		title: "Silk run result",
 		description: [
-			"The result of a silk-action run: the phases and operations that ran, each with a conclusion, exit code and duration. It carries no command output.",
+			"The result of a silk-action run: the phases and operations that ran, each with a conclusion, exit code and duration. It carries no command output and no file content.",
 			"https://github.com/savvy-web/silk-action",
 		].join("\n"),
 	}),

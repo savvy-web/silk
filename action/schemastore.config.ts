@@ -1,6 +1,7 @@
 /**
- * The JSON Schema publication config for Silk's three documents: the plan a
- * bot sends, what the action sends back (an event or the run result), and a
+ * The JSON Schema publication config for Silk's four documents: the plan a
+ * bot sends, what the action sends back (an event or the run result), the
+ * changes document an artifact holds, and a
  * repository's `.config/silk.toml` (`SilkConfig`, from `@savvy-web/silk-core`), read by `effected schema` from `@effected/plugin`.
  *
  * @remarks
@@ -18,7 +19,7 @@
  * The config composes no layers; the command supplies the engine and the
  * platform.
  *
- * No entry sets `drift`, so all three fall under the default `"semantic"`
+ * No entry sets `drift`, so all four fall under the default `"semantic"`
  * rules: their current labels are published. A contract change at the current
  * label is DRIFT, and the command refuses every write (exit 1) and names the
  * label to bump to. The response is to append that label in
@@ -38,8 +39,9 @@
 import { defineConfig } from "@effected/schemastore";
 import { SilkConfig } from "@savvy-web/silk-core";
 import { Schema } from "effect";
+import { ChangesDocument } from "./src/contract/changes.js";
 import { EventEnvelope } from "./src/contract/event.js";
-import { ActionIdentity, ConfigIdentity, PlanIdentity } from "./src/contract/identity.js";
+import { ActionIdentity, ChangesIdentity, ConfigIdentity, PlanIdentity } from "./src/contract/identity.js";
 import { Plan } from "./src/contract/plan.js";
 import { RunResult } from "./src/contract/result.js";
 
@@ -55,6 +57,7 @@ export default defineConfig({
 	schemas: {
 		[PlanIdentity.name]: { schema: Plan, hosted: PlanIdentity },
 		[ActionIdentity.name]: { schema: ActionPayload, hosted: ActionIdentity },
+		[ChangesIdentity.name]: { schema: ChangesDocument, hosted: ChangesIdentity },
 		[ConfigIdentity.name]: { schema: SilkConfig, hosted: ConfigIdentity },
 	},
 });

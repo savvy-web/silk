@@ -258,6 +258,52 @@ describe("collectChanges", () => {
 		}),
 	);
 
+	for (const [route, change] of [
+		["core.excludesFile", "printf 'hidden\\n' > ../excludes && git config core.excludesFile \"$PWD/../excludes\""],
+		[".git/info/exclude", "printf 'hidden\\n' >> .git/info/exclude"],
+	] as const) {
+		it.live(`lists a file that ${route} would ignore`, () =>
+			Effect.gen(function* () {
+				const files = yield* filesOf({ change: `${change}\nprintf 'h' > hidden` });
+				assert.deepStrictEqual(files, [added("hidden", "h")]);
+			}),
+		);
+	}
+
+	it.live("lists a file that the runner's own global ignore file would ignore", () =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const home = yield* fs.makeTempDirectoryScoped({ prefix: "silk-home-" });
+			yield* fs.makeDirectory(`${home}/.config/git`, { recursive: true });
+			yield* fs.writeFileString(`${home}/.config/git/ignore`, "hidden\n");
+			const files = yield* filesOf({ change: "printf 'h' > hidden", environment: { HOME: home } });
+			assert.deepStrictEqual(files, [added("hidden", "h")]);
+		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	);
+
+	it.live("honours a nested .gitignore and a negation in the repository's own", () =>
+		Effect.gen(function* () {
+			const files = yield* filesOf({
+				seed: `${SEED}\nprintf 'ignored*\\n!ignored-kept\\n' > .gitignore\nprintf '*.log\\n!keep.log\\n' > dir/.gitignore`,
+				change:
+					"printf 'n' > ignored-other; printf 'k' > ignored-kept; printf 'a' > dir/a.log; printf 'b' > dir/keep.log; printf 'c' > top.log",
+			});
+			assert.deepStrictEqual(files, [added("dir/keep.log", "b"), added("ignored-kept", "k"), added("top.log", "c")]);
+		}),
+	);
+
+	it.live("goes by a .gitignore a command wrote, which is listed unless it ignores itself", () =>
+		Effect.gen(function* () {
+			const files = yield* filesOf({
+				change: [
+					"printf 'hidden\\n' >> .gitignore && printf 'h' > hidden",
+					"mkdir sub && printf '*\\n' > sub/.gitignore && printf 's' > sub/file",
+				].join("\n"),
+			});
+			assert.deepStrictEqual(files, [added(".gitignore", "ignored*\nhidden\n")]);
+		}),
+	);
+
 	it.live("sorts by UTF-16 code unit, which is not git's byte order", () =>
 		Effect.gen(function* () {
 			const files = yield* filesOf({ change: "printf 'x' > Ａ\nprintf 'x' > 😀" });
@@ -265,20 +311,6 @@ describe("collectChanges", () => {
 				files.map((file) => file.path),
 				["😀", "Ａ"],
 			);
-		}),
-	);
-
-	it.live("lists a file replaced by a directory, and a directory replaced by a file", () =>
-		Effect.gen(function* () {
-			const files = yield* filesOf({
-				change: "rm kept && mkdir kept && printf 'in\\n' > kept/inner\nrm -r dir && printf 'flat\\n' > dir",
-			});
-			assert.deepStrictEqual(files, [
-				added("dir", "flat\n"),
-				deleted("dir/x"),
-				deleted("kept"),
-				added("kept/inner", "in\n"),
-			]);
 		}),
 	);
 
@@ -338,26 +370,28 @@ describe("collectChanges", () => {
 		}),
 	);
 
-	it.live("takes a name that reads as a pathspec literally, and replaced files and directories", () =>
-		Effect.gen(function* () {
-			const files = yield* filesOf({
-				change: [
-					// Read as pathspecs, these would match other files, and the last would leave some out.
-					"printf 'x' > ':(glob)*' && printf 'y' > 'a*' && printf 'z' > ':!a*'",
-					"rm kept && mkdir kept && printf 'in' > kept/inner",
-					"rm -r dir && printf 'flat' > dir",
-				].join("\n"),
-			});
-			assert.deepStrictEqual(files, [
-				added(":!a*", "z"),
-				added(":(glob)*", "x"),
-				added("a*", "y"),
-				added("dir", "flat"),
-				deleted("dir/x"),
-				deleted("kept"),
-				added("kept/inner", "in"),
-			]);
-		}),
+	it.live(
+		"takes a name that reads as a pathspec literally, and lists files and directories replaced by one another",
+		() =>
+			Effect.gen(function* () {
+				const files = yield* filesOf({
+					change: [
+						// Read as pathspecs, these would match other files, and the last would leave some out.
+						"printf 'x' > ':(glob)*' && printf 'y' > 'a*' && printf 'z' > ':!a*'",
+						"rm kept && mkdir kept && printf 'in' > kept/inner",
+						"rm -r dir && printf 'flat' > dir",
+					].join("\n"),
+				});
+				assert.deepStrictEqual(files, [
+					added(":!a*", "z"),
+					added(":(glob)*", "x"),
+					added("a*", "y"),
+					added("dir", "flat"),
+					deleted("dir/x"),
+					deleted("kept"),
+					added("kept/inner", "in"),
+				]);
+			}),
 	);
 
 	for (const [name, from] of [

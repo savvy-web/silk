@@ -6,10 +6,9 @@
  * Ids, conclusions, exit codes, durations, the checked-out ref and sha, whether Turbo access was given (a boolean,
  * never the token), and the names, versions and closed
  * words of what setup did (the package manager's integrity as the plan gave it, `verified`, the install's mode and
- * cache outcome) only. No field here carries command output: the runner masks secrets in its own
- * log but cannot mask a body this action posts elsewhere, so output never
- * leaves the runner. No field carries file content either: an uploaded artifact
- * is named here by its name, id, digest and size alone.
+ * cache outcome) only. No field here carries command output or file content: the runner masks secrets in its own
+ * log but cannot mask a body this action posts elsewhere. An uploaded artifact is named here by its name, id,
+ * digest and size alone. The artifact itself does hold file content, and so whatever a command wrote into a file.
  *
  * @module contract/result
  */
@@ -217,7 +216,7 @@ export class RunResult extends Schema.Class<RunResult>("RunResult")(
 		title: "Silk run result",
 		description: [
 			"The result of a silk-action run: the phases and operations that ran, each with a conclusion, exit code and duration. It carries no command output and no file content.",
-			"https://github.com/savvy-web/silk-action",
+			"https://github.com/savvy-web/silk",
 		].join("\n"),
 	}),
 ) {}

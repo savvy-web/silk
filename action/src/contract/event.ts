@@ -54,7 +54,7 @@ export class EventEnvelope extends Schema.Class<EventEnvelope>("EventEnvelope")(
 		title: "Silk plan event",
 		description: [
 			"An event the silk-action executor posts to the bot while a plan runs. It carries ids, conclusions, exit codes and durations, and run-finished carries the run result, which names what setup did by name, version and closed words. It never carries command output.",
-			"https://github.com/savvy-web/silk-action",
+			"https://github.com/savvy-web/silk",
 		].join("\n"),
 	}),
 ) {}

@@ -379,7 +379,7 @@ const runPhases = (
 				yield* interim(from);
 				const attempt = yield* timedPhase(
 					"artifacts",
-					logger.group("Artifacts", runArtifacts(plan, { ...context, commit })),
+					logger.group("Artifacts", runArtifacts(plan.artifacts, { ...context, commit })),
 				);
 				const uploaded = Result.isSuccess(attempt.outcome) ? attempt.outcome.success : attempt.outcome.failure.uploaded;
 				const next: RunState = {

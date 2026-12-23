@@ -68,7 +68,7 @@ import {
 	recordingManagerInstaller,
 	stageManager,
 } from "../utils/package-manager.js";
-import { makeRepository, shell } from "../utils/repository.js";
+import { makeRepository } from "../utils/repository.js";
 import type { ProvisionCall, ProvisionFileCall } from "../utils/runtimes.js";
 import {
 	batsVersionScript,
@@ -281,6 +281,7 @@ const resultPayload = (recording: ActionOutputsRecording, index = -1) => {
 		readonly phases: ReadonlyArray<{ readonly name: string; readonly conclusion: string; readonly durationMs: number }>;
 		readonly checkout?: { readonly ref: string; readonly sha: string };
 		readonly turboCache?: boolean;
+		readonly artifacts?: ReadonlyArray<{ name: string; id: number; digest: string; size: number }>;
 		readonly setup?: {
 			readonly runtimes: ReadonlyArray<{ readonly name: string; readonly version: string; readonly verified: boolean }>;
 			readonly packageManager?: { readonly name: string; readonly version: string; readonly verified: boolean };
@@ -643,11 +644,8 @@ describe("program", () => {
 						});
 						// The controls: the run had the token, logged at Debug and published a result and an event.
 						assert.deepStrictEqual(masked, [JOB_TOKEN]);
-						const published = JSON.parse(outputs.sets.filter((entry) => entry.name === "result").at(-1)?.value ?? "{}");
 						assert.deepStrictEqual(
-							(published as { readonly operations: ReadonlyArray<{ conclusion: string }> }).operations.map(
-								(each) => each.conclusion,
-							),
+							resultPayload(outputs).operations.map((each) => each.conclusion),
 							[conclusion],
 						);
 						assert.isTrue(lines.some(isDebugInputs));
@@ -2340,6 +2338,8 @@ describe("artifacts", () => {
 			readonly artifacts?: ReadonlyArray<PlanArtifact>;
 			readonly upload?: ReturnType<typeof recordingArtifact>;
 			readonly supplied?: Record<string, string>;
+			readonly runner?: Record<string, string>;
+			readonly commands?: Array<ChildProcess.Command>;
 		} = {},
 	) =>
 		Effect.scoped(
@@ -2361,26 +2361,19 @@ describe("artifacts", () => {
 					workspace: repository.workspace,
 					artifact: upload.layer,
 					...(extra.supplied === undefined ? {} : { supplied: extra.supplied }),
+					...(extra.runner === undefined ? {} : { runner: extra.runner }),
+					...(extra.commands === undefined ? {} : { commands: extra.commands }),
 				});
 				const uploadedDirectories = yield* Effect.forEach(upload.uploads, (call) => fs.exists(call.rootDirectory));
 				return { ...run, upload, repository, uploadedDirectories };
 			}),
 		).pipe(Effect.provide(NodeServices.layer));
 
-	const artifactsOf = (outputs: ActionOutputsRecording) =>
-		(
-			JSON.parse(outputs.sets.filter((entry) => entry.name === "result").at(-1)?.value ?? "{}") as {
-				readonly artifacts?: ReadonlyArray<{ name: string; id: number; digest: string; size: number }>;
-			}
-		).artifacts;
-
-	const WITH_JOB_TOKEN = { ...INLINE, token: "t" };
-
 	it.live("uploads the changes under the name and the run attempt, and names what was uploaded in the result", () =>
 		Effect.gen(function* () {
 			const run = yield* runInRepository("printf 'two\\n' > added", {
 				artifacts: [artifact("changes", 5), artifact("again")],
-				supplied: WITH_JOB_TOKEN,
+				supplied: WITH_TOKEN,
 			});
 			assert.isTrue(Exit.isSuccess(run.exit), Exit.isFailure(run.exit) ? Cause.pretty(run.exit.cause) : "");
 			assert.deepStrictEqual(
@@ -2400,7 +2393,7 @@ describe("artifacts", () => {
 				files: [{ path: "added", content: "two\n" }],
 			});
 			const digest = createHash("sha256").update(first.bytes).digest("hex");
-			assert.deepStrictEqual(artifactsOf(run.outputs), [
+			assert.deepStrictEqual(resultPayload(run.outputs).artifacts, [
 				{ name: "changes-2", id: 41, digest, size: first.bytes.length },
 				{ name: "again-2", id: 42, digest, size: first.bytes.length },
 			]);
@@ -2421,18 +2414,18 @@ describe("artifacts", () => {
 
 	it.live("skips the phase for a plan with no artifacts", () =>
 		Effect.gen(function* () {
-			const run = yield* runInRepository("printf 'two\\n' > added", { supplied: WITH_JOB_TOKEN });
+			const run = yield* runInRepository("printf 'two\\n' > added", { supplied: WITH_TOKEN });
 			assert.isTrue(Exit.isSuccess(run.exit), Exit.isFailure(run.exit) ? Cause.pretty(run.exit.cause) : "");
 			assert.isTrue(run.lines.some((line) => line.message === "Step: Artifacts — SKIPPED: the plan has no artifacts"));
 			assert.deepStrictEqual(run.upload.uploads, []);
-			assert.isUndefined(artifactsOf(run.outputs));
+			assert.isUndefined(resultPayload(run.outputs).artifacts);
 			assert.deepStrictEqual(phaseSummary(run.outputs), ["plan:success", "checkout:success", "operations:success"]);
 		}),
 	);
 
 	it.live("skips the phase when an operation did not succeed", () =>
 		Effect.gen(function* () {
-			for (const supplied of [WITH_JOB_TOKEN, { ...DISPATCHED, token: "t" }]) {
+			for (const supplied of [WITH_TOKEN, { ...DISPATCHED, token: "t" }]) {
 				const run = yield* runInRepository("printf 'two\\n' > added; exit 1", {
 					artifacts: [artifact("changes")],
 					supplied,
@@ -2441,7 +2434,7 @@ describe("artifacts", () => {
 					run.lines.some((line) => line.message === "Step: Artifacts — SKIPPED: an operation did not succeed"),
 				);
 				assert.deepStrictEqual(run.upload.uploads, []);
-				assert.isUndefined(artifactsOf(run.outputs));
+				assert.isUndefined(resultPayload(run.outputs).artifacts);
 				assert.notInclude(phaseSummary(run.outputs).join(" "), "artifacts");
 			}
 		}),
@@ -2461,13 +2454,13 @@ describe("artifacts", () => {
 
 	it.live("a refusal fails the job of an inline and of a dispatched plan, and uploads nothing", () =>
 		Effect.gen(function* () {
-			for (const supplied of [WITH_JOB_TOKEN, { ...DISPATCHED, token: "t" }]) {
+			for (const supplied of [WITH_TOKEN, { ...DISPATCHED, token: "t" }]) {
 				const run = yield* runInRepository("ln -s kept link", { artifacts: [artifact("changes")], supplied });
 				const error = assertFailed(run);
 				assert.strictEqual(error.reason, "symlink");
 				assert.include(error.message, '"link"');
 				assert.deepStrictEqual(run.upload.uploads, []);
-				assert.isUndefined(artifactsOf(run.outputs));
+				assert.isUndefined(resultPayload(run.outputs).artifacts);
 			}
 		}),
 	);
@@ -2482,7 +2475,7 @@ describe("artifacts", () => {
 			});
 			const error = assertFailed(run);
 			assert.strictEqual(error.message, "Cannot upload the artifact changes-2: transferFailed (status 403).");
-			assert.isUndefined(artifactsOf(run.outputs));
+			assert.isUndefined(resultPayload(run.outputs).artifacts);
 			assertNowhere("distinctive-signature-5f0c", run);
 			assert.notInclude(inspect(run.exit, { depth: 20 }), "distinctive-signature-5f0c");
 		}),
@@ -2494,11 +2487,11 @@ describe("artifacts", () => {
 			const run = yield* runInRepository("true", {
 				artifacts: [artifact("first"), artifact("second"), artifact("third")],
 				upload,
-				supplied: WITH_JOB_TOKEN,
+				supplied: WITH_TOKEN,
 			});
 			assertFailed(run);
 			assert.deepStrictEqual(
-				artifactsOf(run.outputs)?.map((entry) => entry.name),
+				resultPayload(run.outputs).artifacts?.map((entry) => entry.name),
 				["first-2"],
 			);
 			assert.deepStrictEqual(
@@ -2511,24 +2504,10 @@ describe("artifacts", () => {
 	it.live("runs git without the action's own variables", () =>
 		Effect.gen(function* () {
 			const commands: Array<ChildProcess.Command> = [];
-			const repository = yield* makeRepository("printf 'one\\n' > kept");
-			shell(repository.workspace, "printf x > added");
-			const upload = recordingArtifact();
-			yield* runProgram({
-				plan: new Plan({
-					$schema: PlanIdentity.$id,
-					id: "pln_1",
-					checkout: new PlanCheckout({ ref: REF, sha: repository.commit }),
-					operations: [],
-					artifacts: [artifact("changes")],
-				}),
-				checkout: Checkout.recording(
-					new CheckoutResult({ ref: REF, commit: repository.commit, path: ".", repository: landed.repository }),
-				),
-				workspace: repository.workspace,
-				artifact: upload.layer,
+			yield* runInRepository("printf x > added", {
+				artifacts: [artifact("changes")],
 				commands,
-				supplied: WITH_JOB_TOKEN,
+				supplied: WITH_TOKEN,
 				runner: {
 					INPUT_TOKEN: "t",
 					STATE_x: "s",
@@ -2558,6 +2537,6 @@ describe("artifacts", () => {
 					assert.notProperty(env, name);
 				}
 			}
-		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+		}),
 	);
 });

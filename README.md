@@ -78,7 +78,7 @@ jobs:
 
 The bot finds its run by the plan id, which must end the run's name. `title` and `runner` are optional: the bot sends a title such as `Test 1 · #12`, and a runner only when the repository's recipe names one other than `ubuntu-latest`.
 
-The job is given no secrets. `contents: read` is for the checkout. An operation with `githubToken: true` gets the job's token with exactly the permissions the workflow grants. `id-token: write` is for the plan request and the events: without it the action cannot get a token and the job fails. Replace `<tag>` with a commit until a release exists.
+The job is given no secrets. `contents: read` is for the checkout. An operation with `githubToken: true` gets the job's token with exactly the permissions the workflow grants. `id-token: write` is for the plan request and the events: without it the action cannot get a token and the job fails. Replace `<tag>` with a release tag, such as `v6`, or a commit.
 
 ### Inputs
 

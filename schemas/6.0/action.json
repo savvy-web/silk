@@ -526,7 +526,7 @@
 			],
 			"additionalProperties": false,
 			"title": "Silk run result",
-			"description": "The result of a silk-action run: the phases and operations that ran, each with a conclusion, exit code and duration. It carries no command output and no file content.\nhttps://github.com/savvy-web/silk-action"
+			"description": "The result of a silk-action run: the phases and operations that ran, each with a conclusion, exit code and duration. It carries no command output and no file content.\nhttps://github.com/savvy-web/silk"
 		},
 		"EventEnvelopeEncoded": {
 			"type": "object",
@@ -655,7 +655,7 @@
 			],
 			"additionalProperties": false,
 			"title": "Silk plan event",
-			"description": "An event the silk-action executor posts to the bot while a plan runs. It carries ids, conclusions, exit codes and durations, and run-finished carries the run result, which names what setup did by name, version and closed words. It never carries command output.\nhttps://github.com/savvy-web/silk-action"
+			"description": "An event the silk-action executor posts to the bot while a plan runs. It carries ids, conclusions, exit codes and durations, and run-finished carries the run result, which names what setup did by name, version and closed words. It never carries command output.\nhttps://github.com/savvy-web/silk"
 		}
 	}
 }

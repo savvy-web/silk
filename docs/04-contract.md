@@ -596,7 +596,8 @@ The document is everything that differs in the working tree from `commit` when t
 
 - What the dependency install changed is in it, such as a lockfile rewritten by an `update` install.
 - What a command committed is compared like anything else. The index a command staged into is not read.
-- An untracked file that git ignores is left out. A file a command committed although an ignore rule matches it is listed. A command can add ignore rules, and `.git/info/exclude` is not itself in the document, so a command can hide an untracked file.
+- An untracked file that a `.gitignore` of the workspace ignores is left out. No other ignore rule counts: not `.git/info/exclude`, not `core.excludesFile` and not the runner's global ignore file. A file a command committed although an ignore rule matches it is listed.
+- A command that edits a `.gitignore` decides what is ignored, and the edit is itself in the document. The exception is a new `.gitignore` that ignores itself: it and what it ignores are left out.
 - An untracked empty directory, FIFO or socket is not listed, because git lists none.
 - A deleted symbolic link or executable file is listed as a deletion.
 - A modified executable file is listed with its content. The document carries no file mode.
@@ -607,7 +608,7 @@ The action does not repair or leave out what it cannot say exactly. It fails the
 
 | Message | When |
 | --- | --- |
-| `The changes cannot be uploaded: <path> is a symbolic link.` | A symbolic link was added, or a file was changed to or from one. |
+| `The changes cannot be uploaded: <path> is a symbolic link.` | A symbolic link was added, a link's target was changed, or a file was changed to or from a link. |
 | `... <path> is a submodule or a repository of its own.` | A submodule was changed or removed, a command committed a submodule pointer, or an untracked directory is a repository. |
 | `... <path> changed its file mode.` | A file of the commit has another mode. |
 | `... <path> is a new executable file.` | An added file has its owner's execute bit set. |
@@ -634,7 +635,8 @@ A failed phase fails the job, a dispatched plan's too. The result has `artifacts
 
 The action does not commit anything. A bot that writes a commit from an artifact must check all of this itself. The result and the document are claims made by code that ran in the job.
 
-- The artifact is one of the run the bot started for the plan, and of the attempt that ended that run. Take the run id and the attempt from the token. The name ends with `-<attempt>`, and earlier attempts' artifacts stay on the run.
+- The result's `conclusion` is `success` and its `phases` has `artifacts` with `success`. A failed upload still lists what was uploaded before it, so an entry in `artifacts` alone is not enough.
+- The artifact is one of the run the bot started for the plan, and of the attempt that ended that run. Take the run id and the attempt from the OIDC token of the `run-finished` request. The name ends with `-<attempt>`, and earlier attempts' artifacts stay on the run.
 - The SHA-256 and the size of `changes.json`, as unpacked, equal the result's `digest` and `size`.
 - The document decodes strictly against its schema, and its paths are unique.
 - `commit` equals the `checkout.sha` of the plan the bot issued, and the new commit is written on that base.
@@ -771,7 +773,7 @@ Until then:
 - The bot answers with a plan the action can read, or refuses with `409` when it cannot express the work. The action then fails with a message that says to update the action.
 - The action reads one plan document, `6.0`. A `$schema` naming any other document is refused.
 - Events and results name the `6.0` action document. The documents are closed, so a bot that validates what the action sends must read the current document before a new build sends it something new.
-- Release `6.1.0` of the action sends `silk-plan-version: 1.1`, reads a plan labelled `6.0`, and names a `6.1` action document that this repository no longer holds. A bot that serves it accepts events labelled `6.1` as well.
+- Release `6.1.0` of the action sends `silk-plan-version: 1.1`, reads plans labelled `6.0` or `6.1`, and names a `6.1` action document that this repository no longer holds. A bot that serves it accepts events labelled `6.1` as well.
 
 At the public announcement:
 

@@ -12,6 +12,11 @@
  * is tracked, not ignored, so what `HEAD` adds over the commit is listed too, and a submodule pointer it changes is
  * refused.
  *
+ * **Only the repository's `.gitignore` files ignore.** `--exclude-standard` would also read `.git/info/exclude` and
+ * `core.excludesFile` (by default a file under `HOME`), which a command can write and the document never shows.
+ * A command can still edit a `.gitignore`: that decides what is ignored, and the edit is in the document, unless the
+ * `.gitignore` is new and ignores itself.
+ *
  * The private index knows nothing of the checkout, so `diff-files` also lists an untouched file whose committed bytes
  * its attributes would no longer make. A file that holds exactly the committed blob is not a change.
  *
@@ -33,7 +38,7 @@
  */
 
 import { ChildEnv } from "@effected/github-actions";
-import { Data, Effect, FileSystem, Path, Stream } from "effect";
+import { Array as Arr, Data, Effect, FileSystem, Path, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type { ChangedFile } from "../contract/changes.js";
 import { ChangesDocument, MAX_CHANGED_PATHS, MAX_CHANGES_BYTES } from "../contract/changes.js";
@@ -54,13 +59,7 @@ export type ArtifactResult = NonNullable<RunResult["artifacts"]>[number];
  * quoted onto one line. No `cause` is kept: an upload's failure can hold a signed address.
  */
 export class ArtifactStepError extends Data.TaggedError("ArtifactStepError")<{
-	readonly reason:
-		| Exclude<ArtifactRefusal["reason"], "unreadable" | "scratch">
-		| "git"
-		| "read"
-		| "write"
-		| "runner"
-		| "upload";
+	readonly reason: Refusal["reason"] | "git" | "read" | "write" | "runner" | "upload";
 	readonly message: string;
 	/** What had been uploaded before the failure. */
 	readonly uploaded?: ReadonlyArray<ArtifactResult>;
@@ -129,8 +128,6 @@ const decodeStrictly = (bytes: Uint8Array): string | undefined => {
 	}
 };
 
-const byteLength = (text: string): number => new TextEncoder().encode(text).length;
-
 /** The document's text: the artifact's file is exactly this. */
 export const encodeChanges = (document: ChangesDocument): string => JSON.stringify(document);
 
@@ -175,12 +172,6 @@ const rawDiff = (output: Uint8Array) => {
 		return { before, after, id, name: found[2 * index + 1] ?? new Uint8Array() };
 	});
 };
-
-/** `items` in runs of at most `GIT_BATCH`. */
-const batches = <A>(items: ReadonlyArray<A>): ReadonlyArray<ReadonlyArray<A>> =>
-	Array.from({ length: Math.ceil(items.length / GIT_BATCH) }, (_, index) =>
-		items.slice(index * GIT_BATCH, (index + 1) * GIT_BATCH),
-	);
 
 /**
  * Everything that differs from `options.commit` in the working tree, tracked or not, ignored files left out, a rename
@@ -312,7 +303,7 @@ export const collectChanges = (
 			// It is hashed only when it is a regular file (never a pipe) of the blob's own size, so what is read for a file
 			// that turns out unchanged is bounded by what the commit already holds at that path, and a file that grew is
 			// left to the size limit unread.
-			for (const batch of batches(modified)) {
+			for (const batch of Arr.chunksOf(modified, GIT_BATCH)) {
 				const names = batch.map((file) => file.name);
 				const sizes = new Map(
 					records(yield* git(["ls-tree", "-r", "-l", "-z", options.commit, "--", ...names])).map((record) => {
@@ -334,9 +325,12 @@ export const collectChanges = (
 			}
 
 			// What the commit does not hold: what is untracked and not ignored, and what a command committed.
-			const untracked = yield* git(["ls-files", "-z", "--others", "--exclude-standard", "--full-name"], {
-				maxRecords: MAX_CHANGED_PATHS,
-			}).pipe(Effect.flatMap((output) => Effect.forEach(records(output), decodePath)));
+			const untracked = yield* git(
+				["ls-files", "-z", "--others", "--exclude-per-directory=.gitignore", "--full-name"],
+				{
+					maxRecords: MAX_CHANGED_PATHS,
+				},
+			).pipe(Effect.flatMap((output) => Effect.forEach(records(output), decodePath)));
 			// A new submodule pointer a command committed shows nowhere else when the submodule is not populated.
 			const committed: Array<string> = [];
 			for (const { before, after, name } of rawDiff(
@@ -423,7 +417,7 @@ export const collectChanges = (
 
 			// A commit holds what git's clean step makes of a file, and the document holds what is on disk. Adding to the
 			// private index is how git itself decides that: unlike `hash-object` it keeps CRLF the committed file already has.
-			for (const batch of batches(contents)) {
+			for (const batch of Arr.chunksOf(contents, GIT_BATCH)) {
 				const raw = yield* hashes(batch);
 				yield* git(["update-index", "--add", "--replace", "--", ...batch], { set: { GIT_OBJECT_DIRECTORY: objects } });
 				const staged = new Map(
@@ -437,7 +431,7 @@ export const collectChanges = (
 			}
 
 			const empty = { $schema: ChangesIdentity.$id, commit: options.commit };
-			let total = byteLength(encodeChanges(new ChangesDocument({ ...empty, files: [] })));
+			let total = Buffer.byteLength(encodeChanges(new ChangesDocument({ ...empty, files: [] })));
 			const files: Array<ChangedFile> = [];
 			for (const name of sorted) {
 				let file: ChangedFile;
@@ -448,7 +442,7 @@ export const collectChanges = (
 					if (content === undefined) return yield* refuse({ reason: "not-utf8", path: name });
 					file = { path: name, content };
 				}
-				total += byteLength(JSON.stringify(file)) + (files.length === 0 ? 0 : 1);
+				total += Buffer.byteLength(JSON.stringify(file)) + (files.length === 0 ? 0 : 1);
 				if (total > MAX_CHANGES_BYTES) return yield* refuse({ reason: "too-large" });
 				files.push(file);
 			}

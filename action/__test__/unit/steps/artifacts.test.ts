@@ -1,26 +1,18 @@
 import { NodeServices } from "@effect/platform-node";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
-import { ActionEnvironment, Artifact } from "@effected/github-actions";
+import { ActionEnvironment } from "@effected/github-actions";
 import { Effect, FileSystem, Layer, PlatformError } from "effect";
-import { PlanIdentity } from "../../../src/contract/identity.js";
-import { ChangesSource, Plan, PlanArtifact, PlanCheckout } from "../../../src/contract/plan.js";
+import { ChangesSource, PlanArtifact } from "../../../src/contract/plan.js";
 import { runArtifacts } from "../../../src/steps/artifacts.js";
 import { recordingArtifact } from "../../utils/artifact.js";
 import { makeRepository, repositoryEnvironment, shell } from "../../utils/repository.js";
 
 /** The failures of `runArtifacts` that are the runner's own; what it uploads is pinned through `program.test.ts`. */
 
-const planWith = (commit: string): Plan =>
-	new Plan({
-		$schema: PlanIdentity.$id,
-		id: "pln_1",
-		checkout: new PlanCheckout({ ref: "refs/heads/main", sha: commit }),
-		operations: [],
-		artifacts: [
-			new PlanArtifact({ name: "changes", retentionDays: 1, source: new ChangesSource({ kind: "changes" }) }),
-		],
-	});
+const DECLARED = [
+	new PlanArtifact({ name: "changes", retentionDays: 1, source: new ChangesSource({ kind: "changes" }) }),
+];
 
 const failureOf = (arrangement: {
 	readonly attempt?: string;
@@ -33,7 +25,7 @@ const failureOf = (arrangement: {
 			const repository = yield* makeRepository("true");
 			shell(repository.workspace, "printf x > added");
 			const upload = recordingArtifact();
-			const error = yield* runArtifacts(planWith(repository.commit), {
+			const error = yield* runArtifacts(DECLARED, {
 				workspace: repository.workspace,
 				commit: repository.commit,
 				tempDirectory: arrangement.temp?.(repository.temp) ?? repository.temp,
@@ -60,29 +52,6 @@ const denied = () =>
 	Effect.fail(PlatformError.systemError({ _tag: "PermissionDenied", module: "FileSystem", method: "test" }));
 
 describe("runArtifacts", () => {
-	it.live("uploads nothing, and asks for nothing, for a plan with no artifacts", () =>
-		Effect.gen(function* () {
-			const plan = new Plan({ $schema: PlanIdentity.$id, id: "pln_1", operations: [] });
-			const uploaded = yield* runArtifacts(plan, {
-				workspace: "/nonexistent",
-				commit: "0".repeat(40),
-				tempDirectory: "/nonexistent",
-				environment: {},
-				os: "Linux",
-			}).pipe(
-				Effect.provide(
-					Layer.mergeAll(
-						Artifact.layerTest(),
-						ActionEnvironment.layerTest({}),
-						NodeCrypto.layerDigest,
-						NodeServices.layer,
-					),
-				),
-			);
-			assert.deepStrictEqual(uploaded, []);
-		}),
-	);
-
 	it.live("fails without a run attempt", () =>
 		Effect.gen(function* () {
 			const error = yield* failureOf({});

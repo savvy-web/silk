@@ -1324,10 +1324,4 @@ describe("githubToken and artifacts", () => {
 			assert.isUndefined(plan.operations[0]?.githubToken);
 		}),
 	);
-
-	it("knows every new key", () => {
-		for (const name of ["githubToken", "artifacts", "name", "retentionDays", "source", "kind"]) {
-			assert.isTrue(KNOWN_KEYS.has(name), `${name} is not in KNOWN_KEYS`);
-		}
-	});
 });

@@ -78,13 +78,13 @@ const execute = (operation: RunOperation, context: OperationContext) =>
 		Effect.gen(function* () {
 			const path = yield* Path.Path;
 			const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-			// The files' directory is removed when this scope closes, after the child's own release (the last acquired is
-			// released first), so the process group is gone first; the kit's removal never decides how the work ended.
 			const granted = operation.githubToken === true;
 			if (granted && Option.isNone(context.token)) {
 				yield* Effect.logWarning(formatTokenMissing(operation.id));
 			}
 			const extra = mergeCommandEnvironment(context.setupEnvironment, operation.env);
+			// The files' directory is removed when this scope closes, after the child's own release (the last acquired is
+			// released first), so the process group is gone first; the kit's removal never decides how the work ended.
 			const { options } = yield* isolatedChild(path.join(context.tempDirectory, "silk", operation.id), {
 				base: context.environment,
 				platform: platformOf(context.os),

@@ -30,9 +30,9 @@ import { CHANGES_FILE } from "../contract/changes.js";
 import type { Plan } from "../contract/plan.js";
 import { formatArtifactUploaded, formatRunAttemptUnread, formatUploadFailed, formatWriteFailed } from "../format.js";
 
-/** Makes the changes document and uploads it as each of the plan's artifacts; none for a plan with none. */
+/** Makes the changes document and uploads it as each of the plan's artifacts. */
 export const runArtifacts = (
-	plan: Plan,
+	declared: NonNullable<Plan["artifacts"]>,
 	context: ChangesOptions,
 ): Effect.Effect<
 	ReadonlyArray<ArtifactResult>,
@@ -46,8 +46,6 @@ export const runArtifacts = (
 > =>
 	Effect.scoped(
 		Effect.gen(function* () {
-			const declared = plan.artifacts ?? [];
-			if (declared.length === 0) return [];
 			const environment = yield* ActionEnvironment;
 			const artifacts = yield* Artifact;
 			const fs = yield* FileSystem.FileSystem;

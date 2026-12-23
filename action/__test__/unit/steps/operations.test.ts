@@ -1,7 +1,7 @@
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import { ActionLogger } from "@effected/github-actions";
-import { Effect, FileSystem, Layer, Logger, References } from "effect";
+import { Effect, FileSystem, Layer, Logger, Option, References } from "effect";
 import type { PlanEvent } from "../../../src/contract/event.js";
 import { PlanIdentity } from "../../../src/contract/identity.js";
 import { Plan, RunOperation } from "../../../src/contract/plan.js";
@@ -61,6 +61,7 @@ const arrange = (
 			os,
 			pathPrepends,
 			setupEnvironment,
+			token: Option.none(),
 		};
 		const events: Array<PlanEvent> = [];
 		const trail: Array<string> = [];

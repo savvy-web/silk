@@ -74,6 +74,7 @@ const run = (arrange: Arrange) =>
 			os: process.platform === "darwin" ? "macOS" : "Linux",
 			pathPrepends: [],
 			setupEnvironment: {},
+			token: Option.none(),
 		};
 		const log: Array<LogLine> = [];
 		const recorder = Logger.make<unknown, void>(({ logLevel, message }) => {
@@ -198,6 +199,7 @@ describe("runOperation", () => {
 						os: "Linux",
 						pathPrepends: [],
 						setupEnvironment: {},
+						token: Option.none(),
 					}),
 					commands,
 				);

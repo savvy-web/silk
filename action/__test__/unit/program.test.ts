@@ -357,6 +357,25 @@ const printTurbo = (file: string): string =>
 
 const GIVEN = `${TURBO.api}|${TURBO.token}|silk`;
 
+/** The `token` input of a run that looks for it. */
+const JOB_TOKEN = "distinctive-job-token-4b7a";
+/** Inputs for an inline plan with that token. */
+const WITH_TOKEN = { ...INLINE, token: JOB_TOKEN } as const;
+
+/** A command that writes the `GITHUB_TOKEN` it sees to `file`. */
+const printToken = (file: string): string => `printf '%s' "\${GITHUB_TOKEN-unset}" > '${file}'`;
+
+/** An operation, marked with `githubToken` or not. */
+const tokenOp = (id: string, command: string, marked: boolean, cwd?: string): RunOperation =>
+	new RunOperation({
+		kind: "run",
+		id,
+		name: `Name of ${id}`,
+		command,
+		...(marked ? { githubToken: true as const } : {}),
+		...(cwd === undefined ? {} : { cwd }),
+	});
+
 describe("program", () => {
 	describe("Turbo access", () => {
 		/** A run of one operation per entry, each recording the Turbo variables it saw. */
@@ -474,6 +493,133 @@ describe("program", () => {
 					plan: new PlanSourceError({ reason: "malformed" }),
 				});
 				assert.notProperty(resultPayload(unresolved.outputs), "turboCache");
+			}),
+		);
+	});
+
+	describe("the job's token", () => {
+		/** A run of one operation per entry of `marks`, each recording the `GITHUB_TOKEN` it saw. */
+		const runRecording = (
+			marks: ReadonlyArray<boolean>,
+			arrangement: Pick<Arrangement, "supplied" | "runner"> = { supplied: WITH_TOKEN },
+		) =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					const fs = yield* FileSystem.FileSystem;
+					const out = yield* fs.makeTempDirectoryScoped({ prefix: "silk-program-out-" });
+					const run = yield* runProgram({
+						...arrangement,
+						plan: planOf(marks.map((marked, at) => tokenOp(`o${at}`, printToken(`${out}/${at}`), marked))),
+					});
+					const seen = yield* Effect.forEach(marks, (_, at) => fs.readFileString(`${out}/${at}`));
+					return { ...run, seen };
+				}),
+			).pipe(Effect.provide(NodeServices.layer));
+
+		const warnings = (lines: ReadonlyArray<LogLine>) =>
+			lines.filter((line) => line.level === "Warn").map((line) => line.message);
+
+		it.live("only the marked operation gets the token input as GITHUB_TOKEN", () =>
+			Effect.gen(function* () {
+				const { exit, seen, lines } = yield* runRecording([false, true, false]);
+				assert.isTrue(Exit.isSuccess(exit), Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "");
+				assert.deepStrictEqual(seen, ["unset", JOB_TOKEN, "unset"]);
+				assert.deepStrictEqual(warnings(lines), []);
+			}),
+		);
+
+		it.live("with a GITHUB_TOKEN in the job's environment, a marked operation gets the input's instead", () =>
+			Effect.gen(function* () {
+				const { seen } = yield* runRecording([false, true], {
+					supplied: WITH_TOKEN,
+					runner: { GITHUB_TOKEN: "the-jobs-own" },
+				});
+				assert.deepStrictEqual(seen, ["the-jobs-own", JOB_TOKEN]);
+			}),
+		);
+
+		it.live("an empty token input warns once, naming the operation, which still runs without it", () =>
+			Effect.gen(function* () {
+				const masked: Array<string> = [];
+				const { exit, seen, lines } = yield* runRecording([false, true], { supplied: { ...INLINE, token: "" } });
+				assert.isTrue(Exit.isSuccess(exit), Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "");
+				assert.deepStrictEqual(seen, ["unset", "unset"]);
+				assert.deepStrictEqual(warnings(lines), [
+					"Operation o1 asks for the job's token, but the `token` input is empty: GITHUB_TOKEN is not set by the action.",
+				]);
+				// The job's own stays, marked or not.
+				const inherited = yield* runRecording([true], {
+					supplied: { ...INLINE, token: "" },
+					runner: { GITHUB_TOKEN: "the-jobs-own" },
+				});
+				assert.deepStrictEqual(inherited.seen, ["the-jobs-own"]);
+				assert.deepStrictEqual(masked, []);
+			}),
+		);
+
+		it.live("masks the token in the plan phase, before anything else runs, only when an operation is marked", () =>
+			Effect.gen(function* () {
+				const checkout = Checkout.recording(landed);
+				const commands: Array<ChildProcess.Command> = [];
+				const lines: Array<LogLine> = [];
+				const masked: Array<{ value: string; checkouts: number; commands: number; lines: number }> = [];
+				const onSecret = (value: string) => {
+					masked.push({
+						value,
+						checkouts: checkout.checkouts().length,
+						commands: commands.length,
+						lines: lines.length,
+					});
+				};
+				const { exit } = yield* runProgram({
+					supplied: WITH_TOKEN,
+					plan: planOf([tokenOp("a", "true", false), tokenOp("b", "true", true)], withCheckout),
+					checkout,
+					commands,
+					lines,
+					onSecret,
+				});
+				assert.isTrue(Exit.isSuccess(exit), Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "");
+				assert.deepStrictEqual(masked, [{ value: JOB_TOKEN, checkouts: 0, commands: 0, lines: 0 }]);
+				// The control: the run did log, check out and spawn afterwards.
+				assert.isNotEmpty(lines);
+				assert.strictEqual(checkout.checkouts().length, 1);
+				assert.strictEqual(commands.length, 2);
+
+				masked.length = 0;
+				yield* runProgram({ supplied: WITH_TOKEN, plan: planOf([tokenOp("a", "true", false)]), onSecret });
+				assert.deepStrictEqual(masked, []);
+			}),
+		);
+
+		it.live("the token is in no log line, output, event or result, at Debug too", () =>
+			Effect.gen(function* () {
+				// A command that succeeds, one that fails, and one that cannot start.
+				const cases = [
+					tokenOp("a", 'test -n "$GITHUB_TOKEN"', true),
+					tokenOp("a", "exit 1", true),
+					tokenOp("a", "true", true, "no-such-directory"),
+				];
+				for (const operation of cases) {
+					for (const supplied of [WITH_TOKEN, { ...DISPATCHED, token: JOB_TOKEN }]) {
+						const masked: Array<string> = [];
+						const { lines, outputs, events, exit } = yield* runProgram({
+							plan: planOf([operation]),
+							supplied,
+							stepDebug: true,
+							onSecret: (value) => {
+								masked.push(value);
+							},
+						});
+						// The controls: the run had the token, logged at Debug and published a result and an event.
+						assert.deepStrictEqual(masked, [JOB_TOKEN]);
+						assert.isTrue(lines.some(isDebugInputs));
+						assert.isNotEmpty(outputs.sets);
+						assert.isNotEmpty(outputs.summaries);
+						assert.isNotEmpty(events);
+						assertNowhere(JOB_TOKEN, { lines, outputs, events, exit });
+					}
+				}
 			}),
 		);
 	});
@@ -1648,6 +1794,47 @@ describe("program", () => {
 				).pipe(Effect.provide(NodeServices.layer)),
 			);
 
+			it.live("a runtime's version probe and a tool's build and check do not get the job's token", () =>
+				Effect.scoped(
+					Effect.gen(function* () {
+						const fs = yield* FileSystem.FileSystem;
+						const out = yield* fs.makeTempDirectoryScoped({ prefix: "silk-program-out-" });
+						const toolCache = yield* fs.realPath(
+							yield* fs.makeTempDirectoryScoped({ prefix: "silk-program-toolcache-" }),
+						);
+						const withheld = `test -z "\${GITHUB_TOKEN+x}"`;
+						// Prints another version when it sees a token, which fails setup.
+						const node = yield* stageRuntime(
+							"node",
+							`#!/bin/sh\nif ${withheld}; then echo v22.11.0; else echo leaked; fi\n`,
+						);
+						const tool = new SetupBuild({
+							kind: "build",
+							name: "probe",
+							version: "1",
+							build: `${withheld} && mkdir -p "$SILK_TOOL_PREFIX/bin"`,
+							check: withheld,
+						});
+						const build = yield* liveBuild(toolCache);
+						const runtimes = recordingInstaller([], () => node);
+						const installer = Layer.effect(
+							ToolInstaller,
+							Effect.map(ToolInstaller, (inner) => ({ ...inner, provisionBuild: build })),
+						).pipe(Layer.provide(runtimes));
+						const { exit } = yield* runProgram({
+							supplied: WITH_TOKEN,
+							installer,
+							plan: planOf([tokenOp("a", printToken(`${out}/token`), true)], {
+								setup: new PlanSetup({ runtimes: SETUP_NODE.runtimes ?? [], tools: [tool] }),
+							}),
+							runner: { RUNNER_TOOL_CACHE: toolCache },
+						});
+						assert.isTrue(Exit.isSuccess(exit), Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "");
+						assert.strictEqual(yield* fs.readFileString(`${out}/token`), JOB_TOKEN);
+					}),
+				).pipe(Effect.provide(NodeServices.layer)),
+			);
+
 			it.live(
 				"a build that fails fails setup: the result is published, every operation is skipped, one event is sent",
 				() =>
@@ -1712,6 +1899,8 @@ describe("program", () => {
 					readonly cache?: PlanCache;
 					readonly dependencyCache?: Layer.Layer<DependencyCache>;
 					readonly stepDebug?: boolean;
+					/** Mark the operation with `githubToken` and give the run a `token` input. */
+					readonly marked?: boolean;
 				} = {},
 			) =>
 				Effect.scoped(
@@ -1720,19 +1909,13 @@ describe("program", () => {
 						const node = yield* stageRuntime("node", versionScript("node", "22.11.0"));
 						const out = yield* fs.makeTempDirectoryScoped({ prefix: "silk-program-out-" });
 						const pnpm = yield* stageManager("pnpm", managerWithInstallScript("12.10.1", installBody(out)));
+						const command = `printf 'operation\\n' >> '${out}/order' && cat marker > '${out}/seen' && pwd -P > '${out}/opcwd' && printf '%s|%s' "$PNPM_CONFIG_STORE_DIR" "$pnpm_config_store_dir" > '${out}/storeenv' && ${printTurbo(`${out}/turbo`)} && ${printToken(`${out}/optoken`)}`;
 						const run = yield* runProgram({
-							plan: planOf(
-								[
-									op(
-										"a",
-										`printf 'operation\\n' >> '${out}/order' && cat marker > '${out}/seen' && pwd -P > '${out}/opcwd' && printf '%s|%s' "$PNPM_CONFIG_STORE_DIR" "$pnpm_config_store_dir" > '${out}/storeenv' && ${printTurbo(`${out}/turbo`)}`,
-									),
-								],
-								{
-									setup: SETUP_INSTALL,
-									...(extra.cache === undefined ? {} : { cache: extra.cache }),
-								},
-							),
+							...(extra.marked === true ? { supplied: WITH_TOKEN } : {}),
+							plan: planOf([extra.marked === true ? tokenOp("a", command, true) : op("a", command)], {
+								setup: SETUP_INSTALL,
+								...(extra.cache === undefined ? {} : { cache: extra.cache }),
+							}),
 							installer: recordingInstaller([], () => node),
 							managerInstaller: recordingManagerInstaller([], () => pnpm),
 							runner: { HOME: "/home/runner" },
@@ -1750,6 +1933,8 @@ describe("program", () => {
 							storeEnv: yield* read("storeenv"),
 							installTurbo: yield* read("installturbo"),
 							operationTurbo: yield* read("turbo"),
+							installToken: yield* read("installtoken"),
+							operationToken: yield* read("optoken"),
 						};
 					}),
 				).pipe(Effect.provide(NodeServices.layer));
@@ -1929,6 +2114,18 @@ describe("program", () => {
 					assert.strictEqual(installTurbo, GIVEN);
 					assert.strictEqual(operationTurbo, GIVEN);
 					for (const line of lines) assert.notInclude(line.message, TURBO.token);
+				}),
+			);
+
+			it.live("the install does not get the job's token when an operation is marked", () =>
+				Effect.gen(function* () {
+					const { exit, installToken, operationToken } = yield* runWithInstall(
+						(out) => `${installing(out)}\n${printToken(`${out}/installtoken`)}`,
+						{ marked: true },
+					);
+					assert.isTrue(Exit.isSuccess(exit), Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "");
+					assert.strictEqual(installToken, "unset");
+					assert.strictEqual(operationToken, JOB_TOKEN);
 				}),
 			);
 

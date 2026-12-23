@@ -26,7 +26,7 @@ import type {
 } from "@effected/github-actions";
 import { ActionEnvironment, ActionLogger, ActionOutputs, ActionState } from "@effected/github-actions";
 import type { Config, FileSystem, Layer, Path } from "effect";
-import { Clock, Data, Effect, Result } from "effect";
+import { Clock, Data, Effect, Option, Redacted, Result } from "effect";
 import type { HttpClient } from "effect/http";
 import type { ChildProcessSpawner } from "effect/process";
 import type { PlanSourceError } from "./bot/plan-source.js";
@@ -200,6 +200,12 @@ const runPhases = (
 						const access = resolvedPlan.cache?.turbo;
 						return access === undefined ? Effect.void : outputs.setSecret(access.token);
 					}),
+					// The same for the job's token, when the plan marks an operation to be given it.
+					Effect.tap((resolvedPlan) =>
+						Option.isSome(inputs.token) && resolvedPlan.operations.some((operation) => operation.githubToken === true)
+							? outputs.setSecret(Redacted.value(inputs.token.value))
+							: Effect.void,
+					),
 					Effect.tap((resolvedPlan) =>
 						Effect.logInfo(formatPlanResolved(resolvedPlan.id, resolvedPlan.operations.length)),
 					),
@@ -331,6 +337,7 @@ const runPhases = (
 					pathPrepends: setUp.success.pathPrepends,
 					// Turbo's variables go under what setup added, and are there with no setup too.
 					setupEnvironment: { ...turbo, ...setUp.success.setupEnvironment },
+					token: inputs.token,
 				}),
 			),
 		);

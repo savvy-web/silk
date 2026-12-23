@@ -197,6 +197,10 @@ export const formatCacheSaved = (saved: CacheSaved): string => {
  */
 export const formatCommandLine = (command: string): string => `$ ${command}`;
 
+/** The warning for an operation marked with `githubToken` when the `token` input is empty. */
+export const formatTokenMissing = (operationId: string): string =>
+	`Operation ${operationId} asks for the job's token, but the \`token\` input is empty: GITHUB_TOKEN is not set by the action.`;
+
 /**
  * The message of the error that fails a run whose operations did not all
  * succeed: the failed ids, in plan order.

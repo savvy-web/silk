@@ -16,6 +16,9 @@
  * (the spawner's default on POSIX). Its environment is built by
  * {@link isolatedChild}, with its own throwaway runner files in a directory of
  * its own under `<tempDirectory>/silk/<id>/` that the end of the operation removes.
+ * An operation marked with `githubToken` is also given the action's `token`
+ * input as `GITHUB_TOKEN`; with an empty input it runs without, after one
+ * warning.
  *
  * **Output is inherited, and therefore unfiltered.** The command writes
  * straight to the action's own stdout and stderr, the descriptors the runner
@@ -37,13 +40,13 @@
  * @module operations/run
  */
 
-import type { FileSystem } from "effect";
+import type { FileSystem, Redacted } from "effect";
 import { Cause, Duration, Effect, Option, Path } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type { RunOperation } from "../contract/plan.js";
 import { OperationResult } from "../contract/result.js";
-import { formatCommandLine } from "../format.js";
-import { isolatedChild, mergeCommandEnvironment, platformOf } from "./child-env.js";
+import { formatCommandLine, formatTokenMissing } from "../format.js";
+import { isolatedChild, mergeCommandEnvironment, platformOf, withJobToken } from "./child-env.js";
 
 /** Where and with what one operation runs. */
 export interface OperationContext {
@@ -59,6 +62,8 @@ export interface OperationContext {
 	readonly pathPrepends: ReadonlyArray<string>;
 	/** Variables the setup phase adds to the command's environment, over the plan's Turbo access; a name in the operation's own `env` wins over them, in any spelling of its case (`mergeCommandEnvironment`). With no setup it holds the Turbo variables, or nothing. */
 	readonly setupEnvironment: Readonly<Record<string, string>>;
+	/** The action's `token` input, given only to an operation marked with `githubToken`; `None` when the input is empty. */
+	readonly token: Option.Option<Redacted.Redacted<string>>;
 }
 
 /** How an operation ended, before its duration is known. */
@@ -75,10 +80,15 @@ const execute = (operation: RunOperation, context: OperationContext) =>
 			const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 			// The files' directory is removed when this scope closes, after the child's own release (the last acquired is
 			// released first), so the process group is gone first; the kit's removal never decides how the work ended.
+			const granted = operation.githubToken === true;
+			if (granted && Option.isNone(context.token)) {
+				yield* Effect.logWarning(formatTokenMissing(operation.id));
+			}
+			const extra = mergeCommandEnvironment(context.setupEnvironment, operation.env);
 			const { options } = yield* isolatedChild(path.join(context.tempDirectory, "silk", operation.id), {
 				base: context.environment,
 				platform: platformOf(context.os),
-				extra: mergeCommandEnvironment(context.setupEnvironment, operation.env),
+				extra: granted ? withJobToken(extra, context.token) : extra,
 				pathPrepends: context.pathPrepends,
 				cwd: path.resolve(context.workspace, operation.cwd ?? "."),
 			});

@@ -10,7 +10,10 @@
  * kit's `ChildSpawn.isolateRunnerFiles`), so the command cannot write this
  * action's outputs or the state `post` reads. `GITHUB_STEP_SUMMARY` and the
  * attestation files are carried, so a command can add to the job summary and
- * to the step's attestation subjects as a `run:` step can.
+ * to the step's attestation subjects as a `run:` step can. A `GITHUB_TOKEN`
+ * the job's own environment holds is carried too; an operation marked with
+ * `githubToken` is given the action's `token` input over it
+ * ({@link withJobToken}).
  *
  * This is hygiene, not a boundary: a process on the same runner, as the same
  * user, can read the action's environment by other means.
@@ -24,6 +27,7 @@
 import type { RunnerFileName } from "@effected/github-actions";
 import { ChildSpawn } from "@effected/github-actions";
 import type { Duration } from "effect";
+import { Option, Redacted } from "effect";
 
 /** `RUNNER_OS` values and the Node platform each names. */
 const PLATFORMS: ReadonlyMap<string, string> = new Map([
@@ -64,6 +68,24 @@ export const mergeCommandEnvironment = (
 		...own,
 	};
 };
+
+/**
+ * `environment` with the action's `token` input as `GITHUB_TOKEN`, for the one command whose operation is marked with
+ * `githubToken`; unchanged when the input is empty.
+ *
+ * @remarks
+ * This is where that token stops being `Redacted`, so it is applied to one child's own entries and to nothing that is
+ * kept or handed to another. As an entry of the child's own it wins over a `GITHUB_TOKEN` the job's environment holds.
+ * The plan decoder refuses a marked operation whose `env` names `GITHUB_TOKEN`. Pure.
+ */
+export const withJobToken = (
+	environment: Readonly<Record<string, string>>,
+	token: Option.Option<Redacted.Redacted<string>>,
+): Readonly<Record<string, string>> =>
+	Option.match(token, {
+		onNone: () => environment,
+		onSome: (value) => ({ ...environment, GITHUB_TOKEN: Redacted.value(value) }),
+	});
 
 /**
  * The runner files a child is not given stand-ins for: the job's own, shared on purpose.

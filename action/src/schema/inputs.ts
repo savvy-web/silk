@@ -36,7 +36,7 @@ export type PlanInput =
  */
 export interface Inputs {
 	readonly plan: PlanInput;
-	/** The checkout token. `None` when the input is empty. Never printed. */
+	/** The token for the checkout and for an operation marked `githubToken`. `None` when the input is empty. Never printed. */
 	readonly token: Option.Option<Redacted.Redacted<string>>;
 }
 

@@ -45,7 +45,7 @@ A client repository dispatches this from `silk.yml`:
 
 ```yaml
 name: silk
-run-name: ${{ inputs.plan-id }}
+run-name: ${{ inputs.title && format('{0} · {1}', inputs.title, inputs.plan-id) || inputs.plan-id }}
 on:
   workflow_dispatch:
     inputs:
@@ -53,18 +53,27 @@ on:
         description: Plan id assigned by the Savvy Web App
         required: true
         type: string
+      title:
+        description: What the run does, shown before the plan id in its name
+        type: string
+      runner:
+        description: Label of the runner to use
+        type: string
+        default: ubuntu-latest
 permissions:
   contents: read
   id-token: write
 jobs:
   run:
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner }}
     steps:
       - uses: savvy-web/silk@<tag>
         with:
           plan-id: ${{ inputs.plan-id }}
           api-url: <the bot's origin>
 ```
+
+The bot finds its run by the plan id, which must end the run's name. `title` and `runner` are optional: the bot sends a title such as `Test 1 · #12`, and a runner only when the repository's recipe names one other than `ubuntu-latest`.
 
 The job is given no secrets. `contents: read` is for the checkout. `id-token: write` is for the plan request and the events: without it the action cannot get a token and the job fails. Replace `<tag>` with a commit until a release exists.
 

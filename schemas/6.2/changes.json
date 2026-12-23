@@ -20,7 +20,7 @@
 				},
 				"files": {
 					"type": "array",
-					"description": "The changed paths, at most 2000. Each path appears once, and they are sorted by UTF-16 code unit. A rename is one deleted path and one new one.",
+					"description": "The changed paths, at most 2000. Each path appears once, and they are sorted by UTF-16 code unit; this schema does not check the order or the uniqueness. A rename is one deleted path and one new one.",
 					"maxItems": 2000,
 					"items": {
 						"anyOf": [

@@ -1191,6 +1191,8 @@ describe("the keys the contract defines", () => {
 			"Plan",
 			"PlanCheckout",
 			"RunOperation",
+			"ChangesSource",
+			"PlanArtifact",
 			"PlanSetup",
 			"SetupBiomeVersion",
 			"SetupBiomeConfig",

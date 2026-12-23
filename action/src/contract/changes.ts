@@ -77,7 +77,7 @@ export class ChangesDocument extends Schema.Class<ChangesDocument>("ChangesDocum
 		}),
 		files: Schema.Array(ChangedFile)
 			.annotate({
-				description: `The changed paths, at most ${MAX_CHANGED_PATHS}. Each path appears once, and they are sorted by UTF-16 code unit. A rename is one deleted path and one new one.`,
+				description: `The changed paths, at most ${MAX_CHANGED_PATHS}. Each path appears once, and they are sorted by UTF-16 code unit; this schema does not check the order or the uniqueness. A rename is one deleted path and one new one.`,
 			})
 			.check(
 				Schema.isMaxLength(MAX_CHANGED_PATHS),

@@ -16,6 +16,7 @@
 
 import { CommandNeutralizer, GitHubMarkdown } from "@effected/github-actions";
 import { Duration, Option } from "effect";
+import { MAX_CHANGED_PATHS, MAX_CHANGES_BYTES } from "./contract/changes.js";
 import type { IssuePath, PathSegment } from "./contract/plan.js";
 import type { OperationResult, RunResult } from "./contract/result.js";
 import type { Inputs } from "./schema/inputs.js";
@@ -213,6 +214,74 @@ export const formatRunFailed = (failed: ReadonlyArray<string>): string => `Opera
  */
 export const formatRunFailedReported = (failed: ReadonlyArray<string>): string =>
 	`${formatRunFailed(failed)}. The job does not fail: the plan was dispatched, and the verdict is reported to the bot in the result and the run-finished event.`;
+
+/** Why the changes cannot be an artifact, and the path it is about when it is about one. */
+export type ArtifactRefusal =
+	| {
+			readonly reason:
+				| "symlink"
+				| "submodule"
+				| "mode"
+				| "executable"
+				| "not-a-file"
+				| "converted"
+				| "not-utf8"
+				| "path-not-utf8"
+				| "unreadable";
+			readonly path: string;
+	  }
+	| { readonly reason: "too-many-paths" | "too-large" | "scratch" };
+
+/** What is wrong with a path, after the path. */
+const ARTIFACT_PATH_REFUSALS: Readonly<Record<Extract<ArtifactRefusal, { readonly path: string }>["reason"], string>> =
+	{
+		symlink: "is a symbolic link",
+		submodule: "is a submodule or a repository of its own",
+		mode: "changed its file mode",
+		executable: "is a new executable file",
+		"not-a-file": "is not a regular file",
+		converted: "would be committed with other bytes than it has on disk, by the repository's attributes or filters",
+		"not-utf8": "is not UTF-8 text",
+		"path-not-utf8": "has a name that is not UTF-8",
+		unreadable: "could not be read",
+	};
+
+/**
+ * Why the changes document was refused. A path is a name a command made and can hold a line break followed by a
+ * workflow command, so it is shown through `CommandNeutralizer.quote`, on one line.
+ */
+export const formatArtifactRefusal = (refusal: ArtifactRefusal): string => {
+	switch (refusal.reason) {
+		case "too-many-paths":
+			return `The changes hold more than ${MAX_CHANGED_PATHS} paths.`;
+		case "too-large":
+			return `The changes document would be more than ${MAX_CHANGES_BYTES} bytes.`;
+		case "scratch":
+			return "A temporary directory could not be made under the runner's temp directory.";
+		default:
+			return `The changes cannot be uploaded: ${CommandNeutralizer.quote(refusal.path)} ${ARTIFACT_PATH_REFUSALS[refusal.reason]}.`;
+	}
+};
+
+/** A git call that failed: the subcommand and the exit code, never what git printed. */
+export const formatGitFailed = (subcommand: string, code?: number): string =>
+	`Collecting the changes failed: git ${subcommand} ${code === undefined ? "could not be run" : `exited with code ${code}`}.`;
+
+/** A failed upload: the kit's closed reason and the status, never an address or anything the service said. */
+export const formatUploadFailed = (name: string, reason: string, status?: number): string =>
+	`Cannot upload the artifact ${name}: ${reason}${status === undefined ? "" : ` (status ${status})`}.`;
+
+/** The run attempt, which names the upload, could not be read from the runner's environment. */
+export const formatRunAttemptUnread = (): string =>
+	"Cannot upload the artifacts: GITHUB_RUN_ATTEMPT could not be read.";
+
+/** The document could not be written under the runner's temp directory. */
+export const formatWriteFailed = (): string =>
+	"The changes document could not be written under the runner's temp directory.";
+
+/** The line logged for an uploaded artifact. */
+export const formatArtifactUploaded = (name: string, paths: number, bytes: number): string =>
+	`Uploaded the artifact ${name}: ${paths} ${paths === 1 ? "path" : "paths"}, ${bytes} bytes`;
 
 /**
  * The post-phase duration line.

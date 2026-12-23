@@ -473,6 +473,7 @@
 				},
 				"artifacts": {
 					"type": "array",
+					"minItems": 1,
 					"maxItems": 10,
 					"allOf": [
 						{
@@ -485,7 +486,7 @@
 							"name": {
 								"type": "string",
 								"pattern": "^[a-z0-9][a-z0-9-]{0,63}-[1-9][0-9]*$",
-								"description": "The name it was uploaded under: the plan's name, a dash and the run attempt."
+								"description": "The name it was uploaded under: the artifact's name from the plan, a dash and the run attempt."
 							},
 							"id": {
 								"type": "integer",

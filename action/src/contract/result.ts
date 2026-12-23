@@ -173,7 +173,7 @@ const SetupResult = Schema.Struct({
 /** One uploaded artifact: its name, GitHub's id for it, and the digest and size of the document in it. Never the content. */
 const ArtifactResult = Schema.Struct({
 	name: Schema.String.check(Schema.isPattern(UPLOADED_ARTIFACT_NAME)).annotate({
-		description: "The name it was uploaded under: the plan's name, a dash and the run attempt.",
+		description: "The name it was uploaded under: the artifact's name from the plan, a dash and the run attempt.",
 	}),
 	id: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).annotate({ description: "GitHub's id of the artifact." }),
 	digest: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u)).annotate({
@@ -208,7 +208,9 @@ export class RunResult extends Schema.Class<RunResult>("RunResult")(
 			description: "Absent when the plan named no setup, or the run stopped before the setup phase.",
 		}),
 		operations: Schema.Array(OperationResult).annotate({ description: "One entry per operation, in plan order." }),
-		artifacts: Schema.optionalKey(Schema.Array(ArtifactResult).check(Schema.isMaxLength(MAX_ARTIFACTS))).annotateKey({
+		artifacts: Schema.optionalKey(
+			Schema.Array(ArtifactResult).check(Schema.isMinLength(1), Schema.isMaxLength(MAX_ARTIFACTS)),
+		).annotateKey({
 			description: "The artifacts that were uploaded. Absent when the plan named none or none was uploaded.",
 		}),
 	}).annotate({

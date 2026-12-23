@@ -36,6 +36,8 @@ export interface RunState {
 	readonly setup?: NonNullable<RunResult["setup"]>;
 	/** One result per operation, in plan order; empty until the operations phase ends or the run stops short. */
 	readonly operations: ReadonlyArray<OperationResult>;
+	/** What was uploaded; absent, never empty, when nothing was. */
+	readonly artifacts?: NonNullable<RunResult["artifacts"]>;
 }
 
 /** The run before anything has happened. */

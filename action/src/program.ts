@@ -2,7 +2,8 @@
  * The main-phase program: pure composition.
  *
  * @remarks
- * This module holds ONLY the pipeline: inputs, the phases in order, the
+ * This module holds ONLY the pipeline: inputs, the phases in order (plan, checkout, setup, operations and, for a
+ * plan with artifacts whose operations all succeeded, artifacts), the
  * result fold and the closing report. No I/O of its own, no formatting (that is
  * `format.ts`), no step bodies (those are `steps/*`). It is exported so tests
  * can run it against test layers without module-level execution; the entry
@@ -20,6 +21,7 @@ import type {
 	ActionOutputError,
 	ActionServices,
 	ActionStateError,
+	Artifact,
 	Checkout,
 	PackageManagerInstaller,
 	ToolInstaller,
@@ -27,8 +29,10 @@ import type {
 import { ActionEnvironment, ActionLogger, ActionOutputs, ActionState } from "@effected/github-actions";
 import type { Config, FileSystem, Layer, Path } from "effect";
 import { Clock, Data, Effect, Option, Redacted, Result } from "effect";
+import type { Digest } from "effect/crypto";
 import type { HttpClient } from "effect/http";
 import type { ChildProcessSpawner } from "effect/process";
+import type { ArtifactStepError } from "./artifacts/changes.js";
 import type { PlanSourceError } from "./bot/plan-source.js";
 import { PlanSource } from "./bot/plan-source.js";
 import type { Reporter } from "./bot/reporter.js";
@@ -53,6 +57,7 @@ import type { BuildCache } from "./setup/build-cache.js";
 import type { DependencyCache } from "./setup/dependency-cache.js";
 import { turboEnvironment } from "./setup/turbo.js";
 import { STATE_KEYS, StartTimeState } from "./state.js";
+import { runArtifacts } from "./steps/artifacts.js";
 import type { CheckoutStepError } from "./steps/checkout.js";
 import { runCheckout } from "./steps/checkout.js";
 import type { UnsupportedRunnerError } from "./steps/operations.js";
@@ -86,6 +91,7 @@ type RuntimeServices =
 	| ActionOutputs
 	| ActionState
 	| ChildProcessSpawner.ChildProcessSpawner
+	| Digest.Digest
 	| FileSystem.FileSystem
 	| HttpClient.HttpClient
 	| Path.Path;
@@ -101,6 +107,7 @@ type ProgramError =
 	| CheckoutStepError
 	| SetupStepError
 	| UnsupportedRunnerError
+	| ArtifactStepError
 	| RunFailedError;
 
 /** What a run with no setup hands the operations: nothing in front of `PATH` and nothing added to the environment. */
@@ -146,6 +153,7 @@ const runPhases = (
 	| CheckoutStepError
 	| SetupStepError
 	| UnsupportedRunnerError
+	| ArtifactStepError
 	| RunFailedError,
 	| RuntimeServices
 	| PlanSource
@@ -155,6 +163,7 @@ const runPhases = (
 	| PackageManagerInstaller
 	| DependencyCache
 	| BuildCache
+	| Artifact
 > =>
 	Effect.gen(function* () {
 		const logger = yield* ActionLogger;
@@ -346,18 +355,55 @@ const runPhases = (
 		const failed = operations
 			.filter((operation) => operation.conclusion === "failure" || operation.conclusion === "timed_out")
 			.map((operation) => operation.id);
-		const ended = {
+		const ended: RunState = {
 			...withPhase(setUp.success.state, ran.phase(failed.length === 0 ? "success" : "failure")),
 			operations,
 		};
+
+		// Artifacts, when the plan has them and every operation succeeded: what a failed or half-run plan changed is
+		// nothing to commit. The changes are against the checked-out commit, which the decoder says such a plan has.
+		const artifactsPhase = (from: RunState) =>
+			Effect.gen(function* () {
+				const skip = (reason: string) =>
+					Effect.as(Effect.logInfo(formatSkipped("Artifacts", reason)), Result.succeed(from));
+				if (plan.artifacts === undefined) {
+					return yield* skip("the plan has no artifacts");
+				}
+				if (operations.some((operation) => operation.conclusion !== "success")) {
+					return yield* skip("an operation did not succeed");
+				}
+				if (from.checkout === undefined) {
+					return yield* skip("nothing was checked out");
+				}
+				const commit = from.checkout.sha;
+				yield* interim(from);
+				const attempt = yield* timedPhase(
+					"artifacts",
+					logger.group("Artifacts", runArtifacts(plan, { ...context, commit })),
+				);
+				const uploaded = Result.isSuccess(attempt.outcome) ? attempt.outcome.success : attempt.outcome.failure.uploaded;
+				const next: RunState = {
+					...withPhase(from, attempt.phase(Result.isSuccess(attempt.outcome) ? "success" : "failure")),
+					...(uploaded === undefined || uploaded.length === 0 ? {} : { artifacts: uploaded }),
+				};
+				return Result.isSuccess(attempt.outcome)
+					? Result.succeed(next)
+					: Result.fail({ state: next, error: attempt.outcome.failure });
+			});
+		const uploadedArtifacts = yield* artifactsPhase(ended);
+		// A failed upload fails a dispatched plan's job too: the run did not finish, and the bot retries the executor.
+		if (Result.isFailure(uploadedArtifacts)) {
+			return yield* finish(uploadedArtifacts.failure.state, announce, uploadedArtifacts.failure.error);
+		}
+		const done = uploadedArtifacts.success;
 		// A dispatched plan's verdict is the bot's: operations that ran and failed are reported, not a failed job
 		// (savvy-web/systems#977). An inline plan has no one else to tell, so its job is the verdict.
 		if (failed.length > 0 && inputs.plan._tag === "Remote") {
-			yield* finish<never>(ended, announce);
+			yield* finish<never>(done, announce);
 			return yield* Effect.logInfo(formatRunFailedReported(failed));
 		}
 		return yield* finish(
-			ended,
+			done,
 			announce,
 			failed.length === 0 ? undefined : new RunFailedError({ failed, message: formatRunFailed(failed) }),
 		);
@@ -394,7 +440,14 @@ export const makeProgram = <R>(
 	layerFor: (
 		plan: PlanInput,
 	) => Layer.Layer<
-		PlanSource | Reporter | Checkout | ToolInstaller | PackageManagerInstaller | DependencyCache | BuildCache,
+		| PlanSource
+		| Reporter
+		| Checkout
+		| ToolInstaller
+		| PackageManagerInstaller
+		| DependencyCache
+		| BuildCache
+		| Artifact,
 		never,
 		R
 	>,

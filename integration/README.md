@@ -19,7 +19,7 @@ A run works like this:
 3. Point a fresh branch `scenario/<name>/<run id>` at that commit, and open a pull request into `main`.
 4. Wait for the bot's `Savvy Web` check run on that commit to complete, then up to 30 seconds more for the bot's other checks to complete. When open checks are the only thing short of the expectation, it waits up to 90 seconds beyond that, long enough for the bot's re-check to repair a check GitHub put back to in progress. A check still open after that is judged as it stands. The default deadline is 600 seconds per commit.
 5. Compare every check run the bot App created on that commit with the expectation.
-6. When the phase has `again` and the commit passed, push again (see [Pushing again](#pushing-again)).
+6. When the phase has `again` and the commit passed, push again (see [Pushing again](#pushing-again)). With `again.whileRunning`, steps 4 and 5 are skipped for this commit (see [Pushing while the first commit runs](#pushing-while-the-first-commit-runs)).
 7. Close the pull request and delete the branch, whatever happened.
 
 Each scenario declares four phases: `checks`, `releasePr`, `publish` and `update`. A phase is either `active`, with an expectation, or `pending`, with a reason. The bot handles only pull-request checks today, so every other phase is `pending`. A pending phase is reported as pending and never as a pass.
@@ -37,6 +37,27 @@ The runner never retries a scenario to get a pass, and never merges anything.
 
 An active `checks` phase may take `again: { "commitMessage": ..., "expect": ... }`. Once the first commit passes, the runner commits on top of it the same tree, or that tree with the files of `files-again/` when the scenario has them, through the API with the same signoff rule, moves the pull request's branch to it, and waits for and judges that commit's checks the same way. If the first commit fails, the second is not pushed and the report says it was not run. A second commit that gets no checks fails. In the report its rows and lines are labelled `checks (again)`, and in the JSON they are under the phase's `again`.
 
+## Pushing while the first commit runs
+
+An `again` with `whileRunning`, a non-empty list of check names, does not wait for the first commit to pass:
+
+```json
+{
+ "_tag": "active",
+ "again": {
+  "commitMessage": "docs: reword the scenario note",
+  "whileRunning": ["Test 1", "Test 2"],
+  "expect": { "checks": { "Savvy Web": "success" }, "sameRun": ["Test 1", "Test 2"] }
+ }
+}
+```
+
+The runner reads the first commit's checks until every named one is `in_progress` at once, then moves the branch to the second commit. The phase fails, nothing is pushed and the second commit is reported as not run when a named check completes first, or when they are not all in progress by the deadline.
+
+The first commit is superseded, so it is never judged: such a phase takes no `expect` of its own, and a scenario file that has one fails to load. Its report has no rows for that commit, only a line saying it was not judged and which checks were running at the push, and in the JSON an empty `expectations` with those names in `superseded`. The phase's verdict is the second commit's.
+
+The second commit's `expect` may then take `sameRun`, a list of check names. Each must have a details URL naming the same Actions run as that check's did on the first commit, as read just before the push. A details URL that is missing or names no run, on either commit, fails. A reused check also links the earlier run, so pair `sameRun` with `notTitles` `Passed earlier` to prove a run was followed. `sameRun` without `whileRunning` fails to load.
+
 ## Expectations
 
 `checks` maps each check run name to the conclusion it must reach. Two optional maps judge the title of a check's output:
@@ -48,9 +69,16 @@ An active `checks` phase may take `again: { "commitMessage": ..., "expect": ... 
 
 ## Several lanes
 
-`monorepo-green`, `monorepo-reuse` and `monorepo-ignored` are the scenarios for a run split into lanes. Their repository, `savvy-web/silk-integration`, has the `npm-library@1` recipe with two test shards in the staging console, so the bot starts one `silk.yml` run each for the quality checks, the build and each shard. If the recipe's shard count changes, change the `Test` checks all three scenarios expect with it.
+`monorepo-following`, `monorepo-green`, `monorepo-reuse` and `monorepo-ignored` are the scenarios for a run split into lanes. Their repository, `savvy-web/silk-integration`, has the `npm-library@1` recipe with two test shards in the staging console, so the bot starts one `silk.yml` run each for the quality checks, the build and each shard. If the recipe's shard count changes, change the `Test` checks all four scenarios name with it.
 
-That recipe also has `ignore: ["docs/**"]` in the staging console, and `monorepo-ignored` relies on it: without it, its second commit runs every lane again and the scenario fails. It expects what `monorepo-reuse` expects, but its second commit rewrites `docs/scenario.md`. `monorepo-reuse` proves only that a commit of the same files reuses the earlier lanes; `monorepo-ignored` proves that a commit changing only ignored Markdown does too.
+That recipe also has `ignore: ["docs/**"]` in the staging console, and `monorepo-ignored` and `monorepo-following` rely on it: without it, their second commit runs every lane again and the scenarios fail. It expects what `monorepo-reuse` expects, but its second commit rewrites `docs/scenario.md`. `monorepo-reuse` proves only that a commit of the same files reuses the earlier lanes; `monorepo-ignored` proves that a commit changing only ignored Markdown does too.
+
+`monorepo-following` pushes that change while the tests still run, and proves the bot lets those runs finish: the second commit's `Test` checks follow the first commit's runs and take their result. Its first commit adds one test file per shard that sleeps 90 seconds, so both shards are still running at the push. Vitest assigns files to shards by their paths across the whole repository, so after adding, removing or renaming test files there or in the overlay, check that each shard still gets a slow one, with the overlay copied into a clone:
+
+```bash
+pnpm exec vitest list --filesOnly --shard=1/2
+pnpm exec vitest list --filesOnly --shard=2/2
+```
 
 ## The allowlist
 

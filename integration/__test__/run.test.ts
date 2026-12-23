@@ -42,7 +42,7 @@ const fakeHost = (log: Array<string>, over: Partial<ScenarioHostShape> = {}) =>
 			pushAgain: (repo, input) =>
 				Effect.sync(() => {
 					log.push(`push ${repo.fullName} ${input.branch} ${input.message} signoff=${input.signoff}`);
-					return { headSha: SHA2 };
+					return { headSha: SHA2, before: [] };
 				}),
 			openRun: (repo, input) =>
 				Effect.gen(function* () {
@@ -281,7 +281,7 @@ describe("the second push's files", () => {
 					pushAgain: (_repo, input) =>
 						Effect.sync(() => {
 							overlays.push(input.overlay);
-							return { headSha: SHA2 };
+							return { headSha: SHA2, before: [] };
 						}),
 				}),
 			),

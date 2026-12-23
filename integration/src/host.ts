@@ -19,7 +19,7 @@ import {
 import type { Duration } from "effect";
 import { Clock, Config, Context, Duration as D, Data, Effect, Layer, Schedule } from "effect";
 import type { LateCheck } from "./evaluate.js";
-import { newestByName } from "./evaluate.js";
+import { newestByName, observedOf } from "./evaluate.js";
 import type { OverlayFile } from "./load.js";
 import type { TestRepository } from "./repos.js";
 
@@ -54,6 +54,34 @@ export class DeadlineExpired extends Data.TaggedError("DeadlineExpired")<{ reado
 	}
 }
 
+/** A check by name, with what it was last seen as. */
+export interface CheckState {
+	readonly name: string;
+	readonly observed: string;
+}
+
+const listStates = (checks: ReadonlyArray<CheckState>): string =>
+	checks.map(({ name, observed }) => `${name} (${observed})`).join(", ");
+
+/** A check the second commit was to be pushed over completed first, so the push would prove nothing. */
+export class CheckEndedBeforePush extends Data.TaggedError("CheckEndedBeforePush")<{
+	readonly ended: ReadonlyArray<CheckState>;
+}> {
+	override get message(): string {
+		return `CheckEndedBeforePush: ${listStates(this.ended)} completed before the second commit could be pushed`;
+	}
+}
+
+/** The checks the second commit was to be pushed over were not all in progress by the deadline. */
+export class ChecksNotRunning extends Data.TaggedError("ChecksNotRunning")<{
+	readonly waitedSeconds: number;
+	readonly waiting: ReadonlyArray<CheckState>;
+}> {
+	override get message(): string {
+		return `ChecksNotRunning: not in progress by ${this.waitedSeconds}s: ${listStates(this.waiting)}`;
+	}
+}
+
 /** What a run's PR is made from. */
 export interface OpenRunInput {
 	readonly branch: string;
@@ -72,6 +100,15 @@ export interface PushAgainInput {
 	/** The files the commit adds or replaces; empty to commit the head's tree again. */
 	readonly overlay: ReadonlyArray<OverlayFile>;
 	readonly signoff: boolean;
+	/** Move the branch only once every named check of `headSha` is in progress, waiting at most `deadline`. */
+	readonly whileRunning?: { readonly names: ReadonlyArray<string>; readonly deadline: Duration.Input };
+}
+
+/** The second commit, and what the first showed when it was pushed over. */
+export interface PushedAgain {
+	readonly headSha: string;
+	/** The bot's check runs on the first commit as last read before the branch moved; empty without `whileRunning`. */
+	readonly before: ReadonlyArray<CheckRunRef>;
 }
 
 /** The bot's check runs as last read, and the checks the run had to wait extra time for. */
@@ -93,11 +130,15 @@ export interface ScenarioHostShape {
 		repo: TestRepository,
 		input: OpenRunInput,
 	) => Effect.Effect<{ readonly prNumber: number; readonly headSha: string }, HostError>;
-	/** Commits the head's tree, with the overlay's files, on top of it and moves the run's branch there. */
+	/**
+	 * Commits the head's tree, with the overlay's files, on top of it and moves the run's branch there. With
+	 * `whileRunning`, the branch moves only while the named checks run: one that completes first, or one still not in
+	 * progress at the deadline, fails and leaves the branch where it is.
+	 */
 	readonly pushAgain: (
 		repo: TestRepository,
 		input: PushAgainInput,
-	) => Effect.Effect<{ readonly headSha: string }, HostError>;
+	) => Effect.Effect<PushedAgain, HostError | CheckEndedBeforePush | ChecksNotRunning>;
 	/**
 	 * Reads the bot's check runs on `headSha` until `Savvy Web` completes and the others complete too. It waits 30
 	 * seconds for the others, then 90 more while `worthWaiting` holds. Fails if the deadline passes before `Savvy Web`
@@ -168,6 +209,40 @@ const make = (options: ScenarioHostOptions) =>
 				return { prNumber: pr.number, headSha };
 			}).pipe(inRepo(repo));
 
+		/** The bot's check runs on `headSha`; needs the repository. */
+		const readChecks = (headSha: string) =>
+			checks.list(headSha, { appId: options.botAppId, filter: "all" }).pipe(
+				// Two more tries for one read: a transient 5xx must not fail the scenario. The scenario is never re-run.
+				Effect.retry(READ_RETRY),
+				step("read the check runs"),
+				Effect.map((runs) => runs.filter((run) => run.headSha === headSha)),
+			);
+
+		/** Reads until every named check of `headSha` is in progress at once, and returns that read. */
+		const awaitRunning = (headSha: string, names: ReadonlyArray<string>, deadline: Duration.Input) =>
+			Effect.gen(function* () {
+				const limitMs = D.toMillis(D.fromInputUnsafe(deadline));
+				const start = yield* Clock.currentTimeMillis;
+				while (true) {
+					const runs = yield* readChecks(headSha);
+					const newest = newestByName(runs);
+					const seen = names.map((name) => ({ name, run: newest.get(name) }));
+					const state = ({ name, run }: (typeof seen)[number]): CheckState => ({
+						name,
+						observed: run === undefined ? "no check" : observedOf(run),
+					});
+					const ended = seen.filter(({ run }) => run?.status === "completed");
+					if (ended.length > 0) return yield* new CheckEndedBeforePush({ ended: ended.map(state) });
+					const waiting = seen.filter(({ run }) => run?.status !== "in_progress");
+					if (waiting.length === 0) return runs;
+					if ((yield* Clock.currentTimeMillis) - start >= limitMs) {
+						const waitedSeconds = Math.round(limitMs / 1000);
+						return yield* new ChecksNotRunning({ waitedSeconds, waiting: waiting.map(state) });
+					}
+					yield* Effect.sleep(interval);
+				}
+			});
+
 		const pushAgain: ScenarioHostShape["pushAgain"] = (repo, input) =>
 			Effect.gen(function* () {
 				const parent = yield* commits.get(input.headSha).pipe(step("read the head commit"));
@@ -182,9 +257,14 @@ const make = (options: ScenarioHostOptions) =>
 						parents: [input.headSha],
 					})
 					.pipe(step("create the second commit"));
+				// The commit is made first, so only the branch's move comes between the last read and the push.
+				const before =
+					input.whileRunning === undefined
+						? []
+						: yield* awaitRunning(input.headSha, input.whileRunning.names, input.whileRunning.deadline);
 				// Reset, not upsert: a branch that has gone must fail rather than come back without its pull request.
 				yield* branches.reset(input.branch, headSha).pipe(step("move the branch"));
-				return { headSha };
+				return { headSha, before };
 			}).pipe(inRepo(repo));
 
 		const awaitChecks: ScenarioHostShape["awaitChecks"] = (repo, headSha, deadline, worthWaiting) =>
@@ -195,10 +275,7 @@ const make = (options: ScenarioHostOptions) =>
 				// Checks held up by the race, each with when it was seen completed, if it has been.
 				const late = new Map<string, number | undefined>();
 				while (true) {
-					const runs = (yield* checks
-						.list(headSha, { appId: options.botAppId, filter: "all" })
-						// Two more tries for one read: a transient 5xx must not fail the scenario. The scenario is never re-run.
-						.pipe(Effect.retry(READ_RETRY), step("read the check runs"))).filter((run) => run.headSha === headSha);
+					const runs = yield* readChecks(headSha);
 					const newest = newestByName(runs);
 					const answered = newest.get(OVERALL_CHECK)?.status === "completed";
 					const now = yield* Clock.currentTimeMillis;

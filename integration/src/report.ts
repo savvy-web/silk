@@ -48,7 +48,10 @@ export const renderMarkdown = (report: RunReport): string => {
 		for (const { label, part } of parts) {
 			if (part.status === "pending") lines.push(`- ${label}: pending (${part.reason ?? ""})`);
 			else if (part.reason !== undefined) lines.push(`- ${label}: ${part.status} (${part.reason})`);
-			else if (part.expectations.length === 0) lines.push(`- ${label}: ${part.status}`);
+			else if ("superseded" in part) {
+				const ran = part.superseded?.join(", ");
+				lines.push(`- ${label}: the first commit was not judged: the second was pushed while ${ran} ran`);
+			} else if (part.expectations.length === 0) lines.push(`- ${label}: ${part.status}`);
 			for (const late of part.late ?? []) lines.push(`- ${label}: ${lateLine(late)}`);
 		}
 		if (scenario.cleanup !== undefined) {

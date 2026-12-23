@@ -15,14 +15,38 @@ export const Expectation = Schema.Struct({
 });
 export type Expectation = typeof Expectation.Type;
 
-/** A phase the runner judges, or one the bot does not handle yet. */
+const CheckNames = Schema.NonEmptyArray(Schema.String);
+
+/** What a commit pushed while the one before it was still running must observe. */
+export const FollowingExpectation = Schema.Struct({
+	...Expectation.fields,
+	/** Checks whose details URL must name the Actions run the same check named on the first commit, at the push. */
+	sameRun: Schema.optionalKey(CheckNames),
+});
+export type FollowingExpectation = typeof FollowingExpectation.Type;
+
+/** How long to wait for the bot, for each commit. */
+const DeadlineSeconds = Schema.Int.check(Schema.isGreaterThan(0));
+
+/**
+ * A phase the runner judges, or one the bot does not handle yet. A judged phase takes one of two forms: the first
+ * commit is judged by `expect`, or `again.whileRunning` pushes over it while it runs, and then it takes no `expect`.
+ */
 export const Phase = Schema.Union([
 	Schema.TaggedStruct("active", {
 		expect: Expectation,
-		/** How long to wait for the bot, for each commit. */
-		deadlineSeconds: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
+		deadlineSeconds: Schema.optionalKey(DeadlineSeconds),
 		/** A second commit, pushed once the first passes, and what its checks must show. Its files are `files-again/`. */
 		again: Schema.optionalKey(Schema.Struct({ commitMessage: Schema.String, expect: Expectation })),
+	}),
+	Schema.TaggedStruct("active", {
+		deadlineSeconds: Schema.optionalKey(DeadlineSeconds),
+		/** A second commit, pushed once every check in `whileRunning` is in progress on the first. */
+		again: Schema.Struct({
+			commitMessage: Schema.String,
+			whileRunning: CheckNames,
+			expect: FollowingExpectation,
+		}),
 	}),
 	Schema.TaggedStruct("pending", { reason: Schema.String }),
 ]);

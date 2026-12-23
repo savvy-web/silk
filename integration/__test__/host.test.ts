@@ -593,6 +593,251 @@ describe("a second push", () => {
 	);
 });
 
+describe("a push while the first commit runs", () => {
+	const SECOND_SHA = "d".repeat(40);
+	const PENDING = { _tag: "pending", reason: "later" } as const;
+	const NAMES = ["Test 1", "Test 2"] as const;
+	const runUrl = (id: number) => `https://github.com/savvy-web/silk-integration/actions/runs/${id}`;
+
+	const following = (
+		deadlineSeconds: number,
+		whileRunning: readonly [string, ...Array<string>] = NAMES,
+	): LoadedScenario => ({
+		scenario: {
+			name: "monorepo-following",
+			repo: REPO.fullName,
+			trigger: { _tag: "open-pr", title: "test: x", commitMessage: "test: x" },
+			phases: {
+				checks: {
+					_tag: "active",
+					deadlineSeconds,
+					again: {
+						commitMessage: "docs: again",
+						whileRunning,
+						expect: {
+							checks: { "Savvy Web": "success", "Test 1": "success", "Test 2": "success" },
+							notTitles: { "Test 1": "Passed earlier", "Test 2": "Passed earlier" },
+							sameRun: NAMES,
+						},
+					},
+				},
+				releasePr: PENDING,
+				publish: PENDING,
+				update: PENDING,
+			},
+		},
+		repository: REPO,
+		overlay: [],
+		overlayAgain: [],
+		directory: "/scenarios/monorepo-following",
+	});
+
+	interface Seen {
+		readonly status: "queued" | "in_progress" | "completed";
+		/** Left out: a check with no details URL. */
+		readonly url?: string;
+	}
+
+	const checkRun = (headSha: string, name: string, id: number, { status, url }: Seen) =>
+		new CheckRunRef({
+			id,
+			name,
+			url: "",
+			status,
+			headSha,
+			conclusion: status === "completed" ? "success" : null,
+			...(url === undefined ? {} : { detailsUrl: url }),
+		});
+
+	const running = (run: number): Seen => ({ status: "in_progress", url: runUrl(run) });
+	const queued: Seen = {
+		status: "queued",
+		url: "https://github.com/savvy-web/silk-integration/actions/workflows/silk.yml",
+	};
+	const done = (url?: string): Seen => ({ status: "completed", ...(url === undefined ? {} : { url }) });
+
+	const first = (one: Seen | undefined, two: Seen) => [
+		...(one === undefined ? [] : [checkRun(NEW_SHA, "Test 1", 1, one)]),
+		checkRun(NEW_SHA, "Test 2", 2, two),
+	];
+	const second = (one: Seen, two: Seen = done(runUrl(222))) => [
+		checkRun(SECOND_SHA, "Savvy Web", 10, done()),
+		checkRun(SECOND_SHA, "Test 1", 11, one),
+		checkRun(SECOND_SHA, "Test 2", 12, two),
+	];
+	const bothRunning = () => first(running(111), running(222));
+
+	/** Runs the scenario; `before` answers each read of the first commit's checks, numbered from 1. */
+	const judge = (
+		before: (read: number) => ReadonlyArray<CheckRunRef>,
+		after: ReadonlyArray<CheckRunRef> = second(done(runUrl(111))),
+		deadlineSeconds = 600,
+		whileRunning?: readonly [string, ...Array<string>],
+	) => {
+		const calls = fresh();
+		let reads = 0;
+		/** How many reads of the first commit's checks there were each time the branch moved. */
+		const movedAfter: Array<number> = [];
+		const closed: Array<string> = [];
+		const layer = ScenarioHost.layer({ botAppId: BOT_APP_ID, signoff: SIGNOFF, pollInterval: "15 seconds" }).pipe(
+			Layer.provide(
+				Layer.mergeAll(
+					GitBranch.layerTest({
+						sha: () => Effect.succeed(MAIN_SHA),
+						upsert: () => Effect.succeed("created" as never),
+						reset: () => Effect.sync(() => void movedAfter.push(reads)),
+						delete: (name) => Effect.sync(() => void closed.push(`delete ${name}`)),
+					}),
+					GitCommit.layerTest({
+						get: (sha) => Effect.succeed({ sha, treeSha: MAIN_TREE, parents: [] } as never),
+						createTree: () => Effect.succeed("n".repeat(40)),
+						createCommit: (options) =>
+							Effect.sync(() => {
+								calls.commits.push(options);
+								return calls.commits.length === 1 ? NEW_SHA : SECOND_SHA;
+							}),
+					}),
+					PullRequest.layerTest({
+						create: () => Effect.succeed({ number: 7 } as never),
+						update: ((number: number) =>
+							Effect.sync(() => {
+								closed.push(`close ${number}`);
+								return { number };
+							})) as never,
+					}),
+					CheckRun.layerTest({
+						list: (ref) => Effect.sync(() => (ref === NEW_SHA ? before(++reads) : after)),
+					}),
+				),
+			),
+		);
+		return Effect.gen(function* () {
+			const fiber = yield* Effect.forkChild(runScenarios([following(deadlineSeconds, whileRunning)], "1"));
+			yield* TestClock.adjust("1500 seconds");
+			const report = yield* Fiber.join(fiber);
+			return {
+				reads,
+				movedAfter,
+				closed,
+				report,
+				phase: report.scenarios[0]?.phases[0],
+				markdown: renderMarkdown(report),
+			};
+		}).pipe(Effect.provide(layer));
+	};
+
+	const CLEANED = ["close 7", "delete scenario/monorepo-following/1"];
+
+	it.effect("pushes only once every named check is in progress, and does not judge the first commit", () =>
+		Effect.gen(function* () {
+			const { movedAfter, closed, phase, report, markdown } = yield* judge((read) =>
+				read === 1 ? [] : read === 2 ? first(running(111), queued) : bothRunning(),
+			);
+			expect(movedAfter).toEqual([3]);
+			expect(phase?.status).toBe("pass");
+			expect(phase?.expectations).toEqual([]);
+			expect(phase?.superseded).toEqual(NAMES);
+			expect(phase?.again?.status).toBe("pass");
+			expect(report.failed).toBe(0);
+			expect(closed).toEqual(CLEANED);
+			expect(markdown).toContain(
+				"- checks: the first commit was not judged: the second was pushed while Test 1, Test 2 ran\n",
+			);
+			expect(markdown).toContain("| checks (again) | Test 1 | run 111 | run 111 | ✅ |");
+		}),
+	);
+
+	it.effect("compares a sameRun check the push did not wait for, too", () =>
+		Effect.gen(function* () {
+			const { phase } = yield* judge(bothRunning, second(done(runUrl(111))), 600, ["Test 1"]);
+			expect(phase?.again?.expectations).toContainEqual({
+				name: "Test 2",
+				expected: "run 222",
+				observed: "run 222",
+				ok: true,
+			});
+			expect(phase?.status).toBe("pass");
+		}),
+	);
+
+	it.effect("fails, and never pushes, when a named check completes first", () =>
+		Effect.gen(function* () {
+			const { movedAfter, closed, reads, phase, report } = yield* judge((read) =>
+				read === 1 ? first(running(111), queued) : first(done(runUrl(111)), running(222)),
+			);
+			expect(movedAfter).toEqual([]);
+			expect(reads).toBe(2);
+			expect(phase?.status).toBe("fail");
+			expect(phase?.reason).toBe(
+				"CheckEndedBeforePush: Test 1 (success) completed before the second commit could be pushed",
+			);
+			expect(phase?.again).toEqual({
+				status: "not run",
+				reason: "the second commit was not pushed",
+				expectations: [],
+			});
+			expect(report.failed).toBe(1);
+			expect(closed).toEqual(CLEANED);
+		}),
+	);
+
+	it.effect("fails, and never pushes, when the named checks are not in progress by the deadline", () =>
+		Effect.gen(function* () {
+			const { movedAfter, closed, reads, phase, report } = yield* judge(() => first(undefined, queued), undefined, 60);
+			expect(movedAfter).toEqual([]);
+			expect(reads).toBe(5);
+			expect(phase?.status).toBe("fail");
+			expect(phase?.reason).toBe("ChecksNotRunning: not in progress by 60s: Test 1 (no check), Test 2 (queued)");
+			expect(report.failed).toBe(1);
+			expect(closed).toEqual(CLEANED);
+		}),
+	);
+
+	const sameRunRow = (observed: string | null, expected = "run 111") => ({
+		name: "Test 1",
+		expected,
+		observed,
+		ok: false,
+	});
+
+	it.effect("takes the run id from a details URL that goes on to a job", () =>
+		Effect.gen(function* () {
+			const { phase } = yield* judge(bothRunning, second(done(`${runUrl(111)}/job/9`)));
+			expect(phase?.status).toBe("pass");
+		}),
+	);
+
+	it.effect("fails a check that points at another run", () =>
+		Effect.gen(function* () {
+			const { phase, report, closed } = yield* judge(bothRunning, second(done(runUrl(1112))));
+			expect(phase?.status).toBe("fail");
+			expect(phase?.again?.expectations).toContainEqual(sameRunRow("run 1112"));
+			expect(report.failed).toBe(1);
+			expect(closed).toEqual(CLEANED);
+		}),
+	);
+
+	it.effect("fails a check with no details URL, or one that names no run", () =>
+		Effect.gen(function* () {
+			const none = yield* judge(bothRunning, second(done()));
+			expect(none.phase?.again?.expectations).toContainEqual(sameRunRow("(no details URL)"));
+			const workflow = yield* judge(bothRunning, second(done(queued.url)));
+			expect(workflow.phase?.status).toBe("fail");
+			expect(workflow.phase?.again?.expectations).toContainEqual(sameRunRow(`details URL "${queued.url}"`));
+		}),
+	);
+
+	it.effect("fails when the first commit's check named no run, even if the second's names none either", () =>
+		Effect.gen(function* () {
+			const { phase } = yield* judge(() => first({ status: "in_progress" }, running(222)), second(done()));
+			expect(phase?.status).toBe("fail");
+			expect(phase?.again?.expectations).toContainEqual(
+				sameRunRow("first commit (no details URL), second (no details URL)", "the first commit's run"),
+			);
+		}),
+	);
+});
+
 describe("ScenarioHost failures", () => {
 	const layerWith = (
 		log: Array<string>,

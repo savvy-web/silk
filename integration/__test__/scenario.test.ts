@@ -106,6 +106,61 @@ describe("decodeScenario again", () => {
 	);
 });
 
+describe("decodeScenario again while the first commit runs", () => {
+	const expectation = { checks: { "Savvy Web": "success" } };
+	const again = {
+		commitMessage: "docs: again",
+		whileRunning: ["Test 1"],
+		expect: { ...expectation, sameRun: ["Test 1"] },
+	};
+	const withChecks = (checks: unknown) => ({ ...scenario, phases: { ...scenario.phases, checks } });
+	const refused = (checks: unknown) =>
+		decodeScenario(withChecks(checks)).pipe(
+			Effect.exit,
+			Effect.map((exit) => Exit.isFailure(exit)),
+		);
+
+	it.effect("decodes it with no expectation for the first commit", () =>
+		Effect.gen(function* () {
+			const decoded = yield* decodeScenario(withChecks({ _tag: "active", again }));
+			expect(decoded.phases.checks).toEqual({ _tag: "active", again });
+		}),
+	);
+
+	it.effect("refuses an expectation for the first commit, which would never be judged", () =>
+		Effect.gen(function* () {
+			expect(yield* refused({ _tag: "active", expect: expectation, again })).toBe(true);
+		}),
+	);
+
+	it.effect("refuses sameRun without whileRunning", () =>
+		Effect.gen(function* () {
+			const after = { commitMessage: again.commitMessage, expect: again.expect };
+			expect(yield* refused({ _tag: "active", expect: expectation, again: after })).toBe(true);
+			expect(yield* refused({ _tag: "active", again: after })).toBe(true);
+			// The control: the same phase without sameRun decodes.
+			expect(yield* refused({ _tag: "active", expect: expectation, again: { ...after, expect: expectation } })).toBe(
+				false,
+			);
+		}),
+	);
+
+	it.effect("refuses a first commit with neither an expectation nor checks to push over", () =>
+		Effect.gen(function* () {
+			expect(yield* refused({ _tag: "active" })).toBe(true);
+			expect(yield* refused({ _tag: "active", again: { commitMessage: "x", expect: expectation } })).toBe(true);
+		}),
+	);
+
+	it.effect("refuses an empty whileRunning or sameRun", () =>
+		Effect.gen(function* () {
+			expect(yield* refused({ _tag: "active", again: { ...again, whileRunning: [] } })).toBe(true);
+			const empty = { ...again, expect: { ...expectation, sameRun: [] } };
+			expect(yield* refused({ _tag: "active", again: empty })).toBe(true);
+		}),
+	);
+});
+
 describe("loadScenarios", () => {
 	it.effect("fails a scenario whose overlay has the run marker's path", () =>
 		Effect.gen(function* () {

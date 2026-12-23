@@ -15,6 +15,7 @@ describe("the committed scenarios", () => {
 				"failures-changeset",
 				"failures-signoff",
 				"failures-title",
+				"monorepo-following",
 				"monorepo-green",
 				"monorepo-ignored",
 				"monorepo-reuse",
@@ -37,6 +38,7 @@ describe("the committed scenarios", () => {
 			const checks = reuse?.scenario.phases.checks;
 			const base = green?.scenario.phases.checks;
 			if (checks?._tag !== "active" || base?._tag !== "active") return expect.fail("checks must be active");
+			if (!("expect" in checks) || !("expect" in base)) return expect.fail("both must judge their first commit");
 			expect(reuse?.repository.fullName).toBe("savvy-web/silk-integration");
 			const reused = { Build: "Passed earlier", "Test 1": "Passed earlier", "Test 2": "Passed earlier" };
 			expect(checks.expect).toEqual({ ...base.expect, notTitles: reused });
@@ -58,6 +60,7 @@ describe("the committed scenarios", () => {
 			const checks = ignored?.scenario.phases.checks;
 			const base = reuse?.scenario.phases.checks;
 			if (checks?._tag !== "active" || base?._tag !== "active") return expect.fail("checks must be active");
+			if (!("expect" in checks) || !("expect" in base)) return expect.fail("both must judge their first commit");
 			expect(ignored?.repository.fullName).toBe("savvy-web/silk-integration");
 			expect(checks.expect).toEqual(base.expect);
 			expect(checks.again?.expect).toEqual(base.again?.expect);
@@ -66,6 +69,32 @@ describe("the committed scenarios", () => {
 			expect(ignored?.overlay.map((file) => file.path)).toEqual(["docs/scenario.md"]);
 			expect(ignored?.overlayAgain[0]?.content).not.toBe(ignored?.overlay[0]?.content);
 			expect(reuse?.overlayAgain).toEqual([]);
+		}).pipe(Effect.provide(NodeFileSystem.layer)),
+	);
+
+	it.effect("monorepo-following pushes ignored Markdown while both test shards run, and they are followed", () =>
+		Effect.gen(function* () {
+			const [following, green] = yield* loadScenarios(SCENARIOS, ["monorepo-following", "monorepo-green"]);
+			const checks = following?.scenario.phases.checks;
+			const base = green?.scenario.phases.checks;
+			if (checks?._tag !== "active" || "expect" in checks) return expect.fail("the first commit is superseded");
+			if (base?._tag !== "active" || !("expect" in base)) return expect.fail("monorepo-green judges its commit");
+			const shards = ["Test 1", "Test 2"];
+			expect(following?.repository.fullName).toBe("savvy-web/silk-integration");
+			expect(checks.again.whileRunning).toEqual(shards);
+			expect(checks.again.expect).toEqual({
+				checks: base.expect.checks,
+				notTitles: { "Test 1": "Passed earlier", "Test 2": "Passed earlier" },
+				sameRun: shards,
+			});
+			expect(following?.overlayAgain.map((file) => file.path)).toEqual(["docs/scenario.md"]);
+			expect(following?.overlay.map((file) => file.path)).toEqual([
+				"docs/scenario.md",
+				"pkgs/orphan/__test__/slow-scenario.test.ts",
+				"pkgs/standalone/__test__/slow-scenario.test.ts",
+			]);
+			const before = following?.overlay.find((file) => file.path === "docs/scenario.md");
+			expect(following?.overlayAgain[0]?.content).not.toBe(before?.content);
 		}).pipe(Effect.provide(NodeFileSystem.layer)),
 	);
 });

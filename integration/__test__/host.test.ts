@@ -670,12 +670,13 @@ describe("a push while the first commit runs", () => {
 	/** Runs the scenario; `before` answers each read of the first commit's checks, numbered from 1. */
 	const judge = (
 		before: (read: number) => ReadonlyArray<CheckRunRef>,
-		after: ReadonlyArray<CheckRunRef> = second(done(runUrl(111))),
+		after: ReadonlyArray<CheckRunRef> | ((read: number) => ReadonlyArray<CheckRunRef>) = second(done(runUrl(111))),
 		deadlineSeconds = 600,
 		whileRunning?: readonly [string, ...Array<string>],
 	) => {
 		const calls = fresh();
 		let reads = 0;
+		let secondReads = 0;
 		/** How many reads of the first commit's checks there were each time the branch moved. */
 		const movedAfter: Array<number> = [];
 		const closed: Array<string> = [];
@@ -706,7 +707,11 @@ describe("a push while the first commit runs", () => {
 							})) as never,
 					}),
 					CheckRun.layerTest({
-						list: (ref) => Effect.sync(() => (ref === NEW_SHA ? before(++reads) : after)),
+						list: (ref) =>
+							Effect.sync(() => {
+								if (ref === NEW_SHA) return before(++reads);
+								return typeof after === "function" ? after(++secondReads) : after;
+							}),
 					}),
 				),
 			),
@@ -744,6 +749,17 @@ describe("a push while the first commit runs", () => {
 				"- checks: the first commit was not judged: the second was pushed while Test 1, Test 2 ran\n",
 			);
 			expect(markdown).toContain("| checks (again) | Test 1 | run 111 | run 111 | ✅ |");
+		}),
+	);
+
+	it.effect("gives extra time to an open check while the finished ones still name the first commit's runs", () =>
+		Effect.gen(function* () {
+			// Test 2 completes on the fifth read, 60 seconds in: after the 30 second settle window.
+			const { phase } = yield* judge(bothRunning, (read) =>
+				second(done(runUrl(111)), read < 5 ? running(222) : done(runUrl(222))),
+			);
+			expect(phase?.again?.late).toEqual([{ name: "Test 2", seconds: 60, completed: true, cutShort: false }]);
+			expect(phase?.status).toBe("pass");
 		}),
 	);
 

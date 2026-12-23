@@ -90,8 +90,8 @@ describe("the committed scenarios", () => {
 			expect(following?.overlayAgain.map((file) => file.path)).toEqual(["docs/scenario.md"]);
 			expect(following?.overlay.map((file) => file.path)).toEqual([
 				"docs/scenario.md",
-				"pkgs/orphan/__test__/slow-scenario.test.ts",
-				"pkgs/standalone/__test__/slow-scenario.test.ts",
+				"pkgs/orphan/__test__/slow-scenario-1646.test.ts",
+				"pkgs/standalone/__test__/slow-scenario-319.test.ts",
 			]);
 			const before = following?.overlay.find((file) => file.path === "docs/scenario.md");
 			expect(following?.overlayAgain[0]?.content).not.toBe(before?.content);

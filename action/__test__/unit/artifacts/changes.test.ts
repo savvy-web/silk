@@ -218,6 +218,29 @@ describe("collectChanges", () => {
 		}),
 	);
 
+	it.live("compares the workspace, whatever working tree the repository's configuration names", () =>
+		Effect.gen(function* () {
+			const files = yield* filesOf({
+				change: [
+					"printf 'TWO\\n' > changed && printf 'n' > added",
+					"git worktree add -q --detach ../elsewhere",
+					'git config core.worktree "$PWD/../elsewhere"',
+				].join("\n"),
+			});
+			assert.deepStrictEqual(files, [added("added", "n"), added("changed", "TWO\n")]);
+		}),
+	);
+
+	it.live("collects from a workspace that belongs to another user", () =>
+		Effect.gen(function* () {
+			const files = yield* filesOf({
+				change: "printf 'TWO\\n' > changed",
+				environment: { GIT_TEST_ASSUME_DIFFERENT_OWNER: "1" },
+			});
+			assert.deepStrictEqual(files, [added("changed", "TWO\n")]);
+		}),
+	);
+
 	it.live("counts whitespace and line endings as changes", () =>
 		Effect.gen(function* () {
 			const files = yield* filesOf({
@@ -578,22 +601,26 @@ describe("collectChanges", () => {
 		30_000,
 	);
 
-	it.live("takes a document of exactly the limit and refuses one byte more", () =>
-		Effect.gen(function* () {
-			const writing = (bytes: number) => `head -c ${bytes} /dev/zero | tr '\\0' 'a' > big\nprintf 'b' > small`;
-			const sample = yield* collect({ change: writing(1) });
-			assert.isTrue(Result.isSuccess(sample.outcome));
-			if (Result.isFailure(sample.outcome)) return;
-			const fit = MAX_CHANGES_BYTES - new TextEncoder().encode(encodeChanges(sample.outcome.success)).length + 1;
-			const exact = yield* collect({ change: writing(fit) });
-			assert.isTrue(Result.isSuccess(exact.outcome));
-			if (Result.isSuccess(exact.outcome)) {
-				assert.strictEqual(new TextEncoder().encode(encodeChanges(exact.outcome.success)).length, MAX_CHANGES_BYTES);
-			}
-			const over = yield* refusalOf({ change: writing(fit + 1) });
-			assert.strictEqual(over.reason, "too-large", over.message);
-			assert.include(over.message, String(MAX_CHANGES_BYTES));
-		}),
+	it.live(
+		"takes a document of exactly the limit and refuses one byte more",
+		() =>
+			Effect.gen(function* () {
+				const writing = (bytes: number) => `head -c ${bytes} /dev/zero | tr '\\0' 'a' > big\nprintf 'b' > small`;
+				const sample = yield* collect({ change: writing(1) });
+				assert.isTrue(Result.isSuccess(sample.outcome));
+				if (Result.isFailure(sample.outcome)) return;
+				const fit = MAX_CHANGES_BYTES - new TextEncoder().encode(encodeChanges(sample.outcome.success)).length + 1;
+				const exact = yield* collect({ change: writing(fit) });
+				assert.isTrue(Result.isSuccess(exact.outcome));
+				if (Result.isSuccess(exact.outcome)) {
+					assert.strictEqual(new TextEncoder().encode(encodeChanges(exact.outcome.success)).length, MAX_CHANGES_BYTES);
+				}
+				const over = yield* refusalOf({ change: writing(fit + 1) });
+				assert.strictEqual(over.reason, "too-large", over.message);
+				assert.include(over.message, String(MAX_CHANGES_BYTES));
+			}),
+		// Four collections of ten megabytes each.
+		30_000,
 	);
 
 	it.live("refuses content that is over the limit by itself without reading any of it", () =>

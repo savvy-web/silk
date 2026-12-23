@@ -101,11 +101,11 @@ A command runs much as a `run:` step with `shell: bash` does, with these differe
 
 ### The job's token
 
-The action's `token` input defaults to the job's own token. A `run` operation with `githubToken: true` gets it as `GITHUB_TOKEN` in the command's environment. No other variable is set, `GH_TOKEN` included. Nothing else in the plan gets it from the action: not another operation, not the dependency install, not a `build` tool's commands and not a version probe. A `GITHUB_TOKEN` that the workflow puts in the job's own environment is carried to every command, and a marked operation gets the input's value in its place.
+The action's `token` input defaults to the job's own token. A `run` operation with `githubToken: true` gets it as `GITHUB_TOKEN` in the command's environment. No other variable is set, `GH_TOKEN` included. The action hands it to nothing else in the plan: not another operation, not the dependency install, not a `build` tool's commands and not a version probe. A `GITHUB_TOKEN` that the workflow puts in the job's own environment is carried to every command, and a marked operation gets the input's value in its place. Commands of the same job, one an operation leaves running included, can read the action's environment, so give the job a read-only token.
 
 - The action masks the token in the log as soon as the plan resolves, when an operation is marked and the input is not empty.
 - When the input is empty, each marked operation that runs logs one warning and runs without the action's token.
-- The command can do what the token's permissions allow, which is what the workflow grants the job. It can also write the token into a file, and a file it changed or added can be in an [artifact](#artifacts). The action does not look for it.
+- The command can do what the token's permissions allow, which is what the workflow grants the job.
 
 Decoding is strict: an unknown key anywhere in a plan is an error. A plan carrying a section this build does not know would otherwise run without it, which is worse than failing.
 
@@ -596,6 +596,7 @@ The document is everything that differs in the working tree from `commit` when t
 
 - What the dependency install changed is in it, such as a lockfile rewritten by an `update` install.
 - What a command committed is compared like anything else. The index a command staged into is not read.
+- The repository's attributes and filters apply to the comparison, so a command's own clean filter can hide its change.
 - An untracked file that a `.gitignore` of the workspace ignores is left out. No other ignore rule counts: not `.git/info/exclude`, not `core.excludesFile` and not the runner's global ignore file. A file a command committed although an ignore rule matches it is listed.
 - A command that edits a `.gitignore` decides what is ignored, and the edit is itself in the document. The exception is a new `.gitignore` that ignores itself: it and what it ignores are left out.
 - An untracked empty directory, FIFO or socket is not listed, because git lists none.
@@ -633,16 +634,18 @@ A failed phase fails the job, a dispatched plan's too. The result has `artifacts
 
 ### What a bot must check
 
-The action does not commit anything. A bot that writes a commit from an artifact must check all of this itself. The result and the document are claims made by code that ran in the job.
+The action does not commit anything, and the result and the document are claims made by code that ran in the job. Before it writes a commit from an artifact, a bot checks all of these, and reads nothing when one of the first two fails.
 
-- The result's `conclusion` is `success` and its `phases` has `artifacts` with `success`. A failed upload still lists what was uploaded before it, so an entry in `artifacts` alone is not enough.
-- The artifact is one of the run the bot started for the plan, and of the attempt that ended that run. Take the run id and the attempt from the OIDC token of the `run-finished` request. The name ends with `-<attempt>`, and earlier attempts' artifacts stay on the run.
+- It asked for the artifact: the plan it issued had `artifacts`, and the name is one of that plan's names plus `-<attempt>`, on the run it started for the plan. Take the run id and the attempt from the OIDC token of the `run-finished` request.
+- The result's `conclusion` is `success` and its `phases` has `artifacts` with `success`.
+- It downloads and unpacks no more than its own limit, 10,000,000 bytes each, whatever `size` says.
+- The zip holds exactly one entry, `changes.json`.
 - The SHA-256 and the size of `changes.json`, as unpacked, equal the result's `digest` and `size`.
 - The document decodes strictly against its schema, and its paths are unique.
-- `commit` equals the `checkout.sha` of the plan the bot issued, and the new commit is written on that base.
-- Every path. A name can hold quotes, line breaks and backslashes, so never build a command, a query or JSON by joining strings. Refuse the paths the bot will not write, such as workflow files.
-- The mode of a file it overwrites must be kept, because the document carries none. A file that is not in the base commit is a regular, non-executable file.
-- The content is written as it is, with no line ending or newline changed.
+- `commit` equals the `checkout.sha` of the plan it issued, and the new commit is written on that base.
+- Every path is on the bot's allowlist of exact paths or shapes, never checked against a list of bad ones. `.git/` and `.github/` are never on it. A path can hold quotes, line breaks and backslashes, so never build a command, a query or JSON by joining strings.
+- Nothing is written over or below a symbolic link or a submodule of the base, and a deletion of a path the base lacks is refused.
+- A file it overwrites keeps its mode, `100644` or `100755`, and a new file is `100644`. The content is written as it is, with no line ending or newline changed.
 
 The document holds file content, so it can hold a secret a command wrote into a file. The runner's log masks do not apply to an artifact, and whoever can read the repository's artifacts can read it.
 
@@ -772,6 +775,7 @@ Until then:
 - The action sends `silk-plan-version: 1.0` with every plan request. The version is `PLAN_VERSION` in `src/contract/identity.ts`. It is the two-part version the two sides negotiate over HTTP, and it is separate from the document label.
 - The bot answers with a plan the action can read, or refuses with `409` when it cannot express the work. The action then fails with a message that says to update the action.
 - The action reads one plan document, `6.0`. A `$schema` naming any other document is refused.
+- While the contract is one line, the version header does not tell builds apart: `6.0.x` sends `1.0` as well and refuses the new keys, and the job then fails at the plan without a `run-finished`. A bot treats a failed run without one as "the action is too old, or it refused the plan".
 - Events and results name the `6.0` action document. The documents are closed, so a bot that validates what the action sends must read the current document before a new build sends it something new.
 - Release `6.1.0` of the action sends `silk-plan-version: 1.1`, reads plans labelled `6.0` or `6.1`, and names a `6.1` action document that this repository no longer holds. A bot that serves it accepts events labelled `6.1` as well.
 

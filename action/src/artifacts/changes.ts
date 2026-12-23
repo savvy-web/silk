@@ -20,16 +20,18 @@
  * The private index knows nothing of the checkout, so `diff-files` also lists an untouched file whose committed bytes
  * its attributes would no longer make. A file that holds exactly the committed blob is not a change.
  *
- * The configuration that decides what counts as a change is pinned (`GIT_CONFIG`), so a command's `git config` cannot
- * hide one, hooks do not run and replace refs are ignored. The repository's attributes and filters still apply to
- * that comparison, as they would to a commit, and a changed file whose bytes a commit would not hold as they are on
- * disk is refused. That is decided by adding it to the private index, which keeps CRLF where the committed file has it;
- * the objects this writes go to a store in the scratch directory and not into the repository.
+ * The configuration that decides what counts as a change is pinned (`GIT_CONFIG`) and the working tree is the
+ * workspace whatever `core.worktree` says, hooks do not run and replace refs are ignored. The repository's attributes
+ * and filters still apply to that comparison, as they would to a commit, so a command's own clean filter can hide its
+ * change. A listed file whose bytes a commit would not hold as they are on disk is refused. That is decided by adding
+ * it to the private index, which keeps CRLF where the committed file has it; the objects this writes go to a store in
+ * the scratch directory and not into the repository.
  *
  * Git is spawned here and not through `@effected/git`: its `Git.raw` answers text, which would replace the bytes of a
  * path that is not UTF-8, and it has no member that compares the working tree through a private index. git gets the
  * environment a plan's command does, without the action's inputs, state, credentials and the runner's command files,
- * and without the variables that point git at another repository.
+ * and without the variables that point git at another repository. The workspace is named safe, so a checkout that
+ * another user owns (a job in a container) is still read.
  *
  * Git does not list an empty directory, a FIFO or a socket, so an untracked one is not in the document. A file in the
  * commit is listed however it changed. A modified executable file keeps its mode: the document carries none.
@@ -201,9 +203,12 @@ export const collectChanges = (
 						GIT_INDEX_FILE: path.join(scratch, "index"),
 						GIT_LITERAL_PATHSPECS: "1",
 						GIT_NO_REPLACE_OBJECTS: "1",
+						GIT_WORK_TREE: options.workspace,
 						...set,
 					},
 				});
+
+			const config = [...GIT_CONFIG, "-c", `safe.directory=${options.workspace}`];
 
 			/**
 			 * `git <args>` in the workspace, its stdout as bytes. `maxRecords` stops a listing as soon as it holds more
@@ -219,7 +224,7 @@ export const collectChanges = (
 							new ArtifactStepError({ reason: "git", message: formatGitFailed(args[0], code) });
 						const handle = yield* spawner
 							.spawn(
-								ChildProcess.make("git", [...GIT_CONFIG, ...args], {
+								ChildProcess.make("git", [...config, ...args], {
 									...childEnvironment(set),
 									cwd: options.workspace,
 									stdin: "ignore",

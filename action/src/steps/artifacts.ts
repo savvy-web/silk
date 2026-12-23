@@ -64,21 +64,30 @@ export const runArtifacts = (
 			const file = `${directory}/${CHANGES_FILE}`;
 			yield* fs.writeFile(file, bytes).pipe(Effect.mapError(unwritten));
 
+			// What each source kind uploads. A kind added to the plan and not here does not compile.
+			const made: Record<
+				NonNullable<Plan["artifacts"]>[number]["source"]["kind"],
+				{ readonly file: string; readonly paths: number; readonly size: number; readonly digest: string }
+			> = { changes: { file, paths: document.files.length, size: bytes.length, digest } };
+
 			const uploaded: Array<ArtifactResult> = [];
 			for (const artifact of declared) {
 				const name = `${artifact.name}-${runAttempt}`;
-				const { id } = yield* artifacts.upload(name, [file], directory, { retentionDays: artifact.retentionDays }).pipe(
-					Effect.mapError(
-						(error) =>
-							new ArtifactStepError({
-								reason: "upload",
-								message: formatUploadFailed(name, error.reason, error.status),
-								uploaded,
-							}),
-					),
-				);
-				uploaded.push({ name, id, digest, size: bytes.length });
-				yield* Effect.logInfo(formatArtifactUploaded(name, document.files.length, bytes.length));
+				const source = made[artifact.source.kind];
+				const { id } = yield* artifacts
+					.upload(name, [source.file], directory, { retentionDays: artifact.retentionDays })
+					.pipe(
+						Effect.mapError(
+							(error) =>
+								new ArtifactStepError({
+									reason: "upload",
+									message: formatUploadFailed(name, error.reason, error.status),
+									uploaded,
+								}),
+						),
+					);
+				uploaded.push({ name, id, digest: source.digest, size: source.size });
+				yield* Effect.logInfo(formatArtifactUploaded(name, source.paths, source.size));
 			}
 			return uploaded;
 		}),

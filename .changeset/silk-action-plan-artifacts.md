@@ -10,7 +10,7 @@ A plan labelled `6.1` is now refused as an unsupported version, where release 6.
 
 ### The job's token for one operation
 
-A `run` operation with `githubToken: true` gets the `token` input, the job's token by default, as `GITHUB_TOKEN`. The action gives it to nothing else in the plan.
+A `run` operation with `githubToken: true` gets the `token` input, the job's token by default, as `GITHUB_TOKEN`. The action hands it to nothing else in the plan.
 
 ### Upload what a plan changed
 

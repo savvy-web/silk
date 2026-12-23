@@ -36,7 +36,7 @@ The action also posts an `operation-started` and an `operation-finished` event a
 
 An operation is close to a `run:` step, but not the same:
 
-- A `run` operation with `githubToken: true` gets the `token` input as `GITHUB_TOKEN`. The action gives it to nothing else in the plan.
+- A `run` operation with `githubToken: true` gets the `token` input as `GITHUB_TOKEN`. The action hands it to nothing else in the plan.
 
 - Each operation gets its own empty `GITHUB_OUTPUT`, `GITHUB_ENV`, `GITHUB_PATH` and `GITHUB_STATE` files, and nothing written to them reaches the next operation. An operation that sets `PATH` or a variable for a later one has no effect: put commands that depend on each other in one operation. `GITHUB_STEP_SUMMARY`, `GITHUB_ARTIFACTS` and `GITHUB_ARTIFACTS_LIST` are the job's own, as in a `run:` step, so a command can add to the job summary and to the step's attestation subjects.
 - When the command exits, anything it left running in its process group is stopped with `SIGTERM`, then `SIGKILL` 5 seconds later if it ignores that.
@@ -89,7 +89,7 @@ Set exactly one of `plan-id` and `plan`.
 | `plan-id` | no | | The plan to fetch from the bot. Exactly one of `plan-id` and `plan` is set. |
 | `plan` | no | | A whole plan, inline, as JSON. For this repository's own tests, local runs, and a manual run when the bot is unreachable. Nothing is fetched and nothing is reported to a bot. An inline plan with `cache.turbo` must take the token from a value that is already masked, such as a secret, because the runner prints this input before the action starts. |
 | `api-url` | no | | The bot's origin. Required with `plan-id`. Must be https; plain http is accepted only for localhost, 127.0.0.1 and [::1]. Ignored with `plan`. |
-| `token` | no | `${{ github.token }}` | The token for the checkout, and for a `run` operation with `githubToken: true`, which gets it as GITHUB_TOKEN. Nothing else in a plan is given it. |
+| `token` | no | `${{ github.token }}` | The token for the checkout, and for a `run` operation with `githubToken: true`, which gets it as GITHUB_TOKEN. The action hands it to nothing else in a plan, but the job's commands can read the action's environment, so give the job a read-only token. |
 
 ### Outputs
 

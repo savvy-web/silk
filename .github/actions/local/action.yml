@@ -27,7 +27,7 @@ inputs:
     required: false
   token:
     description: >-
-      The token for the checkout, and for a `run` operation with `githubToken: true`, which gets it as GITHUB_TOKEN. Nothing else in a plan is given it.
+      The token for the checkout, and for a `run` operation with `githubToken: true`, which gets it as GITHUB_TOKEN. The action hands it to nothing else in a plan, but the job's commands can read the action's environment, so give the job a read-only token.
     required: false
     default: ${{ github.token }}
 outputs:

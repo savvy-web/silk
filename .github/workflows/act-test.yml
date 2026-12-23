@@ -2653,6 +2653,42 @@ jobs:
           bash lib/scripts/validate-result.sh <<<"$RESULT"
           bash lib/scripts/validate-result.sh <"$DOCUMENT"
 
+  # The job's token reaches a `run` operation that asks for it, and no other one. An inline plan fails the job when an
+  # operation fails. Neither command prints the token.
+  job-token:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Run a plan with one operation that is given the token and one that is not
+        uses: ./.github/actions/local
+        with:
+          plan: |
+            {
+              "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
+              "id": "local-test-job-token",
+              "operations": [
+                {
+                  "kind": "run",
+                  "id": "marked",
+                  "name": "Read this repository with the token",
+                  "githubToken": true,
+                  "command": "test \"$(gh api \"repos/$GITHUB_REPOSITORY\" --jq .full_name)\" = \"$GITHUB_REPOSITORY\""
+                },
+                {
+                  "kind": "run",
+                  "id": "unmarked",
+                  "name": "Have no token",
+                  "command": "test -z \"${GITHUB_TOKEN+set}\""
+                }
+              ]
+            }
+
   # A manual probe: dispatch with `cancel-probe` on, then cancel the run to see the action stop its command.
   # It is expected to be cancelled, and never runs on push or pull_request.
   cancel-probe:

@@ -239,6 +239,9 @@ catalogs:
     '@effected/github-actions':
       specifier: ^0.46.10
       version: 0.46.10
+    '@effected/http':
+      specifier: ^0.1.2
+      version: 0.1.2
     '@effected/jsonc':
       specifier: ^0.27.0
       version: 0.27.0
@@ -503,6 +506,9 @@ importers:
       '@effected/github-actions':
         specifier: catalog:effected
         version: 0.46.10(@effect/platform-node@4.2.2(effect@4.2.2)(redis@6.4.0))(@effected/jsonc@0.27.0(effect@4.2.2))(@effected/toml@0.25.0(effect@4.2.2))(effect@4.2.2)(supports-color@8.1.1)
+      '@effected/http':
+        specifier: catalog:effected
+        version: 0.1.2(effect@4.2.2)
       '@effected/jsonc':
         specifier: catalog:effected
         version: 0.27.0(effect@4.2.2)

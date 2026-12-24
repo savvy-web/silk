@@ -18,7 +18,7 @@ import { CommandNeutralizer, GitHubMarkdown } from "@effected/github-actions";
 import { Duration, Option } from "effect";
 import { MAX_CHANGED_PATHS, MAX_CHANGES_BYTES } from "./contract/changes.js";
 import type { IssuePath, PathSegment } from "./contract/plan.js";
-import type { OperationResult, RunResult } from "./contract/result.js";
+import type { OperationResult, PublishOutcome, RunResult } from "./contract/result.js";
 import type { Inputs } from "./schema/inputs.js";
 import type { CacheProblem, CacheRestored, CacheSaved } from "./setup/dependency-cache.js";
 import { RESTORE_DEADLINE, SAVE_DEADLINE } from "./setup/dependency-cache.js";
@@ -333,9 +333,39 @@ export const formatPackingReported = (
 export const formatPackagesUploaded = (name: string, files: number, bytes: number): string =>
 	`Uploaded the artifact ${name}: ${files} ${files === 1 ? "file" : "files"}, ${bytes} bytes`;
 
-/** A plan with `publish`, which this build of the action cannot run. */
-export const formatPublishUnsupported = (): string =>
-	"Cannot publish: this version of the action does not run a publish plan. Nothing was published.";
+/** The packed files could not be had. `why` is this action's own words and a status, never anything a server said. */
+export const formatDownloadFailed = (why: string): string =>
+	`Cannot publish: the artifact could not be downloaded, ${why}. Nothing was published.`;
+
+/** Publishing has nowhere to work: npm's directory or files could not be made under the runner's temp directory. */
+export const formatPublishUnwritable = (): string =>
+	"Cannot publish: a file could not be made under the runner's temp directory. Nothing was published.";
+
+/** A tarball that is missing from the artifact or is not the one the plan names. */
+export const formatFileDiffers = (name: string, file: string): string =>
+	`Not publishing ${name}: the artifact's ${file} is missing or has another digest than the plan's.`;
+
+/** A registry that gave no answer, with the kit's message: a status or what failed, with no credential in it. */
+export const formatRegistryUnreadable = (name: string, version: string, registry: string, message: string): string =>
+	`Could not read ${name}@${version} on ${registry}: ${message}`;
+
+/** What npm printed when it could not publish. It goes to the log, which the runner neutralizes, and nowhere else. */
+export const formatNpmPublishOutput = (name: string, registry: string, output: string): string =>
+	`npm could not publish ${name} to ${registry}:\n${output}`;
+
+/** One package on one registry, as the log says it. */
+export const formatPublishOutcome = (outcome: PublishOutcome): string =>
+	`${outcome.name}@${outcome.version} on ${outcome.registry}: ${outcome.conclusion}${outcome.reason === undefined ? "" : ` (${outcome.reason})`}`;
+
+/** Packages that are not on their registries. */
+export const formatPublishFailed = (failed: ReadonlyArray<PublishOutcome>): string =>
+	`Not published: ${failed.map(({ name, registry, reason }) => `${name} on ${registry} (${reason})`).join(", ")}`;
+
+/**
+ * The line a dispatched plan's run logs when a package was not published: as for operations, the job does not fail.
+ */
+export const formatPublishReported = (failed: ReadonlyArray<PublishOutcome>): string =>
+	`${formatPublishFailed(failed)}. The job does not fail: the plan was dispatched, and the verdict is reported to the bot in the result and the run-finished event.`;
 
 /** The line logged for an uploaded artifact. */
 export const formatArtifactUploaded = (name: string, paths: number, bytes: number): string =>
@@ -374,7 +404,7 @@ export const formatSummaryDegraded = (message: string): string => `Job summary d
 
 /**
  * The run summary: a heading with the run's conclusion, a table of the packages that were not packed, each with its
- * reason, when there are any, and, when any operation ran or was skipped, a table with one row per operation.
+ * reason, when there are any, a table of every package and registry of a publish with how it ended, and, when any operation ran or was skipped, a table with one row per operation.
  *
  * @remarks
  * `names` maps an operation id to its display name; an id with no entry is
@@ -386,7 +416,7 @@ export const formatSummaryDegraded = (message: string): string => `Job summary d
 export const buildRunSummary = (result: RunResult, names: Readonly<Record<string, string>>): string => {
 	const heading = GitHubMarkdown.heading(`Silk: ${result.conclusion}`);
 	const unpacked = (result.packages ?? []).filter((each) => each.conclusion === "failed");
-	const failures =
+	const tables =
 		unpacked.length === 0
 			? []
 			: [
@@ -395,8 +425,21 @@ export const buildRunSummary = (result: RunResult, names: Readonly<Record<string
 						unpacked.map((each) => [GitHubMarkdown.code(each.name), each.version, each.reason ?? ""]),
 					),
 				];
+	if (result.publish !== undefined) {
+		tables.push(
+			GitHubMarkdown.table(
+				["Package", "Version", "Registry", "Published"],
+				result.publish.map((each) => [
+					GitHubMarkdown.code(each.name),
+					each.version,
+					GitHubMarkdown.code(each.registry),
+					each.reason === undefined ? each.conclusion : `${each.conclusion} (${each.reason})`,
+				]),
+			),
+		);
+	}
 	if (result.operations.length === 0) {
-		return [heading, ...failures].join("\n\n");
+		return [heading, ...tables].join("\n\n");
 	}
 	const rows = result.operations.map((operation) => [
 		GitHubMarkdown.code(names[operation.id] ?? operation.id),
@@ -404,9 +447,7 @@ export const buildRunSummary = (result: RunResult, names: Readonly<Record<string
 		operation.exitCode === undefined ? "" : String(operation.exitCode),
 		formatDuration(operation.durationMs),
 	]);
-	return [heading, ...failures, GitHubMarkdown.table(["Operation", "Conclusion", "Exit", "Duration"], rows)].join(
-		"\n\n",
-	);
+	return [heading, ...tables, GitHubMarkdown.table(["Operation", "Conclusion", "Exit", "Duration"], rows)].join("\n\n");
 };
 
 /** The most paths a plan failure lists; the rest are counted. */

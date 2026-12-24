@@ -1,0 +1,351 @@
+import { assert, describe, it } from "@effect/vitest";
+import { Effect, Fiber, Result } from "effect";
+import { TestClock } from "effect/testing";
+import {
+	JOB_TOKEN,
+	NPMJS,
+	OTHER,
+	SIGNED,
+	arrange,
+	integrityOf,
+	key,
+	line,
+	release,
+	run,
+	tarball,
+	turn,
+} from "../../utils/publishing.js";
+
+const one = () => release([{ name: "okfit" }]);
+const FILE = "okfit-1.0.0.a.tgz";
+const OURS = integrityOf(tarball("okfit", "1.0.0"));
+const CONFLICT =
+	"npm error code E403\nnpm error 403 You cannot publish over the previously published versions: 1.0.0.\n";
+const NPM_TEXT = "npm error code E-distinctive-9a2f";
+
+describe("one package on one registry", () => {
+	it.effect("publishes what the registry does not have, as latest", () =>
+		Effect.gen(function* () {
+			const done = yield* run(one());
+			assert.deepStrictEqual(done.outcomes.map(line), ["okfit published"]);
+			assert.strictEqual(done.npm.length, 1);
+			const [npm] = done.npm;
+			assert.strictEqual(npm?.command, "npm");
+			assert.strictEqual(npm?.argv[0], "publish");
+			assert.match(npm?.argv[1] ?? "", new RegExp(`/${FILE.replaceAll(".", "\\.")}$`, "u"));
+			assert.deepStrictEqual(npm?.argv.slice(2), [
+				"--registry",
+				NPMJS,
+				"--tag",
+				"latest",
+				"--access",
+				"public",
+				"--provenance",
+				"--loglevel=silly",
+			]);
+			assert.strictEqual(npm?.userconfig, "");
+			assert.match(npm?.cwd ?? "", /silk-npm-.*\/cwd$/u);
+			assert.strictEqual(npm?.env.PATH, "/tools/npm/bin:/tools/node/bin:/usr/bin");
+			assert.deepStrictEqual(
+				done.events.map((event) => event.type === "package-finished" && line(event.outcome)),
+				["okfit published"],
+			);
+		}),
+	);
+
+	it.effect("turns provenance off for a target that says so, and passes the access it says", () =>
+		Effect.gen(function* () {
+			const done = yield* run(release([{ name: "okfit", targets: [{ provenance: false, access: "restricted" }] }]));
+			const argv = done.npm[0]?.argv ?? [];
+			assert.isFalse(argv.includes("--provenance"));
+			assert.isTrue(argv.includes("--provenance=false"));
+			assert.strictEqual(argv[argv.indexOf("--access") + 1], "restricted");
+		}),
+	);
+
+	it.effect("writes the test's npmrc as npm's user configuration", () =>
+		Effect.gen(function* () {
+			const done = yield* run(one(), { npmrc: "//127.0.0.1/:_authToken=x\n" });
+			assert.strictEqual(done.npm[0]?.userconfig, "//127.0.0.1/:_authToken=x\n");
+		}),
+	);
+
+	it.effect("does nothing for the version with our digest", () =>
+		Effect.gen(function* () {
+			const done = yield* run(one(), { registry: { [key("okfit")]: { integrity: OURS } } });
+			assert.deepStrictEqual(done.outcomes.map(line), ["okfit present"]);
+			assert.strictEqual(done.npm.length, 0);
+		}),
+	);
+
+	it.effect("fails the version with another digest, or none, and never publishes over it", () =>
+		Effect.gen(function* () {
+			for (const entry of [{ integrity: integrityOf("theirs") }, {}]) {
+				const done = yield* run(one(), { registry: { [key("okfit")]: entry } });
+				assert.deepStrictEqual(done.outcomes.map(line), ["okfit failed digest-differs"]);
+				assert.strictEqual(done.npm.length, 0);
+			}
+		}),
+	);
+
+	it.effect("tries an unreadable registry again, then fails without publishing", () =>
+		Effect.gen(function* () {
+			const done = yield* run(one(), { unreadable: [key("okfit")] });
+			assert.deepStrictEqual(done.outcomes.map(line), ["okfit failed registry-unreadable"]);
+			assert.strictEqual(done.reads.length, 3);
+			assert.strictEqual(done.npm.length, 0);
+		}),
+	);
+
+	it.effect("calls it present when npm's answer was lost and the registry shows our digest", () =>
+		Effect.gen(function* () {
+			const done = yield* run(one(), { npm: { [FILE]: { stderr: "npm error code ECONNRESET\n", lands: "same" } } });
+			assert.deepStrictEqual(done.outcomes.map(line), ["okfit present"]);
+		}),
+	);
+
+	it.effect("is refused when npm fails and the registry has nothing", () =>
+		Effect.gen(function* () {
+			const done = yield* run(one(), { npm: { [FILE]: { stderr: `${NPM_TEXT}\n` } } });
+			assert.deepStrictEqual(done.outcomes.map(line), ["okfit failed refused"]);
+			assert.strictEqual(done.npm.length, 1);
+		}),
+	);
+
+	it.effect("waits for a version refused as already published, and compares it", () =>
+		Effect.gen(function* () {
+			for (const [lands, expected] of [
+				["same", "okfit present"],
+				["other", "okfit failed digest-differs"],
+			] as const) {
+				const done = yield* run(one(), { npm: { [FILE]: { stderr: CONFLICT, lands, after: 180_000 } } });
+				assert.deepStrictEqual(done.outcomes.map(line), [expected]);
+				// The clock is the test's, so the second case starts where the first ended.
+				const waited = (done.reads.at(-1)?.at ?? 0) - (done.reads[0]?.at ?? 0);
+				assert.isAtLeast(waited, 180_000);
+				assert.isBelow(waited, 200_000);
+			}
+		}),
+	);
+
+	it.effect("gives up on a version refused as already published that never shows, after 5 minutes", () =>
+		Effect.gen(function* () {
+			const done = yield* run(one(), { npm: { [FILE]: { stderr: CONFLICT } } });
+			assert.deepStrictEqual(done.outcomes.map(line), ["okfit failed not-visible"]);
+			assert.isAtLeast(done.reads.at(-1)?.at ?? 0, 300_000);
+			assert.isBelow(done.reads.at(-1)?.at ?? 0, 320_000);
+		}),
+	);
+
+	it.effect("calls a version npm took and does not show yet accepted, and published when it shows", () =>
+		Effect.gen(function* () {
+			const done = yield* run(one(), { npm: { [FILE]: { after: 60_000 } } });
+			assert.deepStrictEqual(done.outcomes.map(line), ["okfit published"]);
+			assert.deepStrictEqual(
+				done.events.map((event) => event.type === "package-finished" && event.outcome.conclusion),
+				["accepted", "published"],
+			);
+		}),
+	);
+
+	it.effect("leaves it accepted when it does not show in 5 minutes", () =>
+		Effect.gen(function* () {
+			const done = yield* run(one(), { npm: { [FILE]: { lands: "nothing" } } });
+			assert.deepStrictEqual(done.outcomes.map(line), ["okfit accepted"]);
+			assert.strictEqual(done.events.length, 1);
+			assert.isAtLeast(done.reads.at(-1)?.at ?? 0, 300_000);
+			assert.isBelow(done.reads.at(-1)?.at ?? 0, 320_000);
+		}),
+	);
+
+	it.effect("waits 5 minutes in all for the accepted ones, not 5 each", () =>
+		Effect.gen(function* () {
+			const done = yield* run(release([{ name: "a" }, { name: "b" }]), {
+				npm: { "a-1.0.0.a.tgz": { lands: "nothing" }, "b-1.0.0.a.tgz": { lands: "nothing" } },
+			});
+			assert.deepStrictEqual(done.outcomes.map(line), ["a accepted", "b accepted"]);
+			assert.isBelow(done.reads.at(-1)?.at ?? 0, 320_000);
+		}),
+	);
+});
+
+describe("several packages", () => {
+	it.effect("holds back what depends on a failed package, never sends it to npm, and publishes the rest", () =>
+		Effect.gen(function* () {
+			const done = yield* run(
+				release([{ name: "a" }, { name: "b", dependsOn: ["a"] }, { name: "c" }, { name: "d", dependsOn: ["b"] }]),
+				{ npm: { "a-1.0.0.a.tgz": { stderr: NPM_TEXT } } },
+			);
+			assert.deepStrictEqual(done.outcomes.map(line), [
+				"a failed refused",
+				"b held-back dependency-failed",
+				"c published",
+				"d held-back dependency-failed",
+			]);
+			assert.deepStrictEqual(
+				done.npm.map((each) => each.argv[1]?.split("/").at(-1)),
+				["a-1.0.0.a.tgz", "c-1.0.0.a.tgz"],
+			);
+			assert.strictEqual(done.events.length, 4);
+		}),
+	);
+
+	it.effect("asks the registry for what is required and not in the release", () =>
+		Effect.gen(function* () {
+			const plan = release([{ name: "okfit", requires: [{ name: "@okfit/core", version: "2.0.0" }] }]);
+			const wanted = key("@okfit/core", "2.0.0");
+			const missing = yield* run(plan);
+			assert.deepStrictEqual(missing.outcomes.map(line), ["okfit held-back dependency-missing"]);
+			assert.strictEqual(missing.npm.length, 0);
+			const unread = yield* run(plan, { unreadable: [wanted] });
+			assert.deepStrictEqual(unread.outcomes.map(line), ["okfit failed registry-unreadable"]);
+			assert.strictEqual(unread.npm.length, 0);
+			const there = yield* run(plan, { registry: { [wanted]: { integrity: OURS } } });
+			assert.deepStrictEqual(there.outcomes.map(line), ["okfit published"]);
+		}),
+	);
+
+	it.effect("compares each registry with its own digest, and names the package by its own name", () =>
+		Effect.gen(function* () {
+			const plan = release([
+				{ name: "@okfit/cli", targets: [{}, { registry: OTHER, name: "@other/cli", build: "b" }] },
+			]);
+			const done = yield* run(plan, {
+				registry: {
+					[key("@okfit/cli")]: { integrity: integrityOf(tarball("@okfit/cli", "1.0.0", "a")) },
+					[key("@other/cli", "1.0.0", OTHER)]: { integrity: integrityOf(tarball("@other/cli", "1.0.0", "b")) },
+				},
+			});
+			assert.deepStrictEqual(done.outcomes.map(line), ["@okfit/cli present", `@okfit/cli@${OTHER} present`]);
+			assert.strictEqual(done.npm.length, 0);
+		}),
+	);
+
+	it.effect("fails a package with a changed file, and sends none of its targets to npm", () =>
+		Effect.gen(function* () {
+			const plan = release([
+				{ name: "a", targets: [{}, { registry: OTHER, build: "b" }] },
+				{ name: "b", dependsOn: ["a"] },
+				{ name: "c" },
+			]);
+			const changed = `${tarball("a", "1.0.0", "b").slice(0, -1)} `;
+			const done = yield* run(plan, { files: { "a-1.0.0.b.tgz": changed } });
+			assert.deepStrictEqual(done.outcomes.map(line), [
+				"a failed file-differs",
+				`a@${OTHER} failed file-differs`,
+				"b held-back dependency-failed",
+				"c published",
+			]);
+			assert.deepStrictEqual(
+				done.npm.map((each) => each.argv[1]?.split("/").at(-1)),
+				["c-1.0.0.a.tgz"],
+			);
+		}),
+	);
+
+	it.effect("fails a package whose file is missing", () =>
+		Effect.gen(function* () {
+			const plan = release([{ name: "okfit" }]);
+			const done = yield* run({ publish: plan.publish, files: {} });
+			assert.deepStrictEqual(done.outcomes.map(line), ["okfit failed file-differs"]);
+			assert.strictEqual(done.npm.length, 0);
+		}),
+	);
+
+	it.effect("has sent the first package's event when it is interrupted during the second", () =>
+		Effect.gen(function* () {
+			const { effect, recorded } = arrange(release([{ name: "a" }, { name: "b" }]), {
+				npm: { "b-1.0.0.a.tgz": { hangs: true } },
+			});
+			const fiber = yield* Effect.forkChild(effect);
+			for (let turns = 0; turns < 100 && recorded.npm.length < 2; turns++) yield* TestClock.adjust("1 second");
+			assert.strictEqual(recorded.npm.length, 2, "the second publish has not started");
+			yield* Fiber.interrupt(fiber);
+			assert.deepStrictEqual(
+				recorded.events.map((event) => event.type === "package-finished" && line(event.outcome)),
+				["a published"],
+			);
+		}),
+	);
+
+	it.effect("puts npm's error text in the log and in no event and no outcome", () =>
+		Effect.gen(function* () {
+			const done = yield* run(one(), { npm: { [FILE]: { stderr: `${NPM_TEXT}\n` } } });
+			assert.isTrue(done.lines.some((entry) => entry.message.includes(NPM_TEXT)));
+			assert.notInclude(JSON.stringify(done.events), "distinctive");
+			assert.notInclude(JSON.stringify(done.outcomes), "distinctive");
+		}),
+	);
+});
+
+describe("the environment npm publishes with", () => {
+	const identity = {
+		ACTIONS_ID_TOKEN_REQUEST_URL: "https://token.example.test/marker-url",
+		ACTIONS_ID_TOKEN_REQUEST_TOKEN: "marker-request-token",
+		ACTIONS_RUNTIME_TOKEN: "marker-runtime",
+		INPUT_TOKEN: "marker-input",
+		NODE_AUTH_TOKEN_KEPT: "kept",
+		GITHUB_WORKFLOW_REF: "okfit/okfit/.github/workflows/release.yml@refs/heads/main",
+		npm_config_registry: "https://elsewhere.example.test",
+	};
+
+	it.effect("has the id-token request variables and the run's own, and none of the action's", () =>
+		Effect.gen(function* () {
+			const done = yield* run(one(), { environment: identity, npm: { [FILE]: { stderr: NPM_TEXT } } });
+			const env = done.npm[0]?.env ?? {};
+			assert.strictEqual(env.ACTIONS_ID_TOKEN_REQUEST_URL, identity.ACTIONS_ID_TOKEN_REQUEST_URL);
+			assert.strictEqual(env.ACTIONS_ID_TOKEN_REQUEST_TOKEN, identity.ACTIONS_ID_TOKEN_REQUEST_TOKEN);
+			assert.strictEqual(env.GITHUB_WORKFLOW_REF, identity.GITHUB_WORKFLOW_REF);
+			assert.isUndefined(env.ACTIONS_RUNTIME_TOKEN);
+			assert.isUndefined(env.INPUT_TOKEN);
+			assert.isUndefined(env.npm_config_registry);
+			assert.isFalse(done.lines.some((entry) => entry.message.includes("marker-")));
+		}),
+	);
+});
+
+describe("the download", () => {
+	const failure = (world: Parameters<typeof arrange>[1]) =>
+		Effect.gen(function* () {
+			const { effect, recorded } = arrange(one(), world);
+			const result = yield* turn(yield* Effect.forkChild(Effect.result(effect)));
+			assert.isTrue(Result.isFailure(result), "expected the step to fail");
+			assert.strictEqual(recorded.npm.length, 0);
+			assert.strictEqual(recorded.events.length, 0);
+			if (!Result.isFailure(result)) return "";
+			assert.strictEqual(result.failure._tag, "PublishStepError");
+			assert.notInclude(result.failure.message, JOB_TOKEN);
+			assert.notInclude(result.failure.message, "signed-marker");
+			return result.failure.message;
+		});
+
+	it.effect("asks GitHub for the artifact with the job's token, and the signed address without it", () =>
+		Effect.gen(function* () {
+			const done = yield* run(one());
+			assert.deepStrictEqual(
+				done.requests.map((request) => request.url),
+				["https://api.example.test/repos/okfit/okfit/actions/artifacts/77/zip", SIGNED],
+			);
+			assert.strictEqual(done.requests[0]?.headers.authorization, `Bearer ${JOB_TOKEN}`);
+			assert.isUndefined(done.requests[1]?.headers.authorization);
+			// Followed by hand: a fetch client left to follow it would choose what the next host gets.
+			assert.strictEqual(done.requests[0]?.redirect, "manual");
+		}),
+	);
+
+	it.effect("fails the step, publishing nothing, when it cannot be had", () =>
+		Effect.gen(function* () {
+			assert.include(yield* failure({ token: null }), "token");
+			assert.include(yield* failure({ http: () => new Response("gone", { status: 410 }) }), "410");
+			assert.include(
+				yield* failure({ http: (url) => (url === SIGNED ? new Response("no", { status: 403 }) : undefined) }),
+				"403",
+			);
+			assert.include(
+				yield* failure({ http: (url) => (url === SIGNED ? new Response("x".repeat(1001)) : undefined) }),
+				"1000",
+			);
+			assert.include(yield* failure({ unzipFails: true }), "unpacked");
+		}),
+	);
+});

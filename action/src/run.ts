@@ -40,6 +40,8 @@ export interface RunState {
 	readonly artifacts?: NonNullable<RunResult["artifacts"]>;
 	/** What became of each package of a packages source; absent until they were packed. */
 	readonly packages?: NonNullable<RunResult["packages"]>;
+	/** How each package of a publish plan ended on each registry; absent until the publish phase ends. */
+	readonly publish?: NonNullable<RunResult["publish"]>;
 }
 
 /** The run before anything has happened. */

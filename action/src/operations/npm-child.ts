@@ -8,7 +8,8 @@
  * (`devEngines`) or `.npmrc` of the repository is read; its user and global configuration are two empty files (npm
  * refuses one file for both); every `npm_config_*` variable of the job is dropped; and its cache is a directory of
  * the run's own. The rest of the environment is a plan command's (`child-env.ts`): without the action's inputs,
- * state and credentials, and with throwaway runner files.
+ * state and credentials, and with throwaway runner files. A publish gets two of them back, the id-token request
+ * variables, which npm needs for trusted publishing and provenance; a pack does not.
  *
  * @module operations/npm-child
  */
@@ -29,7 +30,14 @@ export interface PinnedNpm {
 	readonly os: string;
 	/** The pinned npm's directory, then whatever its shim needs: the runtimes'. */
 	readonly pathPrepends: ReadonlyArray<string>;
+	/** Whether npm gets the id-token request variables: for a publish, never for a pack. */
+	readonly trustedPublishing?: boolean;
+	/** What npm's user configuration holds, for a test that publishes to its own registry. Empty otherwise. */
+	readonly npmrc?: string;
 }
+
+/** What npm asks the runner for an id token with. */
+const IDENTITY_VARIABLES = ["ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN"] as const;
 
 /**
  * The publish service over the pinned npm. What it makes on disk is removed when the enclosing scope closes.
@@ -48,7 +56,7 @@ export const pinnedPublish = (npm: PinnedNpm) =>
 		yield* fs.makeDirectory(cwd);
 		const userconfig = `${root}/userconfig`;
 		const globalconfig = `${root}/globalconfig`;
-		yield* fs.writeFileString(userconfig, "");
+		yield* fs.writeFileString(userconfig, npm.npmrc ?? "");
 		yield* fs.writeFileString(globalconfig, "");
 		const { options } = yield* isolatedChild(root, {
 			base: Object.fromEntries(Object.entries(npm.environment).filter(([name]) => !/^npm_config_/iu.test(name))),
@@ -58,6 +66,12 @@ export const pinnedPublish = (npm: PinnedNpm) =>
 				npm_config_globalconfig: globalconfig,
 				npm_config_cache: `${root}/cache`,
 				npm_config_update_notifier: "false",
+				...Object.fromEntries(
+					(npm.trustedPublishing === true ? IDENTITY_VARIABLES : []).flatMap((name) => {
+						const value = npm.environment[name];
+						return value === undefined ? [] : [[name, value]];
+					}),
+				),
 			},
 			pathPrepends: npm.pathPrepends,
 			cwd,

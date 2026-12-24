@@ -1,0 +1,13 @@
+---
+"@savvy-web/silk-action": minor
+---
+
+## Features
+
+The action now runs a plan with `publish`: it downloads the artifact an earlier run packed, checks each tarball against the plan's digest, and publishes to each registry with the npm the plan pins, as `latest` and through trusted publishing. A version that is already there with the same digest is left alone, and each package is reported as it finishes. The job needs `id-token: write`, the `token` input, and, for a private repository, `actions: read`.
+
+## Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/http | dependency | added | — | 0.1.2 |

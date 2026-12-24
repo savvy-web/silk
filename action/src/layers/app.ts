@@ -35,6 +35,7 @@ import {
 } from "@effected/github-actions";
 import { NpmRegistry } from "@effected/npm";
 import { Layer } from "effect";
+import { HttpClient, HttpClientRequest } from "effect/http";
 import { PlanSource } from "../bot/plan-source.js";
 import { Reporter } from "../bot/reporter.js";
 import type { PlanInput } from "../schema/inputs.js";
@@ -49,11 +50,20 @@ import { dependencyCacheLayer } from "./dependency-cache.js";
  */
 const buildCacheLayer = BuildCache.layerActions.pipe(Layer.provide(ActionCache.layer));
 
+/** The kit's `NpmRegistry` over the runtime's client, with every read asking caches not to answer for the registry. */
+export const registryLayer = NpmRegistry.layer.pipe(
+	Layer.updateService(
+		HttpClient.HttpClient,
+		HttpClient.mapRequest(HttpClientRequest.setHeader("cache-control", "no-cache")),
+	),
+);
+
 /**
  * What every plan gets, whatever its source: the checkout, the tool cache, the package manager installer
  * that caches through it, the dependency cache, the cache of a built tool, the kit's `Artifact` (`main`'s alone: it
  * reads nothing until a plan with artifacts uploads, so it cannot fail a plan without them) and its `NpmRegistry`, which
- * reads with no token. Static, because layers memoize by reference.
+ * reads with no token and asks every cache on the way not to answer for the registry: a publish reads what it has just
+ * changed. Static, because layers memoize by reference.
  */
 const sharedLayer = Layer.mergeAll(
 	checkoutLayer,
@@ -61,8 +71,8 @@ const sharedLayer = Layer.mergeAll(
 	dependencyCacheLayer,
 	buildCacheLayer,
 	Artifact.layer,
-	// Read only by a dry run of a packages source, over the runtime's `HttpClient`.
-	NpmRegistry.layer,
+	// Read by a dry run of a packages source and by a publish, over the runtime's `HttpClient`.
+	registryLayer,
 );
 
 /**

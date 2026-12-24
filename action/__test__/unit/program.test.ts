@@ -5,6 +5,7 @@ import { NodeServices } from "@effect/platform-node";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
 import { Sha256Hex } from "@effected/crypto";
+import type { ExtractOptions } from "@effected/github-actions";
 import {
 	Action,
 	ActionEnvironment,
@@ -21,10 +22,10 @@ import {
 	ToolInstaller,
 	ToolInstallerError,
 } from "@effected/github-actions";
-import { NpmRegistry } from "@effected/npm";
+import { NpmRegistry, PublishedVersion } from "@effected/npm";
 import { RuntimeDistribution } from "@effected/runtimes/distribution";
 import { Cause, Effect, Exit, FileSystem, Layer, Option, Redacted, Result, Schema } from "effect";
-import type { HttpClient } from "effect/http";
+import { HttpClient, HttpClientResponse } from "effect/http";
 import type { ChildProcess } from "effect/process";
 import { ArtifactStepError } from "../../src/artifacts/changes.js";
 import { PlanSource, PlanSourceError } from "../../src/bot/plan-source.js";
@@ -52,7 +53,7 @@ import {
 	SetupPackageManager,
 	SetupRuntime,
 } from "../../src/contract/setup.js";
-import { PackFailedError, PublishUnsupportedError, RunFailedError, makeProgram } from "../../src/program.js";
+import { PackFailedError, PublishFailedError, RunFailedError, makeProgram } from "../../src/program.js";
 import { BuildCache } from "../../src/setup/build-cache.js";
 import { DependencyCache, DependencyCacheState } from "../../src/setup/dependency-cache.js";
 import { STATE_KEYS } from "../../src/state.js";
@@ -162,6 +163,8 @@ interface Arrangement {
 	readonly artifact?: Layer.Layer<Artifact>;
 	/** The workspace, when a test made it (a repository to collect changes from). */
 	readonly workspace?: string;
+	/** The npm registry reads; the kit's double, which dies on any call, unless a test answers. */
+	readonly registry?: Layer.Layer<NpmRegistry>;
 	/** Takes every command the run spawns, as it is spawned. */
 	readonly commands?: Array<ChildProcess.Command>;
 	/** Takes every log line as it is written, for a test that looks before the run ends. */
@@ -251,7 +254,7 @@ const runProgram = (arrangement: Arrangement) =>
 						arrangement.dependencyCache ?? DependencyCache.layerTest(),
 						arrangement.buildCache ?? BuildCache.layerTest(),
 						arrangement.artifact ?? Artifact.layerTest(),
-						NpmRegistry.layerTest(),
+						arrangement.registry ?? NpmRegistry.layerTest(),
 					),
 			);
 			const exit = yield* Effect.exit(
@@ -2645,13 +2648,15 @@ exec '${process.execPath}' "$@"
 	);
 });
 
-// A placeholder until the action publishes: the plan decodes, and nothing may pass for published.
+const TARBALL = "packed bytes";
+const PUBLISHED = `sha512-${createHash("sha512").update(TARBALL).digest("base64")}`;
+
 describe("a publish plan", () => {
 	const publish = new Plan({
 		$schema: PlanIdentity.$id,
 		id: "pln_1",
 		setup: new PlanSetup({
-			runtimes: [new SetupRuntime({ name: "node", version: "26.14.0" })],
+			runtimes: [new SetupRuntime({ name: "node", version: "22.11.0", sha256: DIGEST })],
 			packageManager: new SetupPackageManager({
 				name: "npm",
 				version: "11.6.2",
@@ -2674,8 +2679,8 @@ describe("a publish plan", () => {
 							access: "public",
 							provenance: true,
 							file: "okfit-1.0.0.tgz",
-							sha256: "b".repeat(64),
-							integrity: `sha512-${"A".repeat(86)}==`,
+							sha256: createHash("sha256").update(TARBALL).digest("hex"),
+							integrity: PUBLISHED,
 						},
 					],
 				},
@@ -2684,19 +2689,102 @@ describe("a publish plan", () => {
 		operations: [],
 	});
 
-	it.live("fails its publish phase, inline or dispatched, before anything is set up", () =>
+	/**
+	 * A run of the publish plan with a staged node and npm. The npm is a real program: `publish` succeeds, unless
+	 * `npmFails`, and leaves a mark the registry double reads.
+	 */
+	const publishing = (supplied: Record<string, string>, npmFails = false) =>
+		Effect.scoped(
+			Effect.gen(function* () {
+				const fs = yield* FileSystem.FileSystem;
+				const marks = yield* fs.makeTempDirectoryScoped({ prefix: "silk-published-" });
+				const node = yield* stageRuntime("node", versionScript("node", "22.11.0"));
+				const npm = yield* stageManager(
+					"npm",
+					managerWithInstallScript("11.6.2", npmFails ? "exit 1" : `: > '${marks}/done'`),
+				);
+				const installer = Layer.effect(
+					ToolInstaller,
+					Effect.map(ToolInstaller, (provided) => ({
+						...provided,
+						extractZip: (_archive: string, options?: ExtractOptions) =>
+							fs
+								.makeDirectory(options?.destination ?? "", { recursive: true })
+								.pipe(
+									Effect.andThen(fs.writeFileString(`${options?.destination}/okfit-1.0.0.tgz`, TARBALL)),
+									Effect.as(options?.destination ?? ""),
+									Effect.orDie,
+								),
+					})),
+				).pipe(Layer.provide(recordingInstaller([], () => node)));
+				const run = yield* runProgram({
+					plan: publish,
+					supplied: { ...supplied, token: "ghs_marker" },
+					runner: { GITHUB_API_URL: "https://api.example.test", GITHUB_REPOSITORY: "okfit/okfit" },
+					installer,
+					managerInstaller: recordingManagerInstaller([], () => npm),
+					httpClient: Layer.succeed(
+						HttpClient.HttpClient,
+						HttpClient.make((request, url) =>
+							Effect.succeed(
+								HttpClientResponse.fromWeb(
+									request,
+									url.host === "api.example.test"
+										? new Response(null, { status: 302, headers: { location: "https://blob.example.test/a" } })
+										: new Response("zip"),
+								),
+							),
+						),
+					),
+					registry: NpmRegistry.layerTest({
+						version: (name, version) =>
+							Effect.map(Effect.orDie(fs.exists(`${marks}/done`)), (done) =>
+								done
+									? Option.some(PublishedVersion.make({ name, version, integrity: PUBLISHED as never }))
+									: Option.none(),
+							),
+					}),
+				});
+				return run;
+			}),
+		).pipe(Effect.provide(NodeServices.layer));
+
+	it.live("sets up, publishes, reports the package and then the run, and runs nothing else", () =>
 		Effect.gen(function* () {
-			for (const supplied of [INLINE, DISPATCHED]) {
-				// The installer doubles die on any call, so a setup that ran would be a defect here.
-				const run = yield* runProgram({ plan: publish, supplied });
-				const error = failureOf(run.exit);
-				assert.instanceOf(error, PublishUnsupportedError);
-				assert.deepStrictEqual(phaseSummary(run.outputs), ["plan:success", "publish:failure"]);
-				assert.strictEqual(conclusionOutput(run.outputs), "failure");
-				const finished = run.events.find((event) => event.type === "run-finished");
-				assert.isTrue(finished?.type === "run-finished");
-				if (finished?.type === "run-finished") assert.strictEqual(finished.result.conclusion, "failure");
+			const run = yield* publishing(DISPATCHED);
+			assert.isTrue(Exit.isSuccess(run.exit), Exit.isFailure(run.exit) ? Cause.pretty(run.exit.cause) : "");
+			assert.deepStrictEqual(phaseSummary(run.outputs), ["plan:success", "setup:success", "publish:success"]);
+			assert.strictEqual(conclusionOutput(run.outputs), "success");
+			assert.deepStrictEqual(
+				run.events.map((event) => event.type),
+				["package-finished", "run-finished"],
+			);
+			const finished = run.events.at(-1);
+			assert.isTrue(finished?.type === "run-finished");
+			if (finished?.type === "run-finished") {
+				assert.deepStrictEqual(
+					finished.result.publish?.map((each) => each.conclusion),
+					["published"],
+				);
 			}
+			for (const skipped of ["Step: Checkout — SKIPPED", "Step: Operations — SKIPPED", "Step: Artifacts — SKIPPED"]) {
+				assert.isTrue(
+					run.lines.some((entry) => entry.message.startsWith(skipped)),
+					skipped,
+				);
+			}
+		}),
+	);
+
+	it.live("fails the publish phase for a package that was not published, and the job only for an inline plan", () =>
+		Effect.gen(function* () {
+			const dispatched = yield* publishing(DISPATCHED, true);
+			assert.isTrue(Exit.isSuccess(dispatched.exit));
+			assert.deepStrictEqual(phaseSummary(dispatched.outputs), ["plan:success", "setup:success", "publish:failure"]);
+			assert.strictEqual(conclusionOutput(dispatched.outputs), "failure");
+			const inline = yield* publishing(INLINE, true);
+			assert.instanceOf(failureOf(inline.exit), PublishFailedError);
+			assert.strictEqual(conclusionOutput(inline.outputs), "failure");
 		}),
 	);
 });

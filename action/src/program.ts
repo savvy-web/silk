@@ -2,8 +2,8 @@
  * The main-phase program: pure composition.
  *
  * @remarks
- * This module holds ONLY the pipeline: inputs, the phases in order (plan, checkout, setup, operations and, for a
- * plan with artifacts whose operations all succeeded, artifacts), the
+ * This module holds ONLY the pipeline: inputs, the phases in order (plan, checkout, setup, then either publish, for a
+ * plan with `publish`, or operations and, for a plan with artifacts whose operations all succeeded, artifacts), the
  * result fold and the closing report. No I/O of its own, no formatting (that is
  * `format.ts`), no step bodies (those are `steps/*`). It is exported so tests
  * can run it against test layers without module-level execution; the entry
@@ -37,21 +37,23 @@ import type { ArtifactStepError } from "./artifacts/changes.js";
 import type { PlanSourceError } from "./bot/plan-source.js";
 import { PlanSource } from "./bot/plan-source.js";
 import type { Reporter } from "./bot/reporter.js";
-import type { RunResult } from "./contract/result.js";
-import { PhaseResult, emptyResult } from "./contract/result.js";
+import type { PhaseResult, RunResult } from "./contract/result.js";
+import { emptyResult } from "./contract/result.js";
 import {
 	formatCheckedOut,
 	formatDecodedInputs,
 	formatPackingFailed,
 	formatPackingReported,
 	formatPlanResolved,
-	formatPublishUnsupported,
+	formatPublishFailed,
+	formatPublishReported,
 	formatRunFailed,
 	formatRunFailedReported,
 	formatSetUp,
 	formatSkipped,
 } from "./format.js";
 import { makeAppLayer } from "./layers/app.js";
+import type { PublishStepError } from "./publish/files.js";
 import type { RunState } from "./run.js";
 import { emptyRun, timedPhase, toResult, withPhase } from "./run.js";
 import type { InputError, Inputs, PlanInput } from "./schema/inputs.js";
@@ -67,6 +69,7 @@ import type { CheckoutStepError } from "./steps/checkout.js";
 import { runCheckout } from "./steps/checkout.js";
 import type { UnsupportedRunnerError } from "./steps/operations.js";
 import { requireSupportedRunner, runOperations, skipAll } from "./steps/operations.js";
+import { runPublish } from "./steps/publish.js";
 import { report, reportPlanFailure } from "./steps/report.js";
 import type { SetupStepError } from "./steps/setup.js";
 import { detectHost, runSetup } from "./steps/setup.js";
@@ -100,8 +103,14 @@ export class PackFailedError extends Data.TaggedError("PackFailedError")<{
 	readonly message: string;
 }> {}
 
-/** Raised for a plan with `publish`, which the action does not run yet. It fails a dispatched plan's job too. */
-export class PublishUnsupportedError extends Data.TaggedError("PublishUnsupportedError")<{
+/**
+ * Raised when an inline plan's packages were not all published.
+ *
+ * @remarks
+ * As {@link RunFailedError}: a dispatched plan never raises it, since its bot reads the outcomes.
+ */
+export class PublishFailedError extends Data.TaggedError("PublishFailedError")<{
+	readonly failed: ReadonlyArray<string>;
 	readonly message: string;
 }> {}
 
@@ -129,7 +138,8 @@ type ProgramError =
 	| SetupStepError
 	| UnsupportedRunnerError
 	| ArtifactStepError
-	| PublishUnsupportedError
+	| PublishStepError
+	| PublishFailedError
 	| PackFailedError
 	| RunFailedError;
 
@@ -178,7 +188,8 @@ const runPhases = (
 	| SetupStepError
 	| UnsupportedRunnerError
 	| ArtifactStepError
-	| PublishUnsupportedError
+	| PublishStepError
+	| PublishFailedError
 	| PackFailedError
 	| RunFailedError,
 	| RuntimeServices
@@ -269,13 +280,6 @@ const runPhases = (
 			planned.phase("success"),
 		);
 		yield* interim(afterPlan);
-
-		// Publish is not built yet: a plan with it ends here, as a failed phase, before anything is fetched or set up.
-		if (plan.publish !== undefined) {
-			const phase = new PhaseResult({ name: "publish", conclusion: "failure", durationMs: 0 });
-			const error = new PublishUnsupportedError({ message: formatPublishUnsupported() });
-			return yield* finish(stopped(afterPlan, phase), announce, error);
-		}
 
 		// What the operations need from the runner, read, and the runner vetted,
 		// before anything is fetched or run: a runner that cannot run them must
@@ -373,6 +377,41 @@ const runPhases = (
 		const setUp = yield* setupPhase(checkedOut.success);
 		if (Result.isFailure(setUp)) {
 			return yield* finish(setUp.failure.state, announce, setUp.failure.error);
+		}
+
+		// Publish, for a plan that has it: it has no operation and no artifact, so the run ends here. A package that was
+		// not published is a verdict, as a failed operation is; only a run that could not start fails a dispatched job.
+		const publishPhase = (spec: NonNullable<typeof plan.publish>, from: RunState) =>
+			Effect.gen(function* () {
+				yield* Effect.logInfo(formatSkipped("Operations", "the plan publishes and runs no operation"));
+				yield* Effect.logInfo(formatSkipped("Artifacts", "the plan has no artifacts"));
+				const attempt = yield* timedPhase(
+					"publish",
+					logger.group(
+						"Publish",
+						runPublish(spec, { ...context, pathPrepends: setUp.success.pathPrepends, token: inputs.token }),
+					),
+				);
+				if (Result.isFailure(attempt.outcome)) {
+					const state = withPhase(from, attempt.phase("failure"));
+					return yield* finish(state, announce, attempt.outcome.failure);
+				}
+				const outcomes = attempt.outcome.success;
+				const lost = outcomes.filter(({ conclusion }) => conclusion === "failed" || conclusion === "held-back");
+				const published: RunState = {
+					...withPhase(from, attempt.phase(lost.length === 0 ? "success" : "failure")),
+					publish: outcomes,
+				};
+				const unpublished =
+					lost.length > 0 && inputs.plan._tag === "Inline"
+						? new PublishFailedError({ failed: lost.map(({ name }) => name), message: formatPublishFailed(lost) })
+						: undefined;
+				yield* finish(published, announce, unpublished);
+				// Reached with packages lost only for a dispatched plan.
+				if (lost.length > 0) yield* Effect.logInfo(formatPublishReported(lost));
+			});
+		if (plan.publish !== undefined) {
+			return yield* publishPhase(plan.publish, setUp.success.state);
 		}
 
 		// Operations. Each opens its own group, and the runner cannot nest groups,

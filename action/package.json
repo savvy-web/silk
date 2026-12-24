@@ -28,6 +28,7 @@
 		"@effected/crypto": "catalog:effected",
 		"@effected/git": "catalog:effected",
 		"@effected/github-actions": "catalog:effected",
+		"@effected/http": "catalog:effected",
 		"@effected/jsonc": "catalog:effected",
 		"@effected/npm": "catalog:effected",
 		"@effected/runtimes": "catalog:effected",

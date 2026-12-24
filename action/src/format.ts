@@ -279,6 +279,14 @@ export const formatRunAttemptUnread = (): string =>
 export const formatWriteFailed = (): string =>
 	"The changes document could not be written under the runner's temp directory.";
 
+/** An artifact of a source this build of the action cannot make. */
+export const formatSourceUnsupported = (name: string, kind: string): string =>
+	`Cannot upload the artifact ${name}: this version of the action does not make artifacts of source ${kind}.`;
+
+/** A plan with `publish`, which this build of the action cannot run. */
+export const formatPublishUnsupported = (): string =>
+	"Cannot publish: this version of the action does not run a publish plan. Nothing was published.";
+
 /** The line logged for an uploaded artifact. */
 export const formatArtifactUploaded = (name: string, paths: number, bytes: number): string =>
 	`Uploaded the artifact ${name}: ${paths} ${paths === 1 ? "path" : "paths"}, ${bytes} bytes`;

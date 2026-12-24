@@ -6,6 +6,7 @@ import {
 	ConfigIdentity,
 	PLAN_SCHEMA_IDS,
 	PLAN_VERSION,
+	PackagesIdentity,
 	PlanIdentity,
 } from "../../../src/contract/identity.js";
 import { RunResult } from "../../../src/contract/result.js";
@@ -24,16 +25,17 @@ describe("PlanIdentity", () => {
 });
 
 /**
- * The four hosted documents, served from savvy-web/silk under one version
+ * The five hosted documents, served from savvy-web/silk under one version
  * directory, the file named by the document alone.
  */
 describe("hosted identities", () => {
 	const base = "https://raw.githubusercontent.com/savvy-web/silk/main/schemas";
 
-	it("serves the four documents from schemas/6.0/", () => {
+	it("serves the five documents from schemas/6.0/", () => {
 		assert.strictEqual(PlanIdentity.$id, `${base}/6.0/plan.json`);
 		assert.strictEqual(ActionIdentity.$id, `${base}/6.0/action.json`);
 		assert.strictEqual(ChangesIdentity.$id, `${base}/6.0/changes.json`);
+		assert.strictEqual(PackagesIdentity.$id, `${base}/6.0/packages.json`);
 		assert.strictEqual(ConfigIdentity.$id, `${base}/6.0/config.json`);
 	});
 

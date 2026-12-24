@@ -584,7 +584,7 @@ describe("RunResult artifacts", () => {
 		["a negative size", [{ ...artifact, size: -1 }]],
 		["a fractional size", [{ ...artifact, size: 0.5 }]],
 		["file content beside an artifact", [{ ...artifact, content: "x" }]],
-		["eleven artifacts", Array.from({ length: 11 }, () => artifact)],
+		["twenty-one artifacts", Array.from({ length: 21 }, () => artifact)],
 	] as const) {
 		it.effect(`refuses ${label}`, () =>
 			Effect.gen(function* () {

@@ -2,15 +2,16 @@
  * The events the action posts to the bot while a plan runs.
  *
  * @remarks
- * Each event carries ids, a conclusion, an exit code and a duration, and `run-finished` carries the run result
- * (which names what setup did, by name, version and closed words). None has a field that could carry command output.
+ * Each event carries ids, a conclusion, an exit code and a duration, `package-finished` carries one publish outcome, and
+ * `run-finished` carries the run result (which names what setup did, by name, version and closed words). None has a
+ * field that could carry command output.
  *
  * @module contract/event
  */
 
 import { Schema } from "effect";
 import { ActionIdentity } from "./identity.js";
-import { OperationConclusion, RunResult } from "./result.js";
+import { OperationConclusion, PublishOutcome, RunResult } from "./result.js";
 
 /** An event, discriminated by `type`. */
 export const PlanEvent = Schema.Union([
@@ -33,6 +34,10 @@ export const PlanEvent = Schema.Union([
 		type: Schema.Literal("run-finished"),
 		result: RunResult,
 	}).annotate({ description: "Posted at the end of the run, carrying the run result." }),
+	Schema.Struct({
+		type: Schema.Literal("package-finished"),
+		outcome: PublishOutcome,
+	}).annotate({ description: "Posted when a package ends on a registry, so that a run that dies loses at most one." }),
 ]).annotate({ description: "What happened." });
 
 /** An event, discriminated by `type`. */

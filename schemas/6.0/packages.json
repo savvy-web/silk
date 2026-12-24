@@ -1,0 +1,211 @@
+{
+	"$schema": "http://json-schema.org/draft-07/schema#",
+	"$id": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/packages.json",
+	"$ref": "#/$defs/PackagesDocumentEncoded",
+	"$defs": {
+		"PackageRequirementEncoded": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": "string",
+					"pattern": "^(?:@[a-z0-9-][a-z0-9._-]*\\/)?[a-z0-9-][a-z0-9._-]*$",
+					"maxLength": 214,
+					"description": "An npm package name, scoped or not: lower-case letters, digits, dots, underscores and dashes, at most 214 characters, neither the scope nor the name starting with a dot or underscore."
+				},
+				"version": {
+					"type": "string",
+					"pattern": "^(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)$",
+					"description": "An exact version, major.minor.patch. A pre-release, a range or a tag is refused."
+				}
+			},
+			"required": [
+				"name",
+				"version"
+			],
+			"additionalProperties": false,
+			"title": "Package requirement",
+			"description": "A package of the same repository that is not in the release, at the version it must exist at."
+		},
+		"PackageTargetEncoded": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": "string",
+					"pattern": "^(?:@[a-z0-9-][a-z0-9._-]*\\/)?[a-z0-9-][a-z0-9._-]*$",
+					"maxLength": 214,
+					"description": "The name the package has on this registry."
+				},
+				"registry": {
+					"type": "string",
+					"pattern": "^(?:https:\\/\\/[^\\s\\\\/?#@\\u0000-\\u001f\\u007f]+|http:\\/\\/(?:127\\.0\\.0\\.1|localhost)(?::\\d{1,5})?)(?:\\/[^\\s\\\\?#\\u0000-\\u001f\\u007f]*)?$",
+					"maxLength": 2048,
+					"description": "A registry's address: https, or http on 127.0.0.1 or localhost, with no user or password, no query, no fragment, no whitespace and no backslash, at most 2048 characters."
+				},
+				"access": {
+					"type": "string",
+					"enum": [
+						"public",
+						"restricted"
+					],
+					"description": "Who may read the package."
+				},
+				"provenance": {
+					"type": "boolean",
+					"description": "Whether it is published with provenance."
+				},
+				"file": {
+					"type": "string",
+					"pattern": "^(?!\\.{1,2}$)[^/\\\\\\u0000-\\u001f\\u007f\\u2028\\u2029]+$",
+					"maxLength": 255,
+					"description": "The tarball in the artifact: a file name with no directory."
+				},
+				"sha256": {
+					"type": "string",
+					"pattern": "^[0-9a-f]{64}$",
+					"description": "The SHA-256 of the file's bytes, as 64 lower-case hex characters."
+				},
+				"integrity": {
+					"type": "string",
+					"pattern": "^sha512-[A-Za-z0-9+/]{86}==$",
+					"description": "The tarball's integrity as a registry states it: sha512- and 88 base64 characters."
+				}
+			},
+			"required": [
+				"name",
+				"registry",
+				"access",
+				"provenance",
+				"file",
+				"sha256",
+				"integrity"
+			],
+			"additionalProperties": false,
+			"title": "Package target",
+			"description": "One registry a package goes to, and the tarball it gets, with its digests."
+		},
+		"PackageFileEncoded": {
+			"type": "object",
+			"properties": {
+				"file": {
+					"type": "string",
+					"pattern": "^(?!\\.{1,2}$)[^/\\\\\\u0000-\\u001f\\u007f\\u2028\\u2029]+$",
+					"maxLength": 255,
+					"description": "A file name in the artifact: no directory, not . or .., at most 255 characters."
+				},
+				"sha256": {
+					"type": "string",
+					"pattern": "^[0-9a-f]{64}$",
+					"description": "The SHA-256 of the file's bytes, as 64 lower-case hex characters."
+				},
+				"size": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 9007199254740991,
+					"description": "The file's size in bytes."
+				}
+			},
+			"required": [
+				"file",
+				"sha256",
+				"size"
+			],
+			"additionalProperties": false,
+			"title": "Package file",
+			"description": "One file of a package, by name, digest and size."
+		},
+		"IndexedPackageEncoded": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": "string",
+					"pattern": "^(?:@[a-z0-9-][a-z0-9._-]*\\/)?[a-z0-9-][a-z0-9._-]*$",
+					"maxLength": 214,
+					"description": "An npm package name, scoped or not: lower-case letters, digits, dots, underscores and dashes, at most 214 characters, neither the scope nor the name starting with a dot or underscore."
+				},
+				"version": {
+					"type": "string",
+					"pattern": "^(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)$",
+					"description": "An exact version, major.minor.patch. A pre-release, a range or a tag is refused."
+				},
+				"dependsOn": {
+					"type": "array",
+					"description": "The packages of this release it depends on, by name.",
+					"items": {
+						"type": "string",
+						"pattern": "^(?:@[a-z0-9-][a-z0-9._-]*\\/)?[a-z0-9-][a-z0-9._-]*$",
+						"maxLength": 214,
+						"description": "An npm package name, scoped or not: lower-case letters, digits, dots, underscores and dashes, at most 214 characters, neither the scope nor the name starting with a dot or underscore."
+					}
+				},
+				"requires": {
+					"type": "array",
+					"description": "The packages of the same repository it depends on that are not in this release.",
+					"items": {
+						"$ref": "#/$defs/PackageRequirementEncoded"
+					}
+				},
+				"targets": {
+					"type": "array",
+					"description": "The registries it goes to: 1 to 10, each once, whatever the case of its host or a trailing slash.",
+					"minItems": 1,
+					"maxItems": 10,
+					"items": {
+						"$ref": "#/$defs/PackageTargetEncoded"
+					}
+				},
+				"files": {
+					"type": "array",
+					"description": "Every file a release of the package carries.",
+					"items": {
+						"$ref": "#/$defs/PackageFileEncoded"
+					}
+				}
+			},
+			"required": [
+				"name",
+				"version",
+				"dependsOn",
+				"requires",
+				"targets",
+				"files"
+			],
+			"additionalProperties": false,
+			"title": "Indexed package",
+			"description": "One package of a release, with every file its release carries."
+		},
+		"PackagesDocumentEncoded": {
+			"type": "object",
+			"properties": {
+				"$schema": {
+					"type": "string",
+					"enum": [
+						"https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/packages.json"
+					],
+					"description": "URL of the JSON Schema document that validates this document."
+				},
+				"commit": {
+					"type": "string",
+					"pattern": "^[0-9a-f]{40}$",
+					"description": "The forty-hex-character commit the packages were built from: the one that was checked out."
+				},
+				"packages": {
+					"type": "array",
+					"description": "The packages: 1 to 100, a name once, each dependsOn naming another of them and no requires naming one of them.",
+					"minItems": 1,
+					"maxItems": 100,
+					"items": {
+						"$ref": "#/$defs/IndexedPackageEncoded"
+					}
+				}
+			},
+			"required": [
+				"$schema",
+				"commit",
+				"packages"
+			],
+			"additionalProperties": false,
+			"title": "Silk packages",
+			"description": "The packages a silk-action run packed. It is the file packages.json of the index artifact of source packages.\nhttps://github.com/savvy-web/silk"
+		}
+	}
+}

@@ -97,7 +97,7 @@ const observe = (subject: Plan) =>
 
 const typed = (events: ReadonlyArray<PlanEvent>): ReadonlyArray<string> =>
 	events.map((event) =>
-		event.type === "run-finished" ? event.type : `${event.type} ${event.operationId}`.replace("operation-", ""),
+		"operationId" in event ? `${event.type} ${event.operationId}`.replace("operation-", "") : event.type,
 	);
 
 const conclusions = (observed: Observed): ReadonlyArray<string> => observed.results.map((r) => r.conclusion);

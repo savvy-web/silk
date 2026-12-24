@@ -30,7 +30,15 @@ import { PlanSource, PlanSourceError } from "../../src/bot/plan-source.js";
 import { Reporter } from "../../src/bot/reporter.js";
 import type { PlanEvent } from "../../src/contract/event.js";
 import { ChangesIdentity, PlanIdentity } from "../../src/contract/identity.js";
-import { ChangesSource, Plan, PlanArtifact, PlanCheckout, RunOperation } from "../../src/contract/plan.js";
+import {
+	ChangesSource,
+	PackagesSource,
+	Plan,
+	PlanArtifact,
+	PlanCheckout,
+	PlanPublish,
+	RunOperation,
+} from "../../src/contract/plan.js";
 import { RunResult, emptyResult } from "../../src/contract/result.js";
 import {
 	PlanCache,
@@ -43,7 +51,7 @@ import {
 	SetupPackageManager,
 	SetupRuntime,
 } from "../../src/contract/setup.js";
-import { RunFailedError, makeProgram } from "../../src/program.js";
+import { PublishUnsupportedError, RunFailedError, makeProgram } from "../../src/program.js";
 import { BuildCache } from "../../src/setup/build-cache.js";
 import { DependencyCache, DependencyCacheState } from "../../src/setup/dependency-cache.js";
 import { STATE_KEYS } from "../../src/state.js";
@@ -2337,6 +2345,8 @@ describe("artifacts", () => {
 		extra: {
 			readonly artifacts?: ReadonlyArray<PlanArtifact>;
 			readonly upload?: ReturnType<typeof recordingArtifact>;
+			readonly setup?: PlanSetup;
+			readonly installer?: Layer.Layer<ToolInstaller>;
 			readonly supplied?: Record<string, string>;
 			readonly runner?: Record<string, string>;
 			readonly commands?: Array<ChildProcess.Command>;
@@ -2354,12 +2364,14 @@ describe("artifacts", () => {
 						checkout: new PlanCheckout({ ref: REF, sha: repository.commit }),
 						operations: [op("a", command)],
 						...(extra.artifacts === undefined ? {} : { artifacts: extra.artifacts }),
+						...(extra.setup === undefined ? {} : { setup: extra.setup }),
 					}),
 					checkout: Checkout.recording(
 						new CheckoutResult({ ref: REF, commit: repository.commit, path: ".", repository: landed.repository }),
 					),
 					workspace: repository.workspace,
 					artifact: upload.layer,
+					...(extra.installer === undefined ? {} : { installer: extra.installer }),
 					...(extra.supplied === undefined ? {} : { supplied: extra.supplied }),
 					...(extra.runner === undefined ? {} : { runner: extra.runner }),
 					...(extra.commands === undefined ? {} : { commands: extra.commands }),
@@ -2410,6 +2422,34 @@ describe("artifacts", () => {
 			assert.strictEqual(before.at(-2), "failure");
 			assert.include(run.groups, "Artifacts");
 		}),
+	);
+
+	// A placeholder until the action packs.
+	it.live("fails the artifacts phase of a packages source, inline or dispatched, and uploads nothing", () =>
+		Effect.gen(function* () {
+			const packed = new PlanArtifact({
+				name: "release",
+				retentionDays: 1,
+				source: new PackagesSource({
+					kind: "packages",
+					npm: { version: "11.6.2", integrity: `sha512.${"a".repeat(128)}` },
+					packages: [{ name: "okfit", version: "1.0.0", path: "." }],
+				}),
+			});
+			// A packages source needs the node runtime, so one is staged for setup to find.
+			const staged = yield* stageRuntime("node", versionScript("node", "22.11.0"));
+			for (const supplied of [WITH_TOKEN, { ...DISPATCHED, token: "t" }]) {
+				const run = yield* runInRepository("true", {
+					artifacts: [packed],
+					setup: SETUP_NODE,
+					installer: recordingInstaller([], () => staged),
+					supplied,
+				});
+				const error = assertFailed(run);
+				assert.strictEqual(error.reason, "unsupported", error.message);
+				assert.deepStrictEqual(run.upload.uploads, []);
+			}
+		}).pipe(Effect.provide(NodeServices.layer)),
 	);
 
 	it.live("skips the phase for a plan with no artifacts", () =>
@@ -2536,6 +2576,62 @@ describe("artifacts", () => {
 				]) {
 					assert.notProperty(env, name);
 				}
+			}
+		}),
+	);
+});
+
+// A placeholder until the action publishes: the plan decodes, and nothing may pass for published.
+describe("a publish plan", () => {
+	const publish = new Plan({
+		$schema: PlanIdentity.$id,
+		id: "pln_1",
+		setup: new PlanSetup({
+			runtimes: [new SetupRuntime({ name: "node", version: "26.14.0" })],
+			packageManager: new SetupPackageManager({
+				name: "npm",
+				version: "11.6.2",
+				integrity: `sha512.${"a".repeat(128)}`,
+			}),
+		}),
+		publish: new PlanPublish({
+			artifactId: 42,
+			maxBytes: 1024,
+			packages: [
+				{
+					name: "okfit",
+					version: "1.0.0",
+					dependsOn: [],
+					requires: [],
+					targets: [
+						{
+							name: "okfit",
+							registry: "https://registry.npmjs.org/",
+							access: "public",
+							provenance: true,
+							file: "okfit-1.0.0.tgz",
+							sha256: "b".repeat(64),
+							integrity: `sha512-${"A".repeat(86)}==`,
+						},
+					],
+				},
+			],
+		}),
+		operations: [],
+	});
+
+	it.live("fails its publish phase, inline or dispatched, before anything is set up", () =>
+		Effect.gen(function* () {
+			for (const supplied of [INLINE, DISPATCHED]) {
+				// The installer doubles die on any call, so a setup that ran would be a defect here.
+				const run = yield* runProgram({ plan: publish, supplied });
+				const error = failureOf(run.exit);
+				assert.instanceOf(error, PublishUnsupportedError);
+				assert.deepStrictEqual(phaseSummary(run.outputs), ["plan:success", "publish:failure"]);
+				assert.strictEqual(conclusionOutput(run.outputs), "failure");
+				const finished = run.events.find((event) => event.type === "run-finished");
+				assert.isTrue(finished?.type === "run-finished");
+				if (finished?.type === "run-finished") assert.strictEqual(finished.result.conclusion, "failure");
 			}
 		}),
 	);

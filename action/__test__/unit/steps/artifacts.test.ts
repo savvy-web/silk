@@ -3,7 +3,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
 import { ActionEnvironment } from "@effected/github-actions";
 import { Effect, FileSystem, Layer, PlatformError } from "effect";
-import { ChangesSource, PlanArtifact } from "../../../src/contract/plan.js";
+import { ChangesSource, PackagesSource, PlanArtifact } from "../../../src/contract/plan.js";
 import { runArtifacts } from "../../../src/steps/artifacts.js";
 import { recordingArtifact } from "../../utils/artifact.js";
 import { makeRepository, repositoryEnvironment, shell } from "../../utils/repository.js";
@@ -14,7 +14,18 @@ const DECLARED = [
 	new PlanArtifact({ name: "changes", retentionDays: 1, source: new ChangesSource({ kind: "changes" }) }),
 ];
 
+const PACKED = new PlanArtifact({
+	name: "release",
+	retentionDays: 1,
+	source: new PackagesSource({
+		kind: "packages",
+		npm: { version: "11.6.2", integrity: `sha512.${"a".repeat(128)}` },
+		packages: [{ name: "okfit", version: "1.0.0", path: "." }],
+	}),
+});
+
 const failureOf = (arrangement: {
+	readonly declared?: ReadonlyArray<PlanArtifact>;
 	readonly attempt?: string;
 	readonly temp?: (temp: string) => string;
 	readonly faults?: (fs: FileSystem.FileSystem) => Partial<FileSystem.FileSystem>;
@@ -25,7 +36,7 @@ const failureOf = (arrangement: {
 			const repository = yield* makeRepository("true");
 			shell(repository.workspace, "printf x > added");
 			const upload = recordingArtifact();
-			const error = yield* runArtifacts(DECLARED, {
+			const error = yield* runArtifacts(arrangement.declared ?? DECLARED, {
 				workspace: repository.workspace,
 				commit: repository.commit,
 				tempDirectory: arrangement.temp?.(repository.temp) ?? repository.temp,
@@ -52,6 +63,15 @@ const denied = () =>
 	Effect.fail(PlatformError.systemError({ _tag: "PermissionDenied", module: "FileSystem", method: "test" }));
 
 describe("runArtifacts", () => {
+	// A placeholder until the action packs: the plan decodes, and nothing may pass for packed.
+	it.live("refuses a packages source, which this build does not pack", () =>
+		Effect.gen(function* () {
+			const error = yield* failureOf({ attempt: "1", declared: [PACKED] });
+			assert.strictEqual(error.reason, "unsupported", error.message);
+			assert.include(error.message, "release");
+		}),
+	);
+
 	it.live("fails without a run attempt", () =>
 		Effect.gen(function* () {
 			const error = yield* failureOf({});

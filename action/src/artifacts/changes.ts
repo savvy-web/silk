@@ -61,7 +61,7 @@ export type ArtifactResult = NonNullable<RunResult["artifacts"]>[number];
  * quoted onto one line. No `cause` is kept: an upload's failure can hold a signed address.
  */
 export class ArtifactStepError extends Data.TaggedError("ArtifactStepError")<{
-	readonly reason: Refusal["reason"] | "git" | "read" | "write" | "runner" | "upload";
+	readonly reason: Refusal["reason"] | "git" | "read" | "write" | "runner" | "upload" | "unsupported";
 	readonly message: string;
 	/** What had been uploaded before the failure. */
 	readonly uploaded?: ReadonlyArray<ArtifactResult>;

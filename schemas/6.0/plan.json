@@ -589,6 +589,96 @@
 			"title": "Changes source",
 			"description": "The source of an artifact. Version 1 has only changes, which needs a checkout."
 		},
+		"PackagesSourcePackageEncoded": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": "string",
+					"pattern": "^(?:@[a-z0-9-][a-z0-9._-]*\\/)?[a-z0-9-][a-z0-9._-]*$",
+					"maxLength": 214,
+					"description": "An npm package name, scoped or not: lower-case letters, digits, dots, underscores and dashes, at most 214 characters, neither the scope nor the name starting with a dot or underscore."
+				},
+				"version": {
+					"type": "string",
+					"pattern": "^(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)$",
+					"description": "An exact version, major.minor.patch. A pre-release, a range or a tag is refused."
+				},
+				"path": {
+					"type": "string",
+					"pattern": "^(?!\\/)(?![\\s\\S]*\\/$)(?![\\s\\S]*\\/\\/)(?![\\s\\S]*(?:^|\\/)\\.\\.(?:\\/|$))[^\\\\\\u0000-\\u001f\\u007f\\u2028\\u2029]+$",
+					"description": "The package's directory relative to the workspace, or . for the workspace itself. An absolute path, a .. segment or a backslash is refused."
+				}
+			},
+			"required": [
+				"name",
+				"version",
+				"path"
+			],
+			"additionalProperties": false,
+			"title": "Package to pack",
+			"description": "A package the release carries: its name, the version it must have and its directory."
+		},
+		"PackagesSourceEncoded": {
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"enum": [
+						"packages"
+					],
+					"description": "packages packs each named package after the operations and uploads the files as one artifact and their index as another, named with -index after the artifact's name."
+				},
+				"npm": {
+					"type": "object",
+					"properties": {
+						"version": {
+							"type": "string",
+							"pattern": "^(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)(?:-(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*))*)?$",
+							"description": "An exact version, major.minor.patch with an optional pre-release. A range or a tag is refused."
+						},
+						"integrity": {
+							"type": "string",
+							"pattern": "^sha512\\.[0-9a-f]{128}$",
+							"description": "A sha512 integrity in corepack's form: sha512. and 128 lower-case hex characters, the text after the + in a packageManager field."
+						}
+					},
+					"required": [
+						"version",
+						"integrity"
+					],
+					"additionalProperties": false,
+					"description": "The npm that packs: an exact version and its integrity, as setup gives them, with the same oldest major version."
+				},
+				"packages": {
+					"type": "array",
+					"description": "The packages to pack: 1 to 100, a name once.",
+					"minItems": 1,
+					"maxItems": 100,
+					"items": {
+						"$ref": "#/$defs/PackagesSourcePackageEncoded"
+					}
+				},
+				"dryRun": {
+					"type": "boolean",
+					"enum": [
+						true
+					],
+					"allOf": [
+						{
+							"description": "Packs and checks everything and uploads nothing."
+						}
+					]
+				}
+			},
+			"required": [
+				"kind",
+				"npm",
+				"packages"
+			],
+			"additionalProperties": false,
+			"title": "Packages source",
+			"description": "The source of an artifact of packed packages. It needs a checkout and the node runtime."
+		},
 		"PlanArtifactEncoded": {
 			"type": "object",
 			"properties": {
@@ -604,7 +694,15 @@
 					"description": "Days the artifact is kept: an integer from 1 to 90."
 				},
 				"source": {
-					"$ref": "#/$defs/ChangesSourceEncoded"
+					"anyOf": [
+						{
+							"$ref": "#/$defs/ChangesSourceEncoded"
+						},
+						{
+							"$ref": "#/$defs/PackagesSourceEncoded"
+						}
+					],
+					"description": "What the artifact is made of: changes or packages."
 				}
 			},
 			"required": [
@@ -614,7 +712,173 @@
 			],
 			"additionalProperties": false,
 			"title": "Plan artifact",
-			"description": "A document the action makes after the operations and uploads as an artifact of the run."
+			"description": "What the action makes after the operations and uploads as an artifact of the run."
+		},
+		"PackageRequirementEncoded": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": "string",
+					"pattern": "^(?:@[a-z0-9-][a-z0-9._-]*\\/)?[a-z0-9-][a-z0-9._-]*$",
+					"maxLength": 214,
+					"description": "An npm package name, scoped or not: lower-case letters, digits, dots, underscores and dashes, at most 214 characters, neither the scope nor the name starting with a dot or underscore."
+				},
+				"version": {
+					"type": "string",
+					"pattern": "^(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)$",
+					"description": "An exact version, major.minor.patch. A pre-release, a range or a tag is refused."
+				}
+			},
+			"required": [
+				"name",
+				"version"
+			],
+			"additionalProperties": false,
+			"title": "Package requirement",
+			"description": "A package of the same repository that is not in the release, at the version it must exist at."
+		},
+		"PackageTargetEncoded": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": "string",
+					"pattern": "^(?:@[a-z0-9-][a-z0-9._-]*\\/)?[a-z0-9-][a-z0-9._-]*$",
+					"maxLength": 214,
+					"description": "The name the package has on this registry."
+				},
+				"registry": {
+					"type": "string",
+					"pattern": "^(?:https:\\/\\/[^\\s\\\\/?#@\\u0000-\\u001f\\u007f]+|http:\\/\\/(?:127\\.0\\.0\\.1|localhost)(?::\\d{1,5})?)(?:\\/[^\\s\\\\?#\\u0000-\\u001f\\u007f]*)?$",
+					"maxLength": 2048,
+					"description": "A registry's address: https, or http on 127.0.0.1 or localhost, with no user or password, no query, no fragment, no whitespace and no backslash, at most 2048 characters."
+				},
+				"access": {
+					"type": "string",
+					"enum": [
+						"public",
+						"restricted"
+					],
+					"description": "Who may read the package."
+				},
+				"provenance": {
+					"type": "boolean",
+					"description": "Whether it is published with provenance."
+				},
+				"file": {
+					"type": "string",
+					"pattern": "^(?!\\.{1,2}$)[^/\\\\\\u0000-\\u001f\\u007f\\u2028\\u2029]+$",
+					"maxLength": 255,
+					"description": "The tarball in the artifact: a file name with no directory."
+				},
+				"sha256": {
+					"type": "string",
+					"pattern": "^[0-9a-f]{64}$",
+					"description": "The SHA-256 of the file's bytes, as 64 lower-case hex characters."
+				},
+				"integrity": {
+					"type": "string",
+					"pattern": "^sha512-[A-Za-z0-9+/]{86}==$",
+					"description": "The tarball's integrity as a registry states it: sha512- and 88 base64 characters."
+				}
+			},
+			"required": [
+				"name",
+				"registry",
+				"access",
+				"provenance",
+				"file",
+				"sha256",
+				"integrity"
+			],
+			"additionalProperties": false,
+			"title": "Package target",
+			"description": "One registry a package goes to, and the tarball it gets, with its digests."
+		},
+		"ReleasePackageEncoded": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": "string",
+					"pattern": "^(?:@[a-z0-9-][a-z0-9._-]*\\/)?[a-z0-9-][a-z0-9._-]*$",
+					"maxLength": 214,
+					"description": "An npm package name, scoped or not: lower-case letters, digits, dots, underscores and dashes, at most 214 characters, neither the scope nor the name starting with a dot or underscore."
+				},
+				"version": {
+					"type": "string",
+					"pattern": "^(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)$",
+					"description": "An exact version, major.minor.patch. A pre-release, a range or a tag is refused."
+				},
+				"dependsOn": {
+					"type": "array",
+					"description": "The packages of this release it depends on, by name.",
+					"items": {
+						"type": "string",
+						"pattern": "^(?:@[a-z0-9-][a-z0-9._-]*\\/)?[a-z0-9-][a-z0-9._-]*$",
+						"maxLength": 214,
+						"description": "An npm package name, scoped or not: lower-case letters, digits, dots, underscores and dashes, at most 214 characters, neither the scope nor the name starting with a dot or underscore."
+					}
+				},
+				"requires": {
+					"type": "array",
+					"description": "The packages of the same repository it depends on that are not in this release.",
+					"items": {
+						"$ref": "#/$defs/PackageRequirementEncoded"
+					}
+				},
+				"targets": {
+					"type": "array",
+					"description": "The registries it goes to: 1 to 10, each once, whatever the case of its host or a trailing slash.",
+					"minItems": 1,
+					"maxItems": 10,
+					"items": {
+						"$ref": "#/$defs/PackageTargetEncoded"
+					}
+				}
+			},
+			"required": [
+				"name",
+				"version",
+				"dependsOn",
+				"requires",
+				"targets"
+			],
+			"additionalProperties": false,
+			"title": "Release package",
+			"description": "One package of a release: what it needs and where it goes."
+		},
+		"PlanPublishEncoded": {
+			"type": "object",
+			"properties": {
+				"artifactId": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 9007199254740991,
+					"description": "GitHub's id of the artifact that holds the packed files."
+				},
+				"maxBytes": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 100000000,
+					"description": "The most bytes the artifact may be: an integer from 1 to 100000000."
+				},
+				"packages": {
+					"type": "array",
+					"description": "The packages in the order they are published: 1 to 100, a name once, each dependsOn naming a package before it, and no requires naming one of them.",
+					"minItems": 1,
+					"maxItems": 100,
+					"items": {
+						"$ref": "#/$defs/ReleasePackageEncoded"
+					}
+				}
+			},
+			"required": [
+				"artifactId",
+				"maxBytes",
+				"packages"
+			],
+			"additionalProperties": false,
+			"title": "Plan publish",
+			"description": "The packed files to publish and the packages, in order. It carries no command."
 		},
 		"RunOperationEncoded": {
 			"type": "object",
@@ -735,12 +999,15 @@
 					"maxItems": 10,
 					"allOf": [
 						{
-							"description": "What to upload after the operations: 1 to 10 artifacts, their names unique. A changes source needs checkout. Absent means nothing is uploaded."
+							"description": "What to upload after the operations: 1 to 10 artifacts, their names unique. A changes source needs checkout, and a packages source checkout and the node runtime. At most one has source packages, named X, and then none is named X-index. Absent means nothing is uploaded."
 						}
 					],
 					"items": {
 						"$ref": "#/$defs/PlanArtifactEncoded"
 					}
+				},
+				"publish": {
+					"$ref": "#/$defs/PlanPublishEncoded"
 				},
 				"operations": {
 					"type": "array",
@@ -757,7 +1024,7 @@
 			],
 			"additionalProperties": false,
 			"title": "Silk plan",
-			"description": "A plan for the silk-action executor: what to check out, what to set up, the operations to run, in order, and what to upload after them."
+			"description": "A plan for the silk-action executor: what to check out, what to set up, the operations to run, in order, and what to upload after them. Or, with publish, what to publish."
 		}
 	}
 }

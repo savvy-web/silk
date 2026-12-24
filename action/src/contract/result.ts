@@ -7,7 +7,8 @@
  * never the token), and the names, versions and closed
  * words of what setup did (the package manager's integrity as the plan gave it, `verified`, the install's mode and
  * cache outcome) only. No field here carries command output or file content: the runner masks secrets in its own
- * log but cannot mask a body this action posts elsewhere. An uploaded artifact is named here by its name, id,
+ * log but cannot mask a body this action posts elsewhere. What was packed and published is named by package, version,
+ * registry and closed words. An uploaded artifact is named here by its name, id,
  * digest and size alone. The artifact itself does hold file content, and so whatever a command wrote into a file.
  *
  * @module contract/result
@@ -16,6 +17,7 @@
 import { Schema } from "effect";
 import { MAX_ARTIFACTS, UPLOADED_ARTIFACT_NAME } from "./changes.js";
 import { ActionIdentity } from "./identity.js";
+import { MAX_PACKAGES, MAX_TARGETS, NpmName, RegistryUrl, ReleaseVersion } from "./packages.js";
 import {
 	ExactVersion,
 	Integrity,
@@ -58,8 +60,8 @@ export class OperationResult extends Schema.Class<OperationResult>("OperationRes
 /** The outcome of one phase of the run. */
 export class PhaseResult extends Schema.Class<PhaseResult>("PhaseResult")(
 	Schema.Struct({
-		name: Schema.Literals(["plan", "checkout", "setup", "operations", "artifacts"]).annotate({
-			description: "The phase: plan, checkout, setup, operations or artifacts.",
+		name: Schema.Literals(["plan", "checkout", "setup", "operations", "artifacts", "publish"]).annotate({
+			description: "The phase: plan, checkout, setup, operations, artifacts or publish.",
 		}),
 		conclusion: Verdict.annotate({ description: "Whether the phase succeeded." }),
 		durationMs: Schema.Finite.annotate({
@@ -68,6 +70,74 @@ export class PhaseResult extends Schema.Class<PhaseResult>("PhaseResult")(
 	}).annotate({
 		title: "Phase result",
 		description: "The outcome of one phase of the run.",
+	}),
+) {}
+
+/** Why a package was not packed. */
+export const PackReason = Schema.Literals([
+	"not-built",
+	"version-differs",
+	"no-target",
+	"not-packed",
+	"cycle",
+	"already-published",
+	"never-published",
+	"registry-unreadable",
+	"too-large",
+]).annotate({ description: "Why a package was not packed." });
+
+/** Why a package was not packed. */
+export type PackReason = typeof PackReason.Type;
+
+/** Whether one package of a release was packed. */
+export class PackageOutcome extends Schema.Class<PackageOutcome>("PackageOutcome")(
+	Schema.Struct({
+		name: NpmName,
+		version: ReleaseVersion,
+		conclusion: Schema.Literals(["packed", "failed"]).annotate({ description: "Whether it was packed." }),
+		reason: Schema.optionalKey(PackReason),
+	}).annotate({
+		title: "Package outcome",
+		description: "Whether one package was packed: its name, version and closed words. Never npm's own text.",
+	}),
+) {}
+
+/** How publishing one package to one registry ended. */
+export const PublishConclusion = Schema.Literals(["published", "accepted", "present", "failed", "held-back"]).annotate({
+	description:
+		"published: it is on the registry and readable. accepted: the registry took it and it is not readable yet, so it may be reported published later. present: it was there before with the same digest. failed. held-back: not tried, because of another package.",
+});
+
+/** How publishing one package to one registry ended. */
+export type PublishConclusion = typeof PublishConclusion.Type;
+
+/** Why a package was not published, or is not readable. */
+export const PublishReason = Schema.Literals([
+	"digest-differs",
+	"file-differs",
+	"refused",
+	"not-visible",
+	"registry-unreadable",
+	"dependency-failed",
+	"dependency-missing",
+]).annotate({ description: "Why it ended that way." });
+
+/** Why a package was not published, or is not readable. */
+export type PublishReason = typeof PublishReason.Type;
+
+/** How publishing one package to one registry ended. */
+export class PublishOutcome extends Schema.Class<PublishOutcome>("PublishOutcome")(
+	Schema.Struct({
+		name: NpmName.annotate({
+			description: "The package's own name, not the name a target gives it on a registry.",
+		}),
+		version: ReleaseVersion,
+		registry: RegistryUrl,
+		conclusion: PublishConclusion,
+		reason: Schema.optionalKey(PublishReason),
+	}).annotate({
+		title: "Publish outcome",
+		description: "How one package ended on one registry: names, a version and closed words. Never npm's own text.",
 	}),
 ) {}
 
@@ -208,9 +278,20 @@ export class RunResult extends Schema.Class<RunResult>("RunResult")(
 		}),
 		operations: Schema.Array(OperationResult).annotate({ description: "One entry per operation, in plan order." }),
 		artifacts: Schema.optionalKey(
-			Schema.Array(ArtifactResult).check(Schema.isMinLength(1), Schema.isMaxLength(MAX_ARTIFACTS)),
+			// A packages source uploads two: its files and their index.
+			Schema.Array(ArtifactResult).check(Schema.isMinLength(1), Schema.isMaxLength(2 * MAX_ARTIFACTS)),
 		).annotateKey({
 			description: "The artifacts that were uploaded. Absent when the plan named none or none was uploaded.",
+		}),
+		packages: Schema.optionalKey(
+			Schema.Array(PackageOutcome).check(Schema.isMinLength(1), Schema.isMaxLength(MAX_PACKAGES)),
+		).annotateKey({
+			description: "One entry per package of a packages source. Absent when the plan named none or none was reached.",
+		}),
+		publish: Schema.optionalKey(
+			Schema.Array(PublishOutcome).check(Schema.isMinLength(1), Schema.isMaxLength(MAX_PACKAGES * MAX_TARGETS)),
+		).annotateKey({
+			description: `One entry per package and registry of a publish plan, at most ${MAX_PACKAGES * MAX_TARGETS}: ${MAX_PACKAGES} packages on ${MAX_TARGETS} registries each. Absent when the plan published nothing or none was reached.`,
 		}),
 	}).annotate({
 		title: "Silk run result",

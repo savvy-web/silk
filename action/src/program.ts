@@ -36,12 +36,13 @@ import type { ArtifactStepError } from "./artifacts/changes.js";
 import type { PlanSourceError } from "./bot/plan-source.js";
 import { PlanSource } from "./bot/plan-source.js";
 import type { Reporter } from "./bot/reporter.js";
-import type { PhaseResult, RunResult } from "./contract/result.js";
-import { emptyResult } from "./contract/result.js";
+import type { RunResult } from "./contract/result.js";
+import { PhaseResult, emptyResult } from "./contract/result.js";
 import {
 	formatCheckedOut,
 	formatDecodedInputs,
 	formatPlanResolved,
+	formatPublishUnsupported,
 	formatRunFailed,
 	formatRunFailedReported,
 	formatSetUp,
@@ -84,6 +85,11 @@ export class RunFailedError extends Data.TaggedError("RunFailedError")<{
 	readonly message: string;
 }> {}
 
+/** Raised for a plan with `publish`, which the action does not run yet. It fails a dispatched plan's job too. */
+export class PublishUnsupportedError extends Data.TaggedError("PublishUnsupportedError")<{
+	readonly message: string;
+}> {}
+
 /** Everything the phases need that `Action.run` supplies, besides what the app layer adds. */
 type RuntimeServices =
 	| ActionEnvironment
@@ -108,6 +114,7 @@ type ProgramError =
 	| SetupStepError
 	| UnsupportedRunnerError
 	| ArtifactStepError
+	| PublishUnsupportedError
 	| RunFailedError;
 
 /** What a run with no setup hands the operations: nothing in front of `PATH` and nothing added to the environment. */
@@ -154,6 +161,7 @@ const runPhases = (
 	| SetupStepError
 	| UnsupportedRunnerError
 	| ArtifactStepError
+	| PublishUnsupportedError
 	| RunFailedError,
 	| RuntimeServices
 	| PlanSource
@@ -242,6 +250,13 @@ const runPhases = (
 			planned.phase("success"),
 		);
 		yield* interim(afterPlan);
+
+		// Publish is not built yet: a plan with it ends here, as a failed phase, before anything is fetched or set up.
+		if (plan.publish !== undefined) {
+			const phase = new PhaseResult({ name: "publish", conclusion: "failure", durationMs: 0 });
+			const error = new PublishUnsupportedError({ message: formatPublishUnsupported() });
+			return yield* finish(stopped(afterPlan, phase), announce, error);
+		}
 
 		// What the operations need from the runner, read, and the runner vetted,
 		// before anything is fetched or run: a runner that cannot run them must

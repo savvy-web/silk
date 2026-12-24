@@ -621,8 +621,13 @@ export type SetupTools = typeof SetupTools.Type;
  */
 const MAJOR_FLOORS: Readonly<Record<"npm" | "pnpm", number>> = { npm: 11, pnpm: 12 };
 
-/** Why a package manager's version is below the floor, or `undefined` when it is not. */
-const belowFloor = (packageManager: SetupPackageManager | undefined): string | undefined => {
+/**
+ * Why a package manager's version is below the floor, or `undefined` when it is not. `setup.packageManager` and the npm
+ * of a packages source share it.
+ */
+export const belowFloor = (
+	packageManager: { readonly name: PackageManagerName; readonly version: string } | undefined,
+): string | undefined => {
 	if (packageManager === undefined || packageManager.name === "bun") return undefined;
 	const floor = MAJOR_FLOORS[packageManager.name];
 	return Number(packageManager.version.split(".")[0]) < floor

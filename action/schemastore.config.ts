@@ -1,7 +1,7 @@
 /**
- * The JSON Schema publication config for Silk's four documents: the plan a
+ * The JSON Schema publication config for Silk's five documents: the plan a
  * bot sends, what the action sends back (an event or the run result), the
- * changes document an artifact holds, and a
+ * changes document an artifact holds, the index of a packed release, and a
  * repository's `.config/silk.toml` (`SilkConfig`, from `@savvy-web/silk-core`), read by `effected schema` from `@effected/plugin`.
  *
  * @remarks
@@ -39,7 +39,14 @@ import { SilkConfig } from "@savvy-web/silk-core";
 import { Schema } from "effect";
 import { ChangesDocument } from "./src/contract/changes.js";
 import { EventEnvelope } from "./src/contract/event.js";
-import { ActionIdentity, ChangesIdentity, ConfigIdentity, PlanIdentity } from "./src/contract/identity.js";
+import {
+	ActionIdentity,
+	ChangesIdentity,
+	ConfigIdentity,
+	PackagesIdentity,
+	PlanIdentity,
+} from "./src/contract/identity.js";
+import { PackagesDocument } from "./src/contract/packages.js";
 import { Plan } from "./src/contract/plan.js";
 import { RunResult } from "./src/contract/result.js";
 
@@ -56,6 +63,7 @@ export default defineConfig({
 		[PlanIdentity.name]: { schema: Plan, hosted: PlanIdentity, drift: "open" },
 		[ActionIdentity.name]: { schema: ActionPayload, hosted: ActionIdentity, drift: "open" },
 		[ChangesIdentity.name]: { schema: ChangesDocument, hosted: ChangesIdentity, drift: "open" },
+		[PackagesIdentity.name]: { schema: PackagesDocument, hosted: PackagesIdentity, drift: "open" },
 		[ConfigIdentity.name]: { schema: SilkConfig, hosted: ConfigIdentity, drift: "open" },
 	},
 });

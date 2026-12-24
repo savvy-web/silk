@@ -64,3 +64,6 @@ export const ChangesIdentity: HostedSchema = silkSchema("changes");
 
 /** The hosted JSON Schema of a repository's `.config/silk.toml` (`SilkConfig` in `@savvy-web/silk-core`). */
 export const ConfigIdentity: HostedSchema = silkSchema("config");
+
+/** The hosted JSON Schema of the index of a packed release. */
+export const PackagesIdentity: HostedSchema = silkSchema("packages");

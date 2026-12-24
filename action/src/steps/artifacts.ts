@@ -2,7 +2,7 @@
  * Step: make the plan's artifacts and upload them.
  *
  * @remarks
- * Every artifact of version 1 is of source `changes`, so the changes are collected once
+ * The changes are collected once for every artifact of source `changes`
  * (`artifacts/changes.ts`), written as one file under the runner's temp directory, uploaded under each
  * artifact's name with the run attempt after it (so that the upload of a re-run is not refused for the first
  * attempt's name) and removed.
@@ -14,6 +14,8 @@
  * hold a signed address or what the service answered.
  *
  * The digest and the size answered are those of the document's bytes, not of the zip the kit uploads.
+ *
+ * Source `packages` is not built yet: an artifact of it fails the step with `unsupported`.
  *
  * @module steps/artifacts
  */
@@ -28,7 +30,13 @@ import type { ArtifactResult, ChangesOptions } from "../artifacts/changes.js";
 import { ArtifactStepError, collectChanges, encodeChanges } from "../artifacts/changes.js";
 import { CHANGES_FILE } from "../contract/changes.js";
 import type { Plan } from "../contract/plan.js";
-import { formatArtifactUploaded, formatRunAttemptUnread, formatUploadFailed, formatWriteFailed } from "../format.js";
+import {
+	formatArtifactUploaded,
+	formatRunAttemptUnread,
+	formatSourceUnsupported,
+	formatUploadFailed,
+	formatWriteFailed,
+} from "../format.js";
 
 /** Makes the changes document and uploads it as each of the plan's artifacts. */
 export const runArtifacts = (
@@ -64,16 +72,24 @@ export const runArtifacts = (
 			const file = `${directory}/${CHANGES_FILE}`;
 			yield* fs.writeFile(file, bytes).pipe(Effect.mapError(unwritten));
 
-			// What each source kind uploads. A kind added to the plan and not here does not compile.
+			// What each source kind uploads, `undefined` for one this build cannot make. A kind added to the plan and not
+			// here does not compile.
 			const made: Record<
 				NonNullable<Plan["artifacts"]>[number]["source"]["kind"],
-				{ readonly file: string; readonly paths: number; readonly size: number; readonly digest: string }
-			> = { changes: { file, paths: document.files.length, size: bytes.length, digest } };
+				{ readonly file: string; readonly paths: number; readonly size: number; readonly digest: string } | undefined
+			> = { changes: { file, paths: document.files.length, size: bytes.length, digest }, packages: undefined };
 
 			const uploaded: Array<ArtifactResult> = [];
 			for (const artifact of declared) {
 				const name = `${artifact.name}-${runAttempt}`;
 				const source = made[artifact.source.kind];
+				if (source === undefined) {
+					return yield* new ArtifactStepError({
+						reason: "unsupported",
+						message: formatSourceUnsupported(name, artifact.source.kind),
+						uploaded,
+					});
+				}
 				const { id } = yield* artifacts
 					.upload(name, [source.file], directory, { retentionDays: artifact.retentionDays })
 					.pipe(

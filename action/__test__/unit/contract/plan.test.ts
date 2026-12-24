@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
 import { PlanIdentity } from "../../../src/contract/identity.js";
+import * as packagesContract from "../../../src/contract/packages.js";
 import type { IssuePath } from "../../../src/contract/plan.js";
 import * as planContract from "../../../src/contract/plan.js";
 import {
@@ -756,8 +757,8 @@ describe("setup and cache", () => {
 		],
 		[
 			"an unknown key in the package manager",
-			withSetup({ ...setupFull, packageManager: { name: "pnpm", version: "12.10.1", registry: "x" } }),
-			[[key("setup"), key("packageManager"), other("registry")]],
+			withSetup({ ...setupFull, packageManager: { name: "pnpm", version: "12.10.1", mirror: "x" } }),
+			[[key("setup"), key("packageManager"), other("mirror")]],
 		],
 		[
 			"an unknown key in install",
@@ -1184,7 +1185,7 @@ describe("the keys the contract defines", () => {
 			return typeof fields === "object" && fields !== null ? [[name, Object.keys(fields)] as const] : [];
 		});
 
-	const classes = [...fieldsOf(planContract), ...fieldsOf(setupContract)];
+	const classes = [...fieldsOf(planContract), ...fieldsOf(setupContract), ...fieldsOf(packagesContract)];
 
 	it("the walk reaches the classes it must, so it cannot pass by finding none", () => {
 		const names = classes.map(([name]) => name);
@@ -1205,6 +1206,11 @@ describe("the keys the contract defines", () => {
 			"BuildEnvLiteral",
 			"PlanCache",
 			"PlanTurboCache",
+			"PackagesSource",
+			"PlanPublish",
+			"PackagesDocument",
+			"PackageFile",
+			"PackageTarget",
 		]) {
 			assert.include(names, expected);
 		}
@@ -1298,7 +1304,8 @@ describe("githubToken and artifacts", () => {
 		[
 			"another source kind",
 			[artifact({ source: { kind: "path" } })],
-			[...atArtifacts, index(0), key("source"), key("kind")],
+			// The source is a union by kind, so a kind that is none of them is refused at the source.
+			[...atArtifacts, index(0), key("source")],
 		],
 		["an unknown key in a source", [artifact({ source: { kind: "changes", extra: 1 } })], undefined],
 	] as const) {

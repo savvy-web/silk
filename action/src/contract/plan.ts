@@ -14,7 +14,8 @@
  * the rules of the setup and cache sections (a runtime name once, what a
  * package manager or an install needs, a cache that can do nothing), no
  * `GITHUB_TOKEN` in the `env` of an operation that asks for the job's token,
- * artifact names unique, and a `changes` artifact needing a checkout.
+ * artifact names unique, a `changes` artifact needing a checkout, what a
+ * `packages` artifact needs, and what may not stand beside `publish`.
  *
  * @module contract/plan
  */
@@ -23,8 +24,10 @@ import type { Effect } from "effect";
 import { Schema, SchemaIssue } from "effect";
 import { ARTIFACT_NAME, COMMIT_SHA, MAX_ARTIFACTS } from "./changes.js";
 import { PLAN_SCHEMA_IDS } from "./identity.js";
+import * as packagesContract from "./packages.js";
+import { MAX_PACKAGES, NpmName, PublishPackages, ReleaseVersion } from "./packages.js";
 import * as setupContract from "./setup.js";
-import { PlanCache, PlanSetup, namesNamespace } from "./setup.js";
+import { ExactVersion, Integrity, PlanCache, PlanSetup, belowFloor, namesNamespace } from "./setup.js";
 
 /** The checkout depth used when a plan's `checkout` omits `depth`. */
 export const DEFAULT_CHECKOUT_DEPTH = 1;
@@ -127,6 +130,74 @@ export class ChangesSource extends Schema.Class<ChangesSource>("ChangesSource")(
 	}),
 ) {}
 
+// Relative and `/`-separated, or `.` for the workspace itself: no `..` segment, no leading, trailing or doubled slash,
+// no backslash, control character or line separator.
+const PACKAGE_PATH =
+	// biome-ignore lint/suspicious/noControlCharactersInRegex: the point of the class is to refuse the control characters.
+	/^(?!\/)(?![\s\S]*\/$)(?![\s\S]*\/\/)(?![\s\S]*(?:^|\/)\.\.(?:\/|$))[^\\\u0000-\u001f\u007f\u2028\u2029]+$/u;
+
+/** One package to pack. */
+export class PackagesSourcePackage extends Schema.Class<PackagesSourcePackage>("PackagesSourcePackage")(
+	Schema.Struct({
+		name: NpmName,
+		version: ReleaseVersion,
+		path: Schema.String.check(Schema.isPattern(PACKAGE_PATH)).annotate({
+			description:
+				"The package's directory relative to the workspace, or . for the workspace itself. An absolute path, a .. segment or a backslash is refused.",
+		}),
+	}).annotate({
+		title: "Package to pack",
+		description: "A package the release carries: its name, the version it must have and its directory.",
+	}),
+) {}
+
+/** What an artifact is made of: the packages of a release, packed, and their index. */
+export class PackagesSource extends Schema.Class<PackagesSource>("PackagesSource")(
+	Schema.Struct({
+		kind: Schema.Literal("packages").annotate({
+			description:
+				"packages packs each named package after the operations and uploads the files as one artifact and their index as another, named with -index after the artifact's name.",
+		}),
+		npm: Schema.Struct({
+			version: ExactVersion,
+			integrity: Integrity,
+		})
+			.annotate({
+				description:
+					"The npm that packs: an exact version and its integrity, as setup gives them, with the same oldest major version.",
+			})
+			.check(
+				Schema.makeFilter(
+					(npm: { readonly version: string }) => {
+						const issue = belowFloor({ name: "npm", version: npm.version });
+						return issue === undefined ? undefined : { path: ["version"], issue };
+					},
+					{ description: "npm has the major version setup.packageManager asks of it, or later." },
+				),
+			),
+		packages: Schema.Array(PackagesSourcePackage)
+			.annotate({ description: `The packages to pack: 1 to ${MAX_PACKAGES}, a name once.` })
+			.check(
+				Schema.isMinLength(1),
+				Schema.isMaxLength(MAX_PACKAGES),
+				Schema.makeFilter(
+					(packages: ReadonlyArray<PackagesSourcePackage>) => {
+						const names = packages.map((each) => each.name);
+						const at = names.findIndex((name, index) => names.indexOf(name) !== index);
+						return at === -1 ? undefined : { path: [at, "name"], issue: "a package name appears more than once" };
+					},
+					{ description: "A package name appears once." },
+				),
+			),
+		dryRun: Schema.optionalKey(Schema.Literal(true)).annotateKey({
+			description: "Packs and checks everything and uploads nothing.",
+		}),
+	}).annotate({
+		title: "Packages source",
+		description: "The source of an artifact of packed packages. It needs a checkout and the node runtime.",
+	}),
+) {}
+
 /** An artifact to upload after the operations. */
 export class PlanArtifact extends Schema.Class<PlanArtifact>("PlanArtifact")(
 	Schema.Struct({
@@ -137,12 +208,71 @@ export class PlanArtifact extends Schema.Class<PlanArtifact>("PlanArtifact")(
 		retentionDays: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 90 })).annotate({
 			description: "Days the artifact is kept: an integer from 1 to 90.",
 		}),
-		source: ChangesSource,
+		source: Schema.Union([ChangesSource, PackagesSource]).annotate({
+			description: "What the artifact is made of: changes or packages.",
+		}),
+	})
+		.annotate({
+			title: "Plan artifact",
+			description: "What the action makes after the operations and uploads as an artifact of the run.",
+		})
+		.check(
+			Schema.makeFilter(
+				(artifact) =>
+					// The index is uploaded as `<name>-index-<attempt>`, and the name before the attempt holds 64 characters.
+					artifact.source.kind === "packages" && artifact.name.length > 58
+						? { path: ["name"], issue: "a packages artifact's name is at most 58 characters" }
+						: undefined,
+				{ description: "The name of an artifact of source packages is at most 58 characters." },
+			),
+		),
+) {}
+
+/** The most bytes the artifact of a publish plan may be. */
+const MAX_PUBLISH_BYTES = 100_000_000;
+
+/** What a publish plan publishes: the packed files of an earlier run, and the packages in order. */
+export class PlanPublish extends Schema.Class<PlanPublish>("PlanPublish")(
+	Schema.Struct({
+		artifactId: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).annotate({
+			description: "GitHub's id of the artifact that holds the packed files.",
+		}),
+		maxBytes: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: MAX_PUBLISH_BYTES })).annotate({
+			description: `The most bytes the artifact may be: an integer from 1 to ${MAX_PUBLISH_BYTES}.`,
+		}),
+		packages: PublishPackages,
 	}).annotate({
-		title: "Plan artifact",
-		description: "A document the action makes after the operations and uploads as an artifact of the run.",
+		title: "Plan publish",
+		description: "The packed files to publish and the packages, in order. It carries no command.",
 	}),
 ) {}
+
+/** The first thing about a plan with `publish` that a publish plan may not have, with its path. */
+const unfitForPublish = (plan: {
+	readonly checkout?: unknown;
+	readonly cache?: unknown;
+	readonly artifacts?: unknown;
+	readonly failFast?: unknown;
+	readonly operations: ReadonlyArray<unknown>;
+	readonly setup?: PlanSetup | undefined;
+}): { readonly path: ReadonlyArray<PropertyKey>; readonly issue: string } | undefined => {
+	for (const key of ["checkout", "cache", "artifacts", "failFast"] as const) {
+		if (plan[key] !== undefined) return { path: [key], issue: `publish takes no ${key}` };
+	}
+	if (plan.operations.length > 0) return { path: ["operations"], issue: "publish takes no operation" };
+	const { setup } = plan;
+	if (setup === undefined) return { path: ["setup"], issue: "publish needs setup" };
+	if (setup.runtimes?.length !== 1 || setup.runtimes[0]?.name !== "node") {
+		return { path: ["setup", "runtimes"], issue: "publish sets up the node runtime and no other" };
+	}
+	if (setup.packageManager?.name !== "npm" || setup.packageManager.integrity === undefined) {
+		return { path: ["setup", "packageManager"], issue: "publish needs the package manager npm with an integrity" };
+	}
+	for (const key of ["install", "tools"] as const) {
+		if (setup[key] !== undefined) return { path: ["setup", key], issue: `publish takes no setup.${key}` };
+	}
+	return undefined;
+};
 
 /** A plan: what to check out, and the operations to run against it. */
 export class Plan extends Schema.Class<Plan>("Plan")(
@@ -179,9 +309,31 @@ export class Plan extends Schema.Class<Plan>("Plan")(
 							: "an artifact name appears more than once",
 					{ description: "Artifact names are unique within the plan." },
 				),
+				Schema.makeFilter(
+					(artifacts: ReadonlyArray<PlanArtifact>) => {
+						const [packed, second] = artifacts.flatMap((artifact, index) =>
+							artifact.source.kind === "packages" ? [{ name: artifact.name, index }] : [],
+						);
+						if (second !== undefined) {
+							return { path: [second.index, "source"], issue: "a plan has one artifact of source packages" };
+						}
+						const taken = artifacts.findIndex((artifact) => artifact.name === `${packed?.name}-index`);
+						return packed === undefined || taken === -1
+							? undefined
+							: { path: [taken, "name"], issue: "the name is the one the packages index is uploaded under" };
+					},
+					{
+						description:
+							"At most one artifact has source packages, and no artifact is named as it is with -index after it.",
+					},
+				),
 			),
 		).annotateKey({
-			description: `What to upload after the operations: 1 to ${MAX_ARTIFACTS} artifacts, their names unique. A changes source needs checkout. Absent means nothing is uploaded.`,
+			description: `What to upload after the operations: 1 to ${MAX_ARTIFACTS} artifacts, their names unique. A changes source needs checkout, and a packages source checkout and the node runtime. At most one has source packages, named X, and then none is named X-index. Absent means nothing is uploaded.`,
+		}),
+		publish: Schema.optionalKey(PlanPublish).annotateKey({
+			description:
+				"Publishes an earlier run's packed files. Such a plan has no checkout, cache, artifacts, failFast or operation, and its setup is the node runtime and the package manager npm with an integrity. Absent means nothing is published.",
 		}),
 		operations: Schema.Array(RunOperation)
 			.annotate({
@@ -206,7 +358,7 @@ export class Plan extends Schema.Class<Plan>("Plan")(
 		.annotate({
 			title: "Silk plan",
 			description:
-				"A plan for the silk-action executor: what to check out, what to set up, the operations to run, in order, and what to upload after them.",
+				"A plan for the silk-action executor: what to check out, what to set up, the operations to run, in order, and what to upload after them. Or, with publish, what to publish.",
 		})
 		.check(
 			Schema.makeFilter(
@@ -232,6 +384,20 @@ export class Plan extends Schema.Class<Plan>("Plan")(
 					description: "An artifact of source changes needs checkout: the changes are against the checked-out commit.",
 				},
 			),
+			Schema.makeFilter(
+				(plan) => {
+					if (!(plan.artifacts ?? []).some((artifact) => artifact.source.kind === "packages")) return undefined;
+					if (plan.checkout === undefined) return { path: ["artifacts"], issue: "a packages artifact needs checkout" };
+					return plan.setup?.runtimes?.some((runtime) => runtime.name === "node")
+						? undefined
+						: { path: ["artifacts"], issue: "a packages artifact needs the node runtime" };
+				},
+				{ description: "An artifact of source packages needs checkout and the node runtime in setup.runtimes." },
+			),
+			Schema.makeFilter((plan) => (plan.publish === undefined ? undefined : unfitForPublish(plan)), {
+				description:
+					"With publish there is no checkout, cache, artifacts or failFast, operations is empty, and setup is the node runtime and the package manager npm with an integrity, and nothing else.",
+			}),
 		),
 ) {}
 
@@ -300,6 +466,10 @@ export const KNOWN_KEYS: ReadonlySet<string> = new Set([
 	...Object.keys(RunOperation.fields),
 	...Object.keys(PlanArtifact.fields),
 	...Object.keys(ChangesSource.fields),
+	...Object.keys(PackagesSource.fields),
+	...Object.keys(PackagesSourcePackage.fields),
+	...Object.keys(PlanPublish.fields),
+	...fieldNamesOf(packagesContract),
 	...fieldNamesOf(setupContract),
 ]);
 

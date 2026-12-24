@@ -16,7 +16,8 @@
  *
  * A dependency is a package of this release when the plan names it, and another package of the repository when any
  * section of the package's own manifest declares it with the `workspace:` protocol; that one's version is read from
- * where the install linked it. A peer dependency orders the release only where it closes no circle (`order.ts`).
+ * where the install linked it. A peer dependency orders the release only where it closes no circle, a required one
+ * before an optional one, and each left out is logged (`order.ts`).
  *
  * @module artifacts/packages
  */
@@ -27,7 +28,13 @@ import type { PackageManagerInstaller } from "@effected/github-actions";
 import { NpmExecutor, NpmRegistry, classifyRegistry } from "@effected/npm";
 import { Package, Sbom, SbomMetadataSource } from "@effected/sbom";
 import type { TargetBinding } from "@savvy-web/silk-core";
-import { decodeTargetsBinding, isTargetsMap, receivesRelease, releaseChannelOf } from "@savvy-web/silk-core";
+import {
+	decodeTargetsBinding,
+	isTargetsMap,
+	provenanceForRegistry,
+	receivesRelease,
+	releaseChannelOf,
+} from "@savvy-web/silk-core";
 import type { Scope } from "effect";
 import { Data, Effect, FileSystem, Option, Path, Result, Schedule, Schema } from "effect";
 import type { Digest } from "effect/crypto";
@@ -45,6 +52,7 @@ import {
 	formatPackagePacked,
 	formatPackingError,
 	formatPackingUnwritable,
+	formatPeerLeftOut,
 	formatPinnedNpmUnavailable,
 	formatPublishConfigTag,
 } from "../format.js";
@@ -91,6 +99,7 @@ const Manifest = Schema.Struct({
 	dependencies: Dependencies,
 	optionalDependencies: Dependencies,
 	peerDependencies: Dependencies,
+	peerDependenciesMeta: Schema.optionalKey(Schema.Unknown),
 	devDependencies: Dependencies,
 });
 
@@ -317,6 +326,14 @@ const packOne = (
 			);
 		const hard = namesIn((manifest) => [manifest.dependencies, manifest.optionalDependencies]);
 		const peers = namesIn((manifest) => [manifest.peerDependencies]);
+		// Required in any group's build is required.
+		const required = new Set(
+			bound.flatMap(({ built: { manifest } }) =>
+				Object.keys(manifest.peerDependencies ?? {}).filter(
+					(peer) => field(field(manifest.peerDependenciesMeta, peer), "optional") !== true,
+				),
+			),
+		);
 		const others = [...new Set([...hard, ...peers])].filter((dependency) => !arrangement.release.has(dependency));
 
 		const targets = bound.flatMap(({ target }) => {
@@ -331,7 +348,7 @@ const packOne = (
 							provenance:
 								target.provenance ??
 								field(declaredTarget(source, target.id), "provenance") ??
-								["npm", "github-packages"].includes(classifyRegistry(target.registry)),
+								provenanceForRegistry(target.registry),
 							file: group.file,
 							sha256: group.sha256,
 							integrity: group.integrity,
@@ -348,7 +365,12 @@ const packOne = (
 			targets,
 			files: [...groups.values()].flatMap((group) => group.files),
 		});
-		return { entry, peers: [...peers].filter((dependency) => arrangement.release.has(dependency)) };
+		const released = [...peers].filter((dependency) => arrangement.release.has(dependency));
+		return {
+			entry,
+			peers: released.filter((peer) => required.has(peer)),
+			optionalPeers: released.filter((peer) => !required.has(peer)),
+		};
 	});
 
 /** Why a dry run refuses a packed package, from what each of its registries answers; `undefined` when none does. */
@@ -440,6 +462,7 @@ export const packPackages = (
 				name: wanted.name,
 				dependsOn: Result.isSuccess(packed) ? packed.success.entry.dependsOn : [],
 				peers: Result.isSuccess(packed) ? packed.success.peers : [],
+				optionalPeers: Result.isSuccess(packed) ? packed.success.optionalPeers : [],
 			})),
 		);
 		const circle = new Set(Result.isFailure(order) ? order.failure.cycle : []);
@@ -482,7 +505,8 @@ export const packPackages = (
 			}
 		}
 		if (entries.length < outcomes.length || Result.isFailure(order)) return { directory: files, outcomes };
-		const { names, dependsOn } = order.success;
+		const { names, dependsOn, leftOut } = order.success;
+		for (const { name, peer } of leftOut) yield* Effect.logInfo(formatPeerLeftOut(name, peer));
 		const at = new Map(names.map((name, index) => [name, index] as const));
 		const document = new PackagesDocument({
 			$schema: PackagesIdentity.$id,

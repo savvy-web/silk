@@ -18,6 +18,7 @@ import { NpmExecutor } from "@effected/npm";
 import type { Context } from "effect";
 import { Effect } from "effect";
 import type { PackageTarget } from "../contract/packages.js";
+import { sameRegistryAs } from "../contract/packages.js";
 
 /** How one publish ended. */
 export type NpmAnswer =
@@ -29,10 +30,11 @@ export type NpmAnswer =
 const ALREADY_PUBLISHED = /cannot publish over|version already exists|already present|\bE409\b|EPUBLISHCONFLICT/iu;
 
 /**
- * A registry's address with exactly one trailing slash, for npm and the credential it looks up: npm searches under
- * `new URL(".", registry)`, so a path written without the slash would be looked up under its parent.
+ * A registry's address as npm and the credential it looks up need it: as a URL reads it, with exactly one trailing
+ * slash. npm searches under `new URL(".", registry)`, so a path written without the slash would be looked up under its
+ * parent, and a credential written under another case of the host or with a default port would not be found.
  */
-export const registryFor = (registry: string): string => `${registry.replace(/\/+$/u, "")}/`;
+export const registryFor = (registry: string): string => `${sameRegistryAs(registry)}/`;
 
 /**
  * Publishes `tarball` to the target's registry. Never fails.

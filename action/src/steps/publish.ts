@@ -47,6 +47,7 @@ import {
 	formatPublishOutcome,
 	formatPublishUnwritable,
 	formatRegistryUnreadable,
+	formatVersionsNotCompared,
 } from "../format.js";
 import type { PinnedNpm } from "../operations/npm-child.js";
 import { pinnedPublish } from "../operations/npm-child.js";
@@ -79,6 +80,10 @@ interface End {
 }
 
 const failure = (reason: PublishReason): End => ({ conclusion: "failed", reason });
+
+/** Whether an end leaves the package not on its registry. */
+export const isLost = ({ conclusion }: Pick<End, "conclusion">): boolean =>
+	conclusion === "failed" || conclusion === "held-back";
 
 /**
  * One read of the version route, for a version or for `latest`. A registry that cannot be read is `undefined`, with a
@@ -118,8 +123,8 @@ const glance = readWith(0);
 
 /**
  * Asks for each of `waiting`, round after round, until `ask` says it is done with or `until` has passed. There is at
- * least one read, and none follows one that ends past the deadline; a round that starts before it may therefore make
- * its first read up to one poll after it.
+ * least one read, and none follows one that ends past the deadline. The one read that may start after the deadline is
+ * the first of a round, when the poll's sleep before it crossed the deadline.
  */
 const askAgain = <A, E, R>(waiting: ReadonlyArray<A>, until: number, ask: (each: A) => Effect.Effect<boolean, E, R>) =>
 	Effect.gen(function* () {
@@ -175,7 +180,10 @@ const behindLatest = (name: string, version: string, registry: string) =>
 		if (Option.isNone(found)) return undefined;
 		const latest = found.value.version;
 		const compared = Result.all([SemVer.parseResult(latest), SemVer.parseResult(version)]);
-		if (Result.isFailure(compared)) return failure("registry-unreadable");
+		if (Result.isFailure(compared)) {
+			yield* Effect.logWarning(formatVersionsNotCompared(name, registry, latest, version));
+			return failure("registry-unreadable");
+		}
 		const [held, ours] = compared.success;
 		if (held.compare(ours) <= 0) return undefined;
 		yield* Effect.logWarning(formatLatestIsHigher(name, registry, latest, version));
@@ -317,7 +325,7 @@ export const runPublish = (
 					);
 					const at = outcomes.length;
 					yield* report(at, outcomeOf(pkg, target, end));
-					if (end.conclusion === "failed" || end.conclusion === "held-back") lost.add(pkg.name);
+					if (isLost(end)) lost.add(pkg.name);
 					if (end.conclusion === "accepted") waiting.push({ at, pkg, target });
 				}
 			}

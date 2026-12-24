@@ -52,6 +52,7 @@ export {
 	isPublished,
 	isTargetsMap,
 	prereleaseOf,
+	provenanceForRegistry,
 	receivesRelease,
 	releaseChannelOf,
 } from "./release/Publishing.js";

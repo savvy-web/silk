@@ -70,7 +70,7 @@ import type { CheckoutStepError } from "./steps/checkout.js";
 import { runCheckout } from "./steps/checkout.js";
 import type { UnsupportedRunnerError } from "./steps/operations.js";
 import { requireSupportedRunner, runOperations, skipAll } from "./steps/operations.js";
-import { runPublish } from "./steps/publish.js";
+import { isLost, runPublish } from "./steps/publish.js";
 import { report, reportPlanFailure } from "./steps/report.js";
 import type { SetupStepError } from "./steps/setup.js";
 import { detectHost, runSetup } from "./steps/setup.js";
@@ -404,7 +404,7 @@ const runPhases = (
 					return yield* finish(state, announce, attempt.outcome.failure);
 				}
 				const outcomes = attempt.outcome.success;
-				const lost = outcomes.filter(({ conclusion }) => conclusion === "failed" || conclusion === "held-back");
+				const lost = outcomes.filter(isLost);
 				const published: RunState = {
 					...withPhase(from, attempt.phase(lost.length === 0 ? "success" : "failure")),
 					publish: outcomes,

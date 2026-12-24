@@ -17,6 +17,10 @@ import type { InstalledRuntime } from "../../src/setup/runtimes.js";
 import type { InstallCall } from "./package-manager.js";
 import { recordingManagerInstaller, stageManager } from "./package-manager.js";
 
+/** This machine as `RUNNER_OS` and the setup phase's host say it, for what runs a real process. */
+export const RUNNER_OS = process.platform === "darwin" ? "macOS" : "Linux";
+export const HOST = { platform: process.platform === "darwin" ? "darwin" : "linux", arch: "x64" } as const;
+
 /** The npm a packages source of these suites names. */
 export const NPM = { version: "11.6.2", integrity: `sha512.${"a".repeat(128)}` } as const;
 

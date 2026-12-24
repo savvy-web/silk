@@ -459,6 +459,18 @@ describe("a registry that takes the job's identity", () => {
 		}),
 	);
 
+	it.effect("gives npm and the credential the address as a URL reads it: the host's case and default port", () =>
+		Effect.gen(function* () {
+			const written = "https://PNPR.Example.test:443/npm";
+			const plan = release([{ name: "okfit", targets: [{ registry: written, provenance: false }] }]);
+			const done = yield* run(plan, { identities: { [`${PNPR}/npm`]: AUDIENCE } });
+			assert.deepStrictEqual(done.outcomes.map(line), [`okfit@${written} published`]);
+			const argv = done.npm[0]?.argv ?? [];
+			assert.strictEqual(argv[argv.indexOf("--registry") + 1], `${PNPR}/npm/`);
+			assert.strictEqual(done.npm[0]?.userconfig, `//pnpr.example.test/npm/:_authToken=${CREDENTIAL}\n`);
+		}),
+	);
+
 	it.effect("masks the credential before npm starts, so that npm repeating it shows nothing", () =>
 		Effect.gen(function* () {
 			const done = yield* run(release([{ name: "okfit", targets: [{ registry: PNPR, provenance: false }] }]), {
@@ -539,6 +551,28 @@ describe("a registry that takes the job's identity", () => {
 			assert.deepStrictEqual(unread.outcomes.map(line), [`okfit@${PNPR} failed registry-unreadable`]);
 			assert.strictEqual(unread.reads.filter((read) => read.key === latest).length, 3);
 			assert.deepStrictEqual(unread.masked, []);
+		}),
+	);
+
+	it.effect("calls a version that is already there present, whatever latest is", () =>
+		Effect.gen(function* () {
+			const plan = release([{ name: "okfit", targets: [{ registry: PNPR }] }]);
+			const done = yield* run(plan, {
+				identities,
+				registry: { [key("okfit", "1.0.0", PNPR)]: { integrity: OURS } },
+				latest: { [key("okfit", "latest", PNPR)]: "2.0.0" },
+			});
+			assert.deepStrictEqual(done.outcomes.map(line), [`okfit@${PNPR} present`]);
+		}),
+	);
+
+	it.effect("says in the log that latest and the version cannot be compared, and publishes nothing", () =>
+		Effect.gen(function* () {
+			const plan = release([{ name: "okfit", targets: [{ registry: PNPR }] }]);
+			const done = yield* run(plan, { identities, latest: { [key("okfit", "latest", PNPR)]: "not-a-version" } });
+			assert.deepStrictEqual(done.outcomes.map(line), [`okfit@${PNPR} failed registry-unreadable`]);
+			assert.strictEqual(done.npm.length, 0);
+			assert.isTrue(done.lines.some((entry) => entry.message.includes("latest there is not-a-version")));
 		}),
 	);
 

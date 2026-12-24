@@ -9,6 +9,7 @@ import {
 	isPublished,
 	isTargetsMap,
 	prereleaseOf,
+	provenanceForRegistry,
 	receivesRelease,
 	releaseChannelOf,
 	trimTrailingSlashes,
@@ -120,30 +121,6 @@ const NPM_DEFAULT = "https://registry.npmjs.org/";
 const DEFAULT_REGISTRIES: Record<string, string> = {
 	npm: "https://registry.npmjs.org",
 	github: "https://npm.pkg.github.com",
-};
-
-/**
- * Whether a registry endpoint participates in npm-style SLSA provenance.
- *
- * @remarks
- * The npm public registry and GitHub Packages both accept provenance attestations through the
- * Sigstore/OIDC trusted-publishing flow, so a `PublishTarget` bound to either is marked
- * `provenance: true` by default — this is what gates the release action's attestation step. JSR
- * and custom registries do not participate and resolve to `false`. Matching is endpoint-based
- * (not target-key based) so a custom key pointed at one of these registries still opts in.
- */
-const provenanceForRegistry = (registry: string): boolean => {
-	// Exact hostname match, never substring: `.includes("registry.npmjs.org")` would also accept a
-	// crafted URL like `https://evil.example/registry.npmjs.org` and wrongly opt it into attestation
-	// (CWE-20). A bare hostname (no scheme) is normalized so a `registry.npmjs.org` value still resolves.
-	const normalized = /^[a-z]+:\/\//i.test(registry) ? registry : `https://${registry}`;
-	let hostname: string;
-	try {
-		hostname = new URL(normalized).hostname.toLowerCase();
-	} catch {
-		return false;
-	}
-	return hostname === "registry.npmjs.org" || hostname === "npm.pkg.github.com";
 };
 
 /**

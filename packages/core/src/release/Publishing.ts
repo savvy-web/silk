@@ -88,6 +88,22 @@ export const releaseChannelOf = (
 	);
 };
 
+const PROVENANCE_HOSTS: ReadonlySet<string> = new Set(["registry.npmjs.org", "npm.pkg.github.com"]);
+
+/**
+ * Whether a registry takes npm-style SLSA provenance, for a target that declares nothing about it.
+ *
+ * @remarks
+ * The npm public registry and GitHub Packages both accept attestations through the Sigstore/OIDC
+ * trusted-publishing flow. JSR and custom registries do not. Matching is by the exact hostname, never a
+ * substring, so `https://evil.example/registry.npmjs.org` is not opted in; a bare hostname is read as `https`.
+ * @public
+ */
+export const provenanceForRegistry = (registry: string): boolean => {
+	const normalized = /^[a-z]+:\/\//i.test(registry) ? registry : `https://${registry}`;
+	return URL.canParse(normalized) && PROVENANCE_HOSTS.has(new URL(normalized).hostname.toLowerCase());
+};
+
 /**
  * A resolved byte-variant group from the bundler's `dist/prod/targets.json` binding.
  * @public

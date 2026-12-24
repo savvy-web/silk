@@ -13,7 +13,7 @@ import { Effect, FileSystem, Layer } from "effect";
 import { packPackages } from "../../src/artifacts/packages.js";
 import { PackagesSource } from "../../src/contract/plan.js";
 import { recordingManagerInstaller } from "../utils/package-manager.js";
-import { NPM, writeBuild } from "../utils/packing.js";
+import { HOST, NPM, RUNNER_OS, writeBuild } from "../utils/packing.js";
 
 const BIN = dirname(process.execPath);
 const VERSION = execFileSync(join(BIN, "npm"), ["--version"], { encoding: "utf8" }).trim();
@@ -42,8 +42,8 @@ describe("packPackages with a real npm", () => {
 						commit: "0".repeat(40),
 						tempDirectory: temp,
 						environment: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: root },
-						os: process.platform === "darwin" ? "macOS" : "Linux",
-						host: { platform: process.platform === "darwin" ? "darwin" : "linux", arch: "x64" },
+						os: RUNNER_OS,
+						host: HOST,
 						runtimes: [],
 					}),
 				).pipe(Effect.provide(Layer.mergeAll(installer, NpmRegistry.layerTest())));

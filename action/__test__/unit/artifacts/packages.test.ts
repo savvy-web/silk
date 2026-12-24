@@ -12,7 +12,7 @@ import { PackagesDocument } from "../../../src/contract/packages.js";
 import { PackagesSource } from "../../../src/contract/plan.js";
 import { captureLogger } from "../../utils/doubles.js";
 import type { BuiltPackage } from "../../utils/packing.js";
-import { NPM, NPM_ERROR, RUNTIMES, stageNpm, writeBuild } from "../../utils/packing.js";
+import { HOST, NPM, NPM_ERROR, RUNNER_OS, RUNTIMES, stageNpm, writeBuild } from "../../utils/packing.js";
 
 const COMMIT = "0123456789012345678901234567890123456789";
 
@@ -89,8 +89,8 @@ const packed = <A>(
 					HOME: root,
 					...arrangement.environment,
 				},
-				os: process.platform === "darwin" ? "macOS" : "Linux",
-				host: { platform: process.platform === "darwin" ? "darwin" : "linux", arch: "x64" },
+				os: RUNNER_OS,
+				host: HOST,
 				runtimes: RUNTIMES,
 			}).pipe(
 				Effect.provide(Layer.mergeAll(npm.layer, NpmRegistry.layer.pipe(Layer.provide(http)), captureLogger(lines))),
@@ -511,6 +511,25 @@ describe("packPackages", () => {
 					["b", []],
 					["a", ["b"]],
 				]);
+			},
+		),
+	);
+
+	it.live("drops an optional peer before a required one, and logs the two names", () =>
+		packed(
+			{
+				built: [
+					pair("a", { peerDependencies: { b: "^1.0.0" }, peerDependenciesMeta: { b: { optional: true } } }),
+					pair("b", { peerDependencies: { a: "^1.0.0" } }),
+				],
+			},
+			({ result, log }) => {
+				assert.deepStrictEqual(order(result), [
+					["a", []],
+					["b", ["a"]],
+				]);
+				assert.include(log, "peer dependency of a on b");
+				assert.notInclude(log, "peer dependency of b on a");
 			},
 		),
 	);

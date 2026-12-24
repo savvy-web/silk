@@ -26,14 +26,13 @@ import { runPublish } from "../../src/steps/publish.js";
 import type { LogLine } from "../utils/doubles.js";
 import { captureLogger } from "../utils/doubles.js";
 import { recordingManagerInstaller, stageManager } from "../utils/package-manager.js";
-import { NPM, writeBuild } from "../utils/packing.js";
+import { HOST, NPM, RUNNER_OS, writeBuild } from "../utils/packing.js";
 import { NPMJS, line } from "../utils/publishing.js";
 import { IDENTITY_PATH, startGitHub, startIdentityProxy, startRegistry } from "../utils/registry.js";
 
 const BIN = dirname(process.execPath);
 const VERSION = execFileSync(`${BIN}/npm`, ["--version"], { encoding: "utf8" }).trim();
 const IDENTITY_TOKEN = "header.identity-marker.signature";
-const RUNNER_OS = process.platform === "darwin" ? "macOS" : "Linux";
 
 /** Far above what a case takes on an idle machine, so that a loaded one fails nothing. */
 const TIMEOUT = 240_000;
@@ -72,7 +71,7 @@ const pack = (built: Built) =>
 				tempDirectory: `${root}/temp`,
 				environment: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: root },
 				os: RUNNER_OS,
-				host: { platform: process.platform === "darwin" ? "darwin" : "linux", arch: "x64" },
+				host: HOST,
 				runtimes: [],
 			}).pipe(
 				Effect.provide(

@@ -2,13 +2,18 @@ import { assert, describe, it } from "@effect/vitest";
 import { Result } from "effect";
 import { releaseOrder } from "../../../src/artifacts/order.js";
 
-const of = (name: string, dependsOn: ReadonlyArray<string> = [], peers: ReadonlyArray<string> = []) => ({
-	name,
-	dependsOn,
-	peers,
-});
+const of = (
+	name: string,
+	dependsOn: ReadonlyArray<string> = [],
+	peers: ReadonlyArray<string> = [],
+	optionalPeers: ReadonlyArray<string> = [],
+) => ({ name, dependsOn, peers, optionalPeers });
 
 const ordered = (packages: ReadonlyArray<ReturnType<typeof of>>) => Result.getOrThrow(releaseOrder(packages)).names;
+
+/** The peers that order nothing, as `name>peer`. */
+const leftOut = (packages: ReadonlyArray<ReturnType<typeof of>>) =>
+	Result.getOrThrow(releaseOrder(packages)).leftOut.map(({ name, peer }) => `${name}>${peer}`);
 
 /** What each name ends up depending on. */
 const edges = (packages: ReadonlyArray<ReturnType<typeof of>>) =>
@@ -72,5 +77,20 @@ describe("releaseOrder", () => {
 		const packages = [of("a", [], ["b"]), of("b", [], ["c"]), of("c", [], ["a"])];
 		assert.deepStrictEqual(ordered(packages), ["c", "b", "a"]);
 		assert.deepStrictEqual(edges(packages), { a: ["b"], b: ["c"], c: [] });
+	});
+
+	it("takes a required peer before an optional one, so a circle costs the optional one", () => {
+		for (const packages of [
+			[of("a", [], [], ["b"]), of("b", [], ["a"])],
+			[of("b", [], ["a"]), of("a", [], [], ["b"])],
+		]) {
+			assert.deepStrictEqual(ordered(packages), ["a", "b"]);
+			assert.deepStrictEqual(edges(packages), { a: [], b: ["a"] });
+			assert.deepStrictEqual(leftOut(packages), ["a>b"]);
+		}
+	});
+
+	it("reports no peer it kept, already needed, or that is not of the release", () => {
+		assert.deepStrictEqual(leftOut([of("a", ["b"], ["b", "elsewhere"]), of("b")]), []);
 	});
 });

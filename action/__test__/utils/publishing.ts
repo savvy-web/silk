@@ -149,7 +149,8 @@ export interface World {
 }
 
 export const key = (name: string, version = "1.0.0", registry = NPMJS): string =>
-	`${registry.replace(/\/+$/u, "")} ${name}@${version}`;
+	// As a server would take the address: the host's case, a default port and a trailing slash make no other registry.
+	`${new URL(registry).href.replace(/\/+$/u, "")} ${name}@${version}`;
 
 export interface Recorded {
 	readonly events: Array<PlanEvent>;

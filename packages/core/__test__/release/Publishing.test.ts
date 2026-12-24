@@ -1,6 +1,13 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
-import { decodeTargetsBinding, isPrerelease, isPublished, receivesRelease, releaseChannelOf } from "../../src/index.js";
+import {
+	decodeTargetsBinding,
+	isPrerelease,
+	isPublished,
+	provenanceForRegistry,
+	receivesRelease,
+	releaseChannelOf,
+} from "../../src/index.js";
 import { PUBLISHING_TABLE } from "../utils/publishing-table.js";
 
 const BINDING = {
@@ -62,4 +69,17 @@ describe("release channels", () => {
 			assert.strictEqual(error.value, '"nightly"');
 		}),
 	);
+});
+
+describe("provenanceForRegistry", () => {
+	it.each([
+		["https://registry.npmjs.org/", true],
+		["registry.npmjs.org", true],
+		["https://NPM.pkg.github.com", true],
+		["https://registry.savvyweb.systems/npm/~savvy/", false],
+		["https://evil.example/registry.npmjs.org", false],
+		["not a url", false],
+	] as const)("%s: %s", (registry, provenance) => {
+		assert.strictEqual(provenanceForRegistry(registry), provenance);
+	});
 });

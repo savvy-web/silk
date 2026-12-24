@@ -712,7 +712,7 @@ The index is the file `packages.json`. Its `$schema` names the `packages` docume
 | `packages[].targets` | 1 to 10 entries, a registry once. Each has the `name` the package has on that registry, the `registry`, `access` (`public` or `restricted`), `provenance` (boolean), the `file` to publish, its `sha256` and its `integrity` (`sha512-...`, as a registry states it). |
 | `packages[].files` | Every file of the package: `file`, `sha256` and `size`. |
 
-A package is in `dependsOn` when the built manifest names it in `dependencies` or `optionalDependencies`. A peer dependency inside the release is added too, unless that would close a circle. `devDependencies` do not count. `requires` lists the dependencies and peer dependencies of the built manifest that are not in the release and that the source `package.json` declares with `workspace:`, at the version the install linked.
+A package is in `dependsOn` when the built manifest names it in `dependencies` or `optionalDependencies`. A peer dependency inside the release is added too, unless that would close a circle. Peers that are not marked optional are added first, and the log names each one left out. `devDependencies` do not count. `requires` lists the dependencies and peer dependencies of the built manifest that are not in the release and that the source `package.json` declares with `workspace:`, at the version the install linked.
 
 The order puts every package after what it depends on, and otherwise keeps the plan's order. A circle of `dependencies` has no order, so the packages in it fail with `cycle`.
 

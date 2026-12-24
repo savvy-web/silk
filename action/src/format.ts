@@ -208,12 +208,16 @@ export const formatTokenMissing = (operationId: string): string =>
  */
 export const formatRunFailed = (failed: ReadonlyArray<string>): string => `Operations failed: ${failed.join(", ")}`;
 
+/** How a dispatched plan's line about a failed verdict ends. */
+const REPORTED =
+	". The job does not fail: the plan was dispatched, and the verdict is reported to the bot in the result and the run-finished event.";
+
 /**
  * The line a dispatched plan's run logs when operations failed: the job ends without failing, because the
  * verdict is the bot's, read from the result and the `run-finished` event.
  */
 export const formatRunFailedReported = (failed: ReadonlyArray<string>): string =>
-	`${formatRunFailed(failed)}. The job does not fail: the plan was dispatched, and the verdict is reported to the bot in the result and the run-finished event.`;
+	`${formatRunFailed(failed)}${REPORTED}`;
 
 /** Why the changes cannot be an artifact, and the path it is about when it is about one. */
 export type ArtifactRefusal =
@@ -311,6 +315,10 @@ export const formatPackingError = (name: string, detail: string): string => `Can
 export const formatPublishConfigTag = (name: string): string =>
 	`Cannot pack ${name}: the built manifest sets publishConfig.tag. Remove it: a release is published as latest, and npm stops refusing to move latest to a lower version when a tag is named.`;
 
+/** A peer of the release that orders nothing. */
+export const formatPeerLeftOut = (name: string, peer: string): string =>
+	`The peer dependency of ${name} on ${peer} does not order the release: keeping it would close a circle.`;
+
 /** A documentation bundle whose manifest is not a JSON object, so it gets no pointer to the SBOM. */
 export const formatDocumentationUnpointed = (name: string): string =>
 	`The documentation bundle's manifest of ${name} could not be read, so it does not point at the SBOM.`;
@@ -330,8 +338,7 @@ export const formatPackingFailed = (
  */
 export const formatPackingReported = (
 	failed: ReadonlyArray<{ readonly name: string; readonly reason?: string }>,
-): string =>
-	`${formatPackingFailed(failed)}. The job does not fail: the plan was dispatched, and the verdict is reported to the bot in the result and the run-finished event.`;
+): string => `${formatPackingFailed(failed)}${REPORTED}`;
 
 /** The line logged for the uploaded files of a packed release. */
 export const formatPackagesUploaded = (name: string, files: number, bytes: number): string =>
@@ -369,6 +376,10 @@ export const formatCredentialUnwritable = (name: string, registry: string, messa
 export const formatLatestIsHigher = (name: string, registry: string, latest: string, version: string): string =>
 	`Cannot publish ${name}@${version} to ${registry}: latest there is ${latest}, which is higher, and latest is never moved back.`;
 
+/** A `latest` or a version that is not one, so the two have no order. Nothing is published. */
+export const formatVersionsNotCompared = (name: string, registry: string, latest: string, version: string): string =>
+	`Cannot publish ${name}@${version} to ${registry}: latest there is ${latest}, and the two cannot be compared as versions.`;
+
 /** One package on one registry, as the log says it. */
 export const formatPublishOutcome = (outcome: PublishOutcome): string =>
 	`${outcome.name}@${outcome.version} on ${outcome.registry}: ${outcome.conclusion}${outcome.reason === undefined ? "" : ` (${outcome.reason})`}`;
@@ -381,7 +392,7 @@ export const formatPublishFailed = (failed: ReadonlyArray<PublishOutcome>): stri
  * The line a dispatched plan's run logs when a package was not published: as for operations, the job does not fail.
  */
 export const formatPublishReported = (failed: ReadonlyArray<PublishOutcome>): string =>
-	`${formatPublishFailed(failed)}. The job does not fail: the plan was dispatched, and the verdict is reported to the bot in the result and the run-finished event.`;
+	`${formatPublishFailed(failed)}${REPORTED}`;
 
 /** The line logged for an uploaded artifact. */
 export const formatArtifactUploaded = (name: string, paths: number, bytes: number): string =>

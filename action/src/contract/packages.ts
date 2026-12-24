@@ -117,7 +117,7 @@ export class PackageRequirement extends Schema.Class<PackageRequirement>("Packag
 ) {}
 
 /** A registry's address as it is compared: the host's case, a default port and a trailing slash do not make another one. */
-const sameRegistryAs = (registry: string): string =>
+export const sameRegistryAs = (registry: string): string =>
 	(URL.canParse(registry) ? new URL(registry).href : registry).replace(/\/+$/u, "");
 
 const releaseFields = {

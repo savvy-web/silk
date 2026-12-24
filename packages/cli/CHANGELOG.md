@@ -1,5 +1,45 @@
 # @savvy-web/cli
 
+## 6.2.0
+
+### Bug Fixes
+
+- A YAML document that lost content when it was read is now an error. A file with a second root node, such as an indented `a: 1` followed by `b: 2` in the first column, was formatted down to `b: 2`. The lint-staged YAML handler now reports it as invalid YAML, `savvy lint fmt yaml` leaves it unchanged, and `savvy lint fmt pnpm-workspace` fails on such a `pnpm-workspace.yaml`.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effect/platform-node | dependency | updated | 4.2.1 | 4.2.2 |
+| @effected/changesets | dependency | updated | 0.24.2 | 0.26.0 |
+| @effected/cli-kit | dependency | updated | 0.42.3 | 0.44.1 |
+| @effected/commands | dependency | updated | 0.29.0 | 0.30.1 |
+| @effected/git | dependency | updated | 0.49.4 | 0.50.1 |
+| @effected/github | dependency | updated | 0.42.0 | 0.46.0 |
+| @effected/glob | dependency | updated | 0.27.1 | 0.27.2 |
+| @effected/markdown | dependency | updated | 0.43.0 | 0.45.0 |
+| @effected/markdown-lint | dependency | updated | 0.5.7 | 0.5.9 |
+| @effected/npm | dependency | updated | 0.41.1 | 0.41.4 |
+| @effected/templates | dependency | updated | 0.24.4 | 0.24.6 |
+| @effected/toml | dependency | updated | 0.24.0 | 0.25.0 |
+| @effected/walker | dependency | updated | 0.38.1 | 0.40.0 |
+| @effected/workspaces | dependency | updated | 0.53.6 | 0.53.9 |
+| @effected/yaml | dependency | updated | 0.34.2 | 0.35.0 |
+| @savvy-web/silk-engine | dependency | updated | 6.1.0 | 6.2.0 |
+| effect | dependency | updated | 4.2.1 | 4.2.2 |
+
+### Other
+
+- Effect 4.2.2 changes what both front ends answer.
+
+- `savvy --help` prints the default of a flag or argument that has one, and a word with a single dash that names no flag, such as `-verbose`, is now an error.
+
+- `savvy-mcp` refuses a request with a malformed id or without `"jsonrpc": "2.0"`, answers a line that is not UTF-8 with a parse error, and exits 1 when it can no longer write to stdout.
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
 ## 6.1.0
 
 ### Dependencies

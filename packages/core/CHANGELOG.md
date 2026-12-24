@@ -1,5 +1,23 @@
 # @savvy-web/silk-core
 
+## 6.2.0
+
+### Features
+
+- `@savvy-web/silk-core` now says which packages are published and where, without Node: `isPublished` and `isTargetsMap`, the `TargetsBinding` schema with `decodeTargetsBinding` for `dist/prod/targets.json`, `provenanceForRegistry` for a target that declares no provenance, and the release-channel functions `releaseChannelOf`, `receivesRelease`, `isPrerelease` and `prereleaseOf`. `@savvy-web/silk-engine` answers as before.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/git | dependency | updated | 0.49.4 | 0.50.1 |
+| @effected/package-json | dependency | updated | 0.35.13 | 0.37.0 |
+| @effected/yaml | dependency | updated | 0.34.2 | 0.35.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
 ## 6.1.0
 
 ### Maintenance

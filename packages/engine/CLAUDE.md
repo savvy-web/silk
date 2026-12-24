@@ -1,6 +1,6 @@
 # @savvy-web/silk-engine
 
-Shared Effect library for the Silk Suite — the L2 engine both front ends (`cli`, `mcp`) and `silk` run. Single root export (`.`), ESM-only, built by `effected package build`, exporting six namespaces — `Changesets`, `Commitlint`, `Lint`, `PrBody`, `Turbo`, `Repos` — plus standalone services (`SilkWorkspaceAnalyzer`, `SilkPublishability`, `SavvySections`), schemas, and tagged errors. Depends on `@savvy-web/silk-core` (L1: platform-free schemas, errors, the `PrBody` contract) and re-exports all of it under the same names, so consumers see one surface; a new schema goes in silk-core unless it needs a platform service. Every namespace has its own design doc below; load it before changing that namespace.
+Shared Effect library for the Silk Suite — the L2 engine both front ends (`cli`, `mcp`) and `silk` run. Single root export (`.`), ESM-only, built by `effected package build`, exporting six namespaces — `Changesets`, `Commitlint`, `Lint`, `PrBody`, `Turbo`, `Repos` — plus standalone services (`SilkWorkspaceAnalyzer`, `SilkPublishability`, `SavvySections`), schemas, and tagged errors. Depends on `@savvy-web/silk-core` (L1: platform-free schemas, errors, the `PrBody` contract) and re-exports its schemas, errors and `PrBody` contract under the same names; the publishing functions (`isPublished`, `decodeTargetsBinding`) are imported from silk-core directly; a new schema goes in silk-core unless it needs a platform service. Every namespace has its own design doc below; load it before changing that namespace.
 
 ## Rules
 

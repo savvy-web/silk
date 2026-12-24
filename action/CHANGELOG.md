@@ -1,5 +1,58 @@
 # @savvy-web/silk-action
 
+## 6.2.0
+
+### Breaking Changes
+
+- A plan labelled `6.1` is now refused as an unsupported version, where release 6.1.0 accepted it. Label plans `6.0`. Events and results name `schemas/6.0/action.json`, so validate them against that document. The `6.1` documents are gone.
+
+### Features
+
+- The action now runs a plan with `publish`: it downloads the artifact an earlier run packed, checks each tarball against the plan's digest, and publishes to each registry with the npm the plan pins, as `latest` and through trusted publishing. A version that is already there with the same digest is left alone, and each package is reported as it finishes. The job needs `id-token: write`, the `token` input, and, for a private repository, `actions: read`.
+
+- A version lower than the registry's `latest` is refused, as npm refuses it, and a package whose built manifest sets `publishConfig.tag` is not packed.
+
+- A new input, `identity-registries`, lists the registries a publish gives the job's identity to, one `<registry URL> = <audience>` per line. For a listed registry the action mints the job's identity token for the audience, masks it, and publishes with it as the credential. Any other registry but npm's own gets neither that nor trusted publishing, and a line naming npm's own registry is refused. On a listed registry the action itself refuses a version lower than `latest`, because npm cannot read the registry with that credential to check.
+
+#### The job's token for one operation
+
+- A `run` operation with `githubToken: true` gets the `token` input, the job's token by default, as `GITHUB_TOKEN`. The action hands it to nothing else in the plan.
+
+#### Upload what a plan changed
+
+- A plan with `artifacts` uploads everything that differs from the checked-out commit once every operation has succeeded, as one `changes.json` document. The result's `artifacts` names each upload with its id, SHA-256 and size. A change the document cannot hold exactly, such as a symbolic link or a file that is not UTF-8, fails the job. The document holds file content, so anyone who can read the run's artifacts can read it.
+
+#### One contract label, 6.0
+
+- The action is in a soft launch and its contract is not versioned yet. The plan, event, result, changes and config documents are all labelled `6.0` and change in place until the public announcement. The action sends plan version `1.0`, where release 6.1.0 sent `1.1`.
+
+#### Packing a release
+
+- The plan contract describes packing and publishing a release: an artifact of source `packages`, a `publish` section, and the hosted `packages.json` schema of the index of a packed release.
+
+- An artifact of source `packages` now packs. Each package the plan lists is packed with the npm the plan pins, and its tarball, SBOM, API model and documentation bundle are uploaded as one artifact, with their index in a second one named `<name>-index`. A package that cannot be packed is named with its reason in the result and the job summary, and nothing is uploaded. With `dryRun` the packages are packed and checked against their registries, and none is uploaded. That check includes the versions a package requires from outside the release: one that is not on the registry fails the package with `dependency-missing`.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effect/platform-node | dependency | updated | 4.2.1 | 4.2.2 |
+| @effected/commands | dependency | updated | ^0.29.0 | ^0.30.1 |
+| @effected/git | dependency | updated | ^0.49.4 | ^0.50.1 |
+| @effected/github-actions | dependency | updated | ^0.46.7 | ^0.46.11 |
+| @effected/npm | dependency | updated | ^0.41.1 | ^0.41.4 |
+| @effected/runtimes | dependency | updated | ^0.25.3 | ^0.25.5 |
+| @effected/schemastore | dependency | updated | ^0.38.2 | ^0.38.4 |
+| @savvy-web/silk-core | dependency | updated | 6.1.0 | 6.2.0 |
+| effect | dependency | updated | 4.2.1 | 4.2.2 |
+| @effected/http | dependency | added | — | ^0.1.2 |
+| @effected/sbom | dependency | added | — | ^0.24.9 |
+| @effected/semver | dependency | added | — | ^0.26.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
 ## 6.1.0
 
 ### Features

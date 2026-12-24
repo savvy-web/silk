@@ -14,9 +14,9 @@
  * gets an outcome with a closed reason, and there is an index only when all of them are packed. The effect fails only
  * when packing could not be attempted: the pinned npm or a temporary directory.
  *
- * A dependency is a package of this release when the plan names it, and another package of the repository when the
- * package's own manifest declares it with the `workspace:` protocol; that one's version is read from where the
- * install linked it.
+ * A dependency is a package of this release when the plan names it, and another package of the repository when any
+ * section of the package's own manifest declares it with the `workspace:` protocol; that one's version is read from
+ * where the install linked it. A peer dependency orders the release only where it closes no circle (`order.ts`).
  *
  * @module artifacts/packages
  */
@@ -90,6 +90,7 @@ const Manifest = Schema.Struct({
 	dependencies: Dependencies,
 	optionalDependencies: Dependencies,
 	peerDependencies: Dependencies,
+	devDependencies: Dependencies,
 });
 
 type Manifest = typeof Manifest.Type;
@@ -206,9 +207,15 @@ const documentationArchive = (arrangement: {
 const requirements = (names: ReadonlyArray<string>, source: Manifest, directory: string, workspace: string) =>
 	Effect.gen(function* () {
 		const path = yield* Path.Path;
-		const declared = { ...source.peerDependencies, ...source.optionalDependencies, ...source.dependencies };
+		// Any section: a peer range beside a `workspace:` development dependency is the common shape of a sibling.
+		const sections = [
+			source.dependencies,
+			source.optionalDependencies,
+			source.peerDependencies,
+			source.devDependencies,
+		];
 		return yield* Effect.forEach(
-			names.filter((name) => declared[name]?.startsWith("workspace:")),
+			names.filter((name) => sections.some((section) => section?.[name]?.startsWith("workspace:"))),
 			(name) =>
 				readManifest(path.join(directory, "node_modules", name, "package.json")).pipe(
 					Effect.catch(() => readManifest(path.join(workspace, "node_modules", name, "package.json"))),
@@ -296,13 +303,15 @@ const packOne = (
 			groups.set(id, yield* packGroup(each, path.join(arrangement.scratch, String(groups.size))));
 		}
 
-		const needed = new Set(
-			bound.flatMap(({ built: { manifest } }) =>
-				Object.keys({ ...manifest.dependencies, ...manifest.optionalDependencies, ...manifest.peerDependencies }),
-			),
-		);
-		needed.delete(name);
-		const others = [...needed].filter((dependency) => !arrangement.release.has(dependency));
+		const namesIn = (sections: (manifest: Manifest) => ReadonlyArray<Manifest["dependencies"]>) =>
+			new Set(
+				bound
+					.flatMap(({ built: { manifest } }) => sections(manifest).flatMap((section) => Object.keys(section ?? {})))
+					.filter((dependency) => dependency !== name),
+			);
+		const hard = namesIn((manifest) => [manifest.dependencies, manifest.optionalDependencies]);
+		const peers = namesIn((manifest) => [manifest.peerDependencies]);
+		const others = [...new Set([...hard, ...peers])].filter((dependency) => !arrangement.release.has(dependency));
 
 		const targets = bound.flatMap(({ target }) => {
 			const group = groups.get(target.group);
@@ -324,14 +333,16 @@ const packOne = (
 					];
 		});
 		// What the index cannot hold, such as two byte groups for one registry, is not packed.
-		return yield* Schema.decodeUnknownEffect(IndexedPackage)({
+		const entry = yield* Schema.decodeUnknownEffect(IndexedPackage)({
 			name,
 			version,
-			dependsOn: [...needed].filter((dependency) => arrangement.release.has(dependency)),
+			// The peers kept are added once every package is packed (`releaseOrder`).
+			dependsOn: [...hard].filter((dependency) => arrangement.release.has(dependency)),
 			requires: yield* requirements(others, source, directory, arrangement.workspace),
 			targets,
 			files: [...groups.values()].flatMap((group) => group.files),
 		});
+		return { entry, peers: [...peers].filter((dependency) => arrangement.release.has(dependency)) };
 	});
 
 /** Why a dry run refuses a packed package, from what each of its registries answers; `undefined` when none does. */
@@ -347,8 +358,12 @@ const refusedByRegistry = (entry: IndexedPackage) =>
 				),
 			);
 			if (Result.isFailure(read)) return "registry-unreadable" as const;
-			if (Option.isNone(read.success)) return "never-published" as const;
-			if (read.success.value.includes(entry.version)) return "already-published" as const;
+			if (Option.isNone(read.success)) {
+				// Only npm's own registry cannot take a name's first version from a publish of this kind.
+				if (classifyRegistry(target.registry) === "npm") return "never-published" as const;
+			} else if (read.success.value.includes(entry.version)) {
+				return "already-published" as const;
+			}
 		}
 		return undefined;
 	});
@@ -404,27 +419,26 @@ export const packPackages = (
 				Effect.catch((error) =>
 					Effect.gen(function* () {
 						if (error._tag === "NotPacked") return yield* Effect.fail(error.reason);
-						// The index's refusal says which of its rules, such as a registry named twice.
-						yield* Effect.logWarning(
-							formatPackingError(wanted.name, error._tag === "SchemaError" ? error.message : error._tag),
-						);
+						// The log says what happened; the result only that the package was not packed.
+						yield* Effect.logWarning(formatPackingError(wanted.name, error.message));
 						return yield* Effect.fail("not-packed" as const);
 					}),
 				),
 				Effect.result,
-				Effect.map((entry) => ({ wanted, entry })),
+				Effect.map((packed) => ({ wanted, packed })),
 			),
 		);
 
 		const order = releaseOrder(
-			results.map(({ wanted, entry }) => ({
+			results.map(({ wanted, packed }) => ({
 				name: wanted.name,
-				dependsOn: Result.isSuccess(entry) ? entry.success.dependsOn : [],
+				dependsOn: Result.isSuccess(packed) ? packed.success.entry.dependsOn : [],
+				peers: Result.isSuccess(packed) ? packed.success.peers : [],
 			})),
 		);
 		const circle = new Set(Result.isFailure(order) ? order.failure.cycle : []);
 		const size = results
-			.flatMap(({ entry }) => (Result.isSuccess(entry) ? entry.success.files : []))
+			.flatMap(({ packed }) => (Result.isSuccess(packed) ? packed.success.entry.files : []))
 			.reduce((total, file) => total + file.size, 0);
 		const tooLarge = source.dryRun === true && size > MAX_RELEASE_BYTES;
 
@@ -437,23 +451,24 @@ export const packPackages = (
 			});
 		const judged = yield* Effect.forEach(
 			results,
-			({ wanted, entry }) =>
+			({ wanted, packed }) =>
 				Effect.gen(function* () {
-					const reason: PackReason | undefined = Result.isSuccess(entry)
-						? yield* refusal(entry.success)
-						: entry.failure;
-					return { wanted, entry, reason };
+					const reason: PackReason | undefined = Result.isSuccess(packed)
+						? yield* refusal(packed.success.entry)
+						: packed.failure;
+					return { wanted, packed, reason };
 				}),
 			{ concurrency: 4 },
 		);
 
 		const outcomes: Array<PackageOutcome> = [];
 		const entries: Array<IndexedPackage> = [];
-		for (const { wanted, entry, reason } of judged) {
+		for (const { wanted, packed, reason } of judged) {
 			const { name, version } = wanted;
-			if (reason === undefined && Result.isSuccess(entry)) {
-				entries.push(entry.success);
-				yield* Effect.logInfo(formatPackagePacked(name, version, entry.success.files));
+			if (reason === undefined && Result.isSuccess(packed)) {
+				const { entry } = packed.success;
+				entries.push(entry);
+				yield* Effect.logInfo(formatPackagePacked(name, version, entry.files));
 				outcomes.push(new PackageOutcome({ name, version, conclusion: "packed" }));
 			} else if (reason !== undefined) {
 				yield* Effect.logWarning(formatPackageNotPacked(name, version, reason));
@@ -461,11 +476,14 @@ export const packPackages = (
 			}
 		}
 		if (entries.length < outcomes.length || Result.isFailure(order)) return { directory: files, outcomes };
-		const at = new Map(order.success.map((name, index) => [name, index] as const));
+		const { names, dependsOn } = order.success;
+		const at = new Map(names.map((name, index) => [name, index] as const));
 		const document = new PackagesDocument({
 			$schema: PackagesIdentity.$id,
 			commit: context.commit,
-			packages: [...entries].sort((a, b) => (at.get(a.name) ?? 0) - (at.get(b.name) ?? 0)),
+			packages: entries
+				.map((entry) => new IndexedPackage({ ...entry, dependsOn: [...(dependsOn.get(entry.name) ?? [])] }))
+				.sort((a, b) => (at.get(a.name) ?? 0) - (at.get(b.name) ?? 0)),
 		});
 		return { document, directory: files, outcomes };
 	});

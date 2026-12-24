@@ -447,18 +447,184 @@ describe("packPackages", () => {
 		}),
 	);
 
-	it.live("says cycle for the packages of a circle and names them all", () =>
+	it.live("says cycle for the packages of a circle of dependencies and names them all", () =>
 		packed(
 			{
 				built: [
 					{ path: "a", name: "a", version: "1.0.0", built: { dependencies: { b: "1.0.0" } } },
-					{ path: "b", name: "b", version: "1.0.0", built: { peerDependencies: { a: "1.0.0" } } },
+					{ path: "b", name: "b", version: "1.0.0", built: { optionalDependencies: { a: "1.0.0" } } },
 					{ path: "c", name: "c", version: "1.0.0", built: { dependencies: { a: "1.0.0" } } },
 				],
 			},
 			({ result }) => {
 				assert.deepStrictEqual(reasons(result), ["a:failed:cycle", "b:failed:cycle", "c:packed:"]);
 				assert.isUndefined(result.document);
+			},
+		),
+	);
+
+	/** The index's packages as name and `dependsOn`, in its order. */
+	const order = (result: Effect.Success<ReturnType<typeof packPackages>>) =>
+		indexed(result).map((each) => [each.name, each.dependsOn]);
+
+	const pair = (name: string, built: Readonly<Record<string, unknown>>): BuiltPackage => ({
+		path: name,
+		name,
+		version: "1.0.0",
+		built,
+	});
+
+	it.live("is not blocked by a plugin that peers on the host that depends on it", () =>
+		packed(
+			{
+				built: [
+					pair("host", { dependencies: { plugin: "1.0.0" } }),
+					pair("plugin", { peerDependencies: { host: "^1.0.0" } }),
+				],
+			},
+			({ result }) => {
+				assert.deepStrictEqual(order(result), [
+					["plugin", []],
+					["host", ["plugin"]],
+				]);
+			},
+		),
+	);
+
+	it.live("is not blocked by two packages that peer on each other", () =>
+		packed(
+			{
+				built: [pair("a", { peerDependencies: { b: "^1.0.0" } }), pair("b", { peerDependencies: { a: "^1.0.0" } })],
+			},
+			({ result }) => {
+				assert.deepStrictEqual(order(result), [
+					["b", []],
+					["a", ["b"]],
+				]);
+			},
+		),
+	);
+
+	it.live("is not blocked by an optional peer on a package that depends on it", () =>
+		packed(
+			{
+				built: [
+					pair("core", {
+						peerDependencies: { adapter: "^1.0.0" },
+						peerDependenciesMeta: { adapter: { optional: true } },
+					}),
+					pair("adapter", { dependencies: { core: "1.0.0" } }),
+				],
+			},
+			({ result }) => {
+				assert.deepStrictEqual(order(result), [
+					["core", []],
+					["adapter", ["core"]],
+				]);
+			},
+		),
+	);
+
+	it.live("knows a sibling by the workspace: protocol in any section of the source manifest", () =>
+		packed(
+			{
+				built: [
+					{
+						...CLI,
+						source: {
+							// A range in one section beside the protocol in another, both ways round.
+							peerDependencies: { "@okfit/host": "^1.0.0" },
+							devDependencies: { "@okfit/host": "workspace:*", "@okfit/kit": "workspace:*" },
+							dependencies: { "@okfit/kit": "^1.0.0", "@okfit/optional": "^1.0.0" },
+							optionalDependencies: { "@okfit/optional": "workspace:^" },
+						},
+						built: {
+							peerDependencies: { "@okfit/host": "^1.0.0" },
+							dependencies: { "@okfit/kit": "1.0.0", "@okfit/optional": "1.0.0" },
+						},
+					},
+				],
+				prepare: (workspace) =>
+					Effect.gen(function* () {
+						const fs = yield* FileSystem.FileSystem;
+						for (const name of ["@okfit/host", "@okfit/kit", "@okfit/optional"]) {
+							const directory = `${workspace}/node_modules/${name}`;
+							yield* fs.makeDirectory(directory, { recursive: true });
+							yield* fs.writeFileString(`${directory}/package.json`, JSON.stringify({ name, version: "1.2.0" }));
+						}
+					}),
+			},
+			({ result }) => {
+				assert.deepStrictEqual(
+					indexed(result)[0]?.requires.map((each) => `${each.name}@${each.version}`),
+					["@okfit/kit@1.2.0", "@okfit/optional@1.2.0", "@okfit/host@1.2.0"],
+				);
+			},
+		),
+	);
+
+	it.live("says in the log what stopped a copy, and only the closed reason in the result", () =>
+		packed(
+			{
+				built: [{ path: "a", name: "a", version: "1.0.0" }],
+				prepare: (workspace) =>
+					Effect.gen(function* () {
+						const fs = yield* FileSystem.FileSystem;
+						const file = `${workspace}/a/dist/prod/npm/meta/unreadable-7c1d`;
+						yield* fs.writeFileString(file, "x");
+						yield* fs.chmod(file, 0o000);
+					}),
+			},
+			({ result, log }) => {
+				assert.deepStrictEqual(reasons(result), ["a:failed:not-packed"]);
+				assert.include(log, "Cannot pack a: ");
+				assert.match(log, /Cannot pack a: PermissionDenied: .*meta/);
+				assert.notInclude(JSON.stringify(result.outcomes), "unreadable");
+			},
+		),
+	);
+
+	it.live("in a dry run, lets a name a registry other than npm's does not have be published first", () =>
+		packed(
+			{
+				dryRun: true,
+				built: ["new", "there", "broken"].map((name) => ({
+					path: name,
+					name,
+					version: "1.0.0",
+					targets: [{ id: "company", registry: "https://npm.example.test/" }],
+				})),
+				registry: { new: 404, there: ["1.0.0"], broken: 500 },
+			},
+			({ result }) => {
+				assert.deepStrictEqual(reasons(result), [
+					"new:packed:",
+					"there:failed:already-published",
+					"broken:failed:registry-unreadable",
+				]);
+			},
+		),
+	);
+
+	it.live("in a dry run, still reads the registries after one that does not have the name yet", () =>
+		packed(
+			{
+				dryRun: true,
+				built: [
+					{
+						path: "a",
+						name: "a",
+						version: "1.0.0",
+						targets: [
+							{ id: "company", registry: "https://npm.example.test/" },
+							{ id: "npm", group: "company" },
+						],
+					},
+				],
+				registry: { a: 404 },
+			},
+			({ result }) => {
+				assert.deepStrictEqual(reasons(result), ["a:failed:never-published"]);
 			},
 		),
 	);

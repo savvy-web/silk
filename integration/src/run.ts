@@ -95,7 +95,8 @@ const judgeCommit = (
 		);
 	});
 
-const failureMessage = (result: { readonly failure: { readonly message: string } }): string => result.failure.message;
+/** The commit that takes every scenario changeset off `main`. */
+const removal = (message: string) => ({ message, add: [], removeScenarioChangesets: true });
 
 /**
  * Removes every scenario changeset from `main`, then makes sure the release pull request is gone too. Never fails: it
@@ -104,9 +105,7 @@ const failureMessage = (result: { readonly failure: { readonly message: string }
 const cleanMain = (repository: TestRepository, message: string): Effect.Effect<MainCleanup, never, ScenarioHost> =>
 	Effect.gen(function* () {
 		const host = yield* ScenarioHost;
-		const removed = yield* Effect.result(
-			host.commitToMain(repository, { message, add: [], removeScenarioChangesets: true }),
-		);
+		const removed = yield* Effect.result(host.commitToMain(repository, removal(message)));
 		const open = yield* Effect.result(
 			Effect.gen(function* () {
 				const number = yield* host.findRelease(repository);
@@ -119,8 +118,8 @@ const cleanMain = (repository: TestRepository, message: string): Effect.Effect<M
 		);
 		const releaseOpen = open._tag === "Failure" || open.success;
 		const errors = [
-			removed._tag === "Failure" ? `remove the changesets: ${failureMessage(removed)}` : undefined,
-			open._tag === "Failure" ? `the release pull request: ${failureMessage(open)}` : undefined,
+			removed._tag === "Failure" ? `remove the changesets: ${removed.failure.message}` : undefined,
+			open._tag === "Failure" ? `the release pull request: ${open.failure.message}` : undefined,
 			open._tag === "Success" && open.success ? "a release pull request is still open" : undefined,
 		].filter((e): e is string => e !== undefined);
 		const outcome = { changesetsRemoved: removed._tag === "Success", releaseOpen };
@@ -131,7 +130,7 @@ const cleanMain = (repository: TestRepository, message: string): Effect.Effect<M
 const removeLeftovers = (repository: TestRepository, message: string) =>
 	Effect.gen(function* () {
 		const host = yield* ScenarioHost;
-		const left = yield* host.commitToMain(repository, { message, add: [], removeScenarioChangesets: true });
+		const left = yield* host.commitToMain(repository, removal(message));
 		if (!left.changed) return;
 		const number = yield* host.findRelease(repository);
 		// Best effort: the phases judge the pull request themselves.
@@ -141,7 +140,7 @@ const removeLeftovers = (repository: TestRepository, message: string) =>
 	});
 
 const deadlineOf = (phase: LaterPhase | undefined): `${number} seconds` =>
-	`${phase?._tag === "active" ? (phase.deadlineSeconds ?? DEFAULT_DEADLINE_SECONDS) : DEFAULT_DEADLINE_SECONDS} seconds`;
+	`${(phase?._tag === "active" ? phase.deadlineSeconds : undefined) ?? DEFAULT_DEADLINE_SECONDS} seconds`;
 
 /** A superseded commit's checks end cancelled; say so, so it is not read as the commit's own failure. */
 const noteSuperseded = (report: CommitReport): CommitReport =>
@@ -180,7 +179,7 @@ const runRelease = (
 		let mainSha = "";
 		let release: ReleaseRead | undefined;
 		const commit = (message: string, add: ReadonlyArray<OverlayFile>) =>
-			host.commitToMain(repository, { message, add, removeScenarioChangesets: add.length === 0 });
+			host.commitToMain(repository, { message, add, removeScenarioChangesets: false });
 
 		const judgeAll = Effect.gen(function* () {
 			const first = yield* phase(
@@ -228,11 +227,11 @@ const runRelease = (
 			const closed = yield* phase(
 				"close",
 				Effect.gen(function* () {
-					const removal = yield* commit(trigger.removeMessage, []);
-					if (!removal.changed) return failedCommit("main had no scenario changesets left to remove");
+					const removed = yield* host.commitToMain(repository, removal(trigger.removeMessage));
+					if (!removed.changed) return failedCommit("main had no scenario changesets left to remove");
 					const read = yield* host.awaitNoRelease(repository, {
 						number: release?.number ?? 0,
-						mainSha: removal.headSha,
+						mainSha: removed.headSha,
 						deadline: deadlineOf(close),
 					});
 					return evaluateClose(read);

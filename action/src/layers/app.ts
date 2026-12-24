@@ -33,6 +33,7 @@ import {
 	PackageManagerInstaller,
 	ToolInstaller,
 } from "@effected/github-actions";
+import { NpmRegistry } from "@effected/npm";
 import { Layer } from "effect";
 import { PlanSource } from "../bot/plan-source.js";
 import { Reporter } from "../bot/reporter.js";
@@ -50,8 +51,9 @@ const buildCacheLayer = BuildCache.layerActions.pipe(Layer.provide(ActionCache.l
 
 /**
  * What every plan gets, whatever its source: the checkout, the tool cache, the package manager installer
- * that caches through it, the dependency cache, the cache of a built tool and the kit's `Artifact` (`main`'s alone: it
- * reads nothing until a plan with artifacts uploads, so it cannot fail a plan without them). Static, because layers memoize by reference.
+ * that caches through it, the dependency cache, the cache of a built tool, the kit's `Artifact` (`main`'s alone: it
+ * reads nothing until a plan with artifacts uploads, so it cannot fail a plan without them) and its `NpmRegistry`, which
+ * reads with no token. Static, because layers memoize by reference.
  */
 const sharedLayer = Layer.mergeAll(
 	checkoutLayer,
@@ -59,6 +61,8 @@ const sharedLayer = Layer.mergeAll(
 	dependencyCacheLayer,
 	buildCacheLayer,
 	Artifact.layer,
+	// Read only by a dry run of a packages source, over the runtime's `HttpClient`.
+	NpmRegistry.layer,
 );
 
 /**
@@ -90,7 +94,15 @@ const sharedLayer = Layer.mergeAll(
 export const makeAppLayer = (
 	plan: PlanInput,
 ): Layer.Layer<
-	PlanSource | Reporter | Checkout | ToolInstaller | PackageManagerInstaller | DependencyCache | BuildCache | Artifact,
+	| PlanSource
+	| Reporter
+	| Checkout
+	| ToolInstaller
+	| PackageManagerInstaller
+	| DependencyCache
+	| BuildCache
+	| Artifact
+	| NpmRegistry,
 	never,
 	ActionServices
 > =>

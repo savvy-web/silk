@@ -3,7 +3,7 @@ import { Option, Redacted } from "effect";
 import { ActionIdentity } from "../../src/contract/identity.js";
 import type { IssuePath } from "../../src/contract/plan.js";
 import { boundKey } from "../../src/contract/plan.js";
-import { OperationResult, RunResult } from "../../src/contract/result.js";
+import { OperationResult, PackageOutcome, RunResult } from "../../src/contract/result.js";
 import {
 	buildPlanFailedSummary,
 	buildRunSummary,
@@ -251,6 +251,27 @@ describe("buildRunSummary", () => {
 		assert.include(rows[3] ?? "", "Lint");
 		// no code: the Exit cell is empty
 		assert.include(rows[3] ?? "", "| skipped |  | 0 ms |");
+	});
+
+	it("names each package that was not packed and its reason, and only those", () => {
+		const summary = buildRunSummary(
+			new RunResult({
+				$schema: ActionIdentity.$id,
+				planId: "pln_1",
+				conclusion: "failure",
+				phases: [],
+				operations: [new OperationResult({ id: "build", conclusion: "success", exitCode: 0, durationMs: 1 })],
+				packages: [
+					new PackageOutcome({ name: "@okfit/cli", version: "0.26.0", conclusion: "failed", reason: "not-built" }),
+					new PackageOutcome({ name: "@okfit/core", version: "0.22.0", conclusion: "packed" }),
+				],
+			}),
+			{},
+		);
+		assert.include(summary, "| Package | Version | Not packed |");
+		assert.include(summary, "| `@okfit/cli` | 0.26.0 | not-built |");
+		assert.notInclude(summary, "@okfit/core");
+		assert.include(summary, "| Operation | Conclusion |");
 	});
 
 	it("falls back to the operation id when no name is known", () => {

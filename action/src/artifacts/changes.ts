@@ -45,7 +45,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type { ChangedFile } from "../contract/changes.js";
 import { ChangesDocument, MAX_CHANGED_PATHS, MAX_CHANGES_BYTES } from "../contract/changes.js";
 import { ChangesIdentity } from "../contract/identity.js";
-import type { RunResult } from "../contract/result.js";
+import type { PackageOutcome, RunResult } from "../contract/result.js";
 import type { ArtifactRefusal } from "../format.js";
 import { formatArtifactRefusal, formatGitFailed } from "../format.js";
 import { platformOf } from "../operations/child-env.js";
@@ -61,10 +61,12 @@ export type ArtifactResult = NonNullable<RunResult["artifacts"]>[number];
  * quoted onto one line. No `cause` is kept: an upload's failure can hold a signed address.
  */
 export class ArtifactStepError extends Data.TaggedError("ArtifactStepError")<{
-	readonly reason: Refusal["reason"] | "git" | "read" | "write" | "runner" | "upload" | "unsupported";
+	readonly reason: Refusal["reason"] | "git" | "read" | "write" | "runner" | "upload" | "npm";
 	readonly message: string;
 	/** What had been uploaded before the failure. */
 	readonly uploaded?: ReadonlyArray<ArtifactResult>;
+	/** The outcome of each package, when they had been packed before the failure. */
+	readonly packages?: ReadonlyArray<PackageOutcome>;
 }> {}
 
 /** What the changes are collected from. */

@@ -38,6 +38,8 @@ export interface RunState {
 	readonly operations: ReadonlyArray<OperationResult>;
 	/** What was uploaded; absent, never empty, when nothing was. */
 	readonly artifacts?: NonNullable<RunResult["artifacts"]>;
+	/** What became of each package of a packages source; absent until they were packed. */
+	readonly packages?: NonNullable<RunResult["packages"]>;
 }
 
 /** The run before anything has happened. */

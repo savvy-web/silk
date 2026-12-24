@@ -12,5 +12,6 @@
 | @effected/github-actions | dependency | updated | ^0.46.7 | ^0.46.10 |
 | @effected/npm | dependency | updated | ^0.41.1 | ^0.41.3 |
 | @effected/runtimes | dependency | updated | ^0.25.3 | ^0.25.5 |
+| @effected/sbom | dependency | added | — | ^0.24.8 |
 | @effected/schemastore | dependency | updated | ^0.38.2 | ^0.38.4 |
 | effect | dependency | updated | 4.2.1 | 4.2.2 |

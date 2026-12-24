@@ -84,6 +84,8 @@ type SetupReport = NonNullable<RunResult["setup"]>;
 export interface SetupOutcome {
 	/** What was set up, for the result. */
 	readonly report: SetupReport;
+	/** The runtimes installed, in plan order: packing runs `npm` with them. */
+	readonly runtimes: ReadonlyArray<InstalledRuntime>;
 	/** Directories to put in front of a command's `PATH`, first wins: the package manager's, then each runtime's in plan order, then each tool's in the order of the plan's list. */
 	readonly pathPrepends: ReadonlyArray<string>;
 	/**
@@ -520,6 +522,7 @@ export const runSetup = (
 		}
 		return {
 			report: reportOf(installed, manager, finishedInstall, tools),
+			runtimes: installed,
 			pathPrepends: withTools(tools.flatMap(pathsOfTool)),
 			environment,
 		};

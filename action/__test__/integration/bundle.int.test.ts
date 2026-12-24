@@ -2470,6 +2470,9 @@ describe("dist/ carries no heavy engine", () => {
 	// `src/`, the tests or `lib/` imports it. `unit/structure.test.ts` separately
 	// guards that `src/` itself never imports `@effected/github` or octokit.
 	const engines = ["ajv", "@azure", "sigstore", "octokit"];
+	// Not the engine: the pattern by which the kit's `PackagePublish`, which `main` packs with, reads the address of a
+	// provenance statement out of what npm printed. This one literal is set aside; any other mention still fails.
+	const PROVENANCE_ADDRESS = "search\\.sigstore\\.dev";
 
 	it("scans real bundle content (the control)", () => {
 		// Without this, an empty or unreadable file would pass every absence
@@ -2482,7 +2485,11 @@ describe("dist/ carries no heavy engine", () => {
 	for (const needle of engines) {
 		it(`contains no ${needle}`, () => {
 			for (const { file, source } of bundles) {
-				assert.notInclude(source.toLowerCase(), needle, `${needle} reached dist/${file}`);
+				assert.notInclude(
+					source.replaceAll(PROVENANCE_ADDRESS, "").toLowerCase(),
+					needle,
+					`${needle} reached dist/${file}`,
+				);
 			}
 		});
 	}

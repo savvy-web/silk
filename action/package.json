@@ -31,7 +31,9 @@
 		"@effected/jsonc": "catalog:effected",
 		"@effected/npm": "catalog:effected",
 		"@effected/runtimes": "catalog:effected",
+		"@effected/sbom": "catalog:effected",
 		"@effected/schemastore": "catalog:effected",
+		"@savvy-web/silk-core": "workspace:*",
 		"effect": "catalog:effected"
 	},
 	"devDependencies": {
@@ -39,8 +41,7 @@
 		"@effected/github": "catalog:effected",
 		"@effected/memfs": "catalog:effected",
 		"@effected/plugin": "catalog:effected:exact",
-		"@effected/yaml": "catalog:effected",
-		"@savvy-web/silk-core": "workspace:*"
+		"@effected/yaml": "catalog:effected"
 	},
 	"engines": {
 		"node": ">=24.11.0"

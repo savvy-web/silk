@@ -21,6 +21,7 @@ import {
 	ToolInstaller,
 	ToolInstallerError,
 } from "@effected/github-actions";
+import { NpmRegistry } from "@effected/npm";
 import { RuntimeDistribution } from "@effected/runtimes/distribution";
 import { Cause, Effect, Exit, FileSystem, Layer, Option, Redacted, Result, Schema } from "effect";
 import type { HttpClient } from "effect/http";
@@ -51,7 +52,7 @@ import {
 	SetupPackageManager,
 	SetupRuntime,
 } from "../../src/contract/setup.js";
-import { PublishUnsupportedError, RunFailedError, makeProgram } from "../../src/program.js";
+import { PackFailedError, PublishUnsupportedError, RunFailedError, makeProgram } from "../../src/program.js";
 import { BuildCache } from "../../src/setup/build-cache.js";
 import { DependencyCache, DependencyCacheState } from "../../src/setup/dependency-cache.js";
 import { STATE_KEYS } from "../../src/state.js";
@@ -76,6 +77,8 @@ import {
 	recordingManagerInstaller,
 	stageManager,
 } from "../utils/package-manager.js";
+import type { BuiltPackage } from "../utils/packing.js";
+import { NPM, stageNpm, writeBuild } from "../utils/packing.js";
 import { makeRepository } from "../utils/repository.js";
 import type { ProvisionCall, ProvisionFileCall } from "../utils/runtimes.js";
 import {
@@ -237,6 +240,7 @@ const runProgram = (arrangement: Arrangement) =>
 					| DependencyCache
 					| BuildCache
 					| Artifact
+					| NpmRegistry
 				> =>
 					Layer.mergeAll(
 						observed(planSourceLayer(arrangement.plan)),
@@ -247,6 +251,7 @@ const runProgram = (arrangement: Arrangement) =>
 						arrangement.dependencyCache ?? DependencyCache.layerTest(),
 						arrangement.buildCache ?? BuildCache.layerTest(),
 						arrangement.artifact ?? Artifact.layerTest(),
+						NpmRegistry.layerTest(),
 					),
 			);
 			const exit = yield* Effect.exit(
@@ -297,6 +302,7 @@ const resultPayload = (recording: ActionOutputsRecording, index = -1) => {
 			readonly tools?: ReadonlyArray<{ readonly kind: string; readonly version: string; readonly source?: string }>;
 		};
 		readonly operations: ReadonlyArray<{ readonly id: string; readonly conclusion: string }>;
+		readonly packages?: ReadonlyArray<Record<string, string>>;
 	};
 };
 
@@ -2350,12 +2356,16 @@ describe("artifacts", () => {
 			readonly supplied?: Record<string, string>;
 			readonly runner?: Record<string, string>;
 			readonly commands?: Array<ChildProcess.Command>;
+			readonly managerInstaller?: Layer.Layer<PackageManagerInstaller>;
+			/** A prod build left in the repository, uncommitted. */
+			readonly built?: ReadonlyArray<BuiltPackage>;
 		} = {},
 	) =>
 		Effect.scoped(
 			Effect.gen(function* () {
 				const fs = yield* FileSystem.FileSystem;
 				const repository = yield* makeRepository("printf 'one\\n' > kept");
+				if (extra.built !== undefined) yield* writeBuild(repository.workspace, extra.built);
 				const upload = extra.upload ?? recordingArtifact();
 				const run = yield* runProgram({
 					plan: new Plan({
@@ -2375,6 +2385,7 @@ describe("artifacts", () => {
 					...(extra.supplied === undefined ? {} : { supplied: extra.supplied }),
 					...(extra.runner === undefined ? {} : { runner: extra.runner }),
 					...(extra.commands === undefined ? {} : { commands: extra.commands }),
+					...(extra.managerInstaller === undefined ? {} : { managerInstaller: extra.managerInstaller }),
 				});
 				const uploadedDirectories = yield* Effect.forEach(upload.uploads, (call) => fs.exists(call.rootDirectory));
 				return { ...run, upload, repository, uploadedDirectories };
@@ -2422,34 +2433,6 @@ describe("artifacts", () => {
 			assert.strictEqual(before.at(-2), "failure");
 			assert.include(run.groups, "Artifacts");
 		}),
-	);
-
-	// A placeholder until the action packs.
-	it.live("fails the artifacts phase of a packages source, inline or dispatched, and uploads nothing", () =>
-		Effect.gen(function* () {
-			const packed = new PlanArtifact({
-				name: "release",
-				retentionDays: 1,
-				source: new PackagesSource({
-					kind: "packages",
-					npm: { version: "11.6.2", integrity: `sha512.${"a".repeat(128)}` },
-					packages: [{ name: "okfit", version: "1.0.0", path: "." }],
-				}),
-			});
-			// A packages source needs the node runtime, so one is staged for setup to find.
-			const staged = yield* stageRuntime("node", versionScript("node", "22.11.0"));
-			for (const supplied of [WITH_TOKEN, { ...DISPATCHED, token: "t" }]) {
-				const run = yield* runInRepository("true", {
-					artifacts: [packed],
-					setup: SETUP_NODE,
-					installer: recordingInstaller([], () => staged),
-					supplied,
-				});
-				const error = assertFailed(run);
-				assert.strictEqual(error.reason, "unsupported", error.message);
-				assert.deepStrictEqual(run.upload.uploads, []);
-			}
-		}).pipe(Effect.provide(NodeServices.layer)),
 	);
 
 	it.live("skips the phase for a plan with no artifacts", () =>
@@ -2539,6 +2522,87 @@ describe("artifacts", () => {
 				["first-2", "second-2"],
 			);
 		}),
+	);
+
+	/** A node runtime that answers its version and otherwise is the node running this suite, so the fake npm runs. */
+	const PACKING_NODE = `#!/bin/sh
+if [ "$1" = "--version" ]; then echo v22.11.0; exit 0; fi
+exec '${process.execPath}' "$@"
+`;
+
+	/** A run of a plan that packs `okfit`, which the operation builds nothing of: the build is already on disk. */
+	const packingRun = (supplied: Record<string, string>, built: Partial<BuiltPackage> = {}) =>
+		Effect.gen(function* () {
+			const staged = yield* stageRuntime("node", PACKING_NODE);
+			const npm = yield* stageNpm;
+			return yield* runInRepository("true", {
+				artifacts: [
+					new PlanArtifact({
+						name: "release",
+						retentionDays: 1,
+						source: new PackagesSource({
+							kind: "packages",
+							npm: NPM,
+							packages: [{ name: "okfit", version: "1.0.0", path: "packages/okfit" }],
+						}),
+					}),
+				],
+				setup: SETUP_NODE,
+				installer: recordingInstaller([], () => staged),
+				managerInstaller: npm.layer,
+				built: [{ path: "packages/okfit", name: "okfit", version: "1.0.0", ...built }],
+				supplied,
+			});
+		}).pipe(Effect.provide(NodeServices.layer));
+
+	it.live("packs what the plan lists, uploads the files and their index and says so in the result", () =>
+		Effect.scoped(
+			Effect.gen(function* () {
+				const run = yield* packingRun(WITH_TOKEN);
+				assert.isTrue(Exit.isSuccess(run.exit), Exit.isFailure(run.exit) ? Cause.pretty(run.exit.cause) : "");
+				assert.deepStrictEqual(
+					run.upload.uploads.map((call) => call.name),
+					["release-2", "release-index-2"],
+				);
+				assert.deepStrictEqual(
+					resultPayload(run.outputs).artifacts?.map((entry) => entry.name),
+					["release-2", "release-index-2"],
+				);
+				assert.deepStrictEqual(resultPayload(run.outputs).packages, [
+					{ name: "okfit", version: "1.0.0", conclusion: "packed" },
+				]);
+				assert.strictEqual(conclusionOutput(run.outputs), "success");
+				assert.strictEqual(phaseSummary(run.outputs).at(-1), "artifacts:success");
+			}),
+		).pipe(Effect.provide(NodeServices.layer)),
+	);
+
+	it.live("answers a package that is not packed: the job fails for an inline plan and not for a dispatched one", () =>
+		Effect.scoped(
+			Effect.gen(function* () {
+				for (const supplied of [WITH_TOKEN, { ...DISPATCHED, token: "t" }]) {
+					const run = yield* packingRun(supplied, { targets: null });
+					if (supplied === WITH_TOKEN) {
+						const error = failureOf(run.exit);
+						assert.instanceOf(error, PackFailedError);
+						assert.include((error as PackFailedError).message, "okfit (not-built)");
+					} else {
+						assert.isTrue(Exit.isSuccess(run.exit), Exit.isFailure(run.exit) ? Cause.pretty(run.exit.cause) : "");
+						assert.isTrue(run.lines.some((line) => line.message.includes("The job does not fail")));
+					}
+					assert.deepStrictEqual(run.upload.uploads, []);
+					assert.strictEqual(conclusionOutput(run.outputs), "failure");
+					assert.strictEqual(phaseSummary(run.outputs).at(-1), "artifacts:failure");
+					assert.isUndefined(resultPayload(run.outputs).artifacts);
+					assert.deepStrictEqual(resultPayload(run.outputs).packages, [
+						{ name: "okfit", version: "1.0.0", conclusion: "failed", reason: "not-built" },
+					]);
+					const finished = run.events.find((event) => event.type === "run-finished");
+					assert.isTrue(finished?.type === "run-finished");
+					if (finished?.type === "run-finished") assert.strictEqual(finished.result.conclusion, "failure");
+				}
+			}),
+		).pipe(Effect.provide(NodeServices.layer)),
 	);
 
 	it.live("runs git without the action's own variables", () =>

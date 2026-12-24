@@ -254,6 +254,9 @@ catalogs:
     '@effected/runtimes':
       specifier: ^0.25.5
       version: 0.25.5
+    '@effected/sbom':
+      specifier: ^0.24.8
+      version: 0.24.8
     '@effected/schemastore':
       specifier: ^0.38.4
       version: 0.38.4
@@ -509,9 +512,15 @@ importers:
       '@effected/runtimes':
         specifier: catalog:effected
         version: 0.25.5(effect@4.2.2)
+      '@effected/sbom':
+        specifier: catalog:effected
+        version: 0.24.8(@effect/platform-node@4.2.2(effect@4.2.2)(redis@6.4.0))(effect@4.2.2)(supports-color@8.1.1)
       '@effected/schemastore':
         specifier: catalog:effected
         version: 0.38.4(effect@4.2.2)
+      '@savvy-web/silk-core':
+        specifier: workspace:*
+        version: link:../packages/core
       effect:
         specifier: catalog:effected
         version: 4.2.2
@@ -531,9 +540,6 @@ importers:
       '@effected/yaml':
         specifier: catalog:effected
         version: 0.34.2(effect@4.2.2)
-      '@savvy-web/silk-core':
-        specifier: workspace:*
-        version: link:../packages/core
 
   e2e/silk:
     devDependencies:

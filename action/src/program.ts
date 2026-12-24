@@ -27,6 +27,7 @@ import type {
 	ToolInstaller,
 } from "@effected/github-actions";
 import { ActionEnvironment, ActionLogger, ActionOutputs, ActionState } from "@effected/github-actions";
+import type { NpmRegistry } from "@effected/npm";
 import type { Config, FileSystem, Layer, Path } from "effect";
 import { Clock, Data, Effect, Option, Redacted, Result } from "effect";
 import type { Digest } from "effect/crypto";
@@ -41,6 +42,8 @@ import { PhaseResult, emptyResult } from "./contract/result.js";
 import {
 	formatCheckedOut,
 	formatDecodedInputs,
+	formatPackingFailed,
+	formatPackingReported,
 	formatPlanResolved,
 	formatPublishUnsupported,
 	formatRunFailed,
@@ -58,6 +61,7 @@ import type { BuildCache } from "./setup/build-cache.js";
 import type { DependencyCache } from "./setup/dependency-cache.js";
 import { turboEnvironment } from "./setup/turbo.js";
 import { STATE_KEYS, StartTimeState } from "./state.js";
+import type { ArtifactsContext } from "./steps/artifacts.js";
 import { runArtifacts } from "./steps/artifacts.js";
 import type { CheckoutStepError } from "./steps/checkout.js";
 import { runCheckout } from "./steps/checkout.js";
@@ -81,6 +85,17 @@ import { detectHost, runSetup } from "./steps/setup.js";
  * not listed.
  */
 export class RunFailedError extends Data.TaggedError("RunFailedError")<{
+	readonly failed: ReadonlyArray<string>;
+	readonly message: string;
+}> {}
+
+/**
+ * Raised when an inline plan's packages were not all packed, so nothing was uploaded.
+ *
+ * @remarks
+ * As {@link RunFailedError}: a dispatched plan never raises it, since its bot reads the outcomes.
+ */
+export class PackFailedError extends Data.TaggedError("PackFailedError")<{
 	readonly failed: ReadonlyArray<string>;
 	readonly message: string;
 }> {}
@@ -115,12 +130,14 @@ type ProgramError =
 	| UnsupportedRunnerError
 	| ArtifactStepError
 	| PublishUnsupportedError
+	| PackFailedError
 	| RunFailedError;
 
 /** What a run with no setup hands the operations: nothing in front of `PATH` and nothing added to the environment. */
 const NO_SETUP: {
 	readonly pathPrepends: ReadonlyArray<string>;
 	readonly setupEnvironment: Readonly<Record<string, string>>;
+	readonly setup?: NonNullable<ArtifactsContext["setup"]>;
 } = { pathPrepends: [], setupEnvironment: {} };
 
 /** A phase that ended the run: the state to publish and the error that fails the job. */
@@ -162,6 +179,7 @@ const runPhases = (
 	| UnsupportedRunnerError
 	| ArtifactStepError
 	| PublishUnsupportedError
+	| PackFailedError
 	| RunFailedError,
 	| RuntimeServices
 	| PlanSource
@@ -172,6 +190,7 @@ const runPhases = (
 	| DependencyCache
 	| BuildCache
 	| Artifact
+	| NpmRegistry
 > =>
 	Effect.gen(function* () {
 		const logger = yield* ActionLogger;
@@ -332,7 +351,7 @@ const runPhases = (
 								turboEnvironment: turbo,
 							});
 							yield* Effect.logInfo(formatSetUp(outcome.report));
-							return outcome;
+							return { ...outcome, host };
 						}),
 					),
 				);
@@ -340,10 +359,16 @@ const runPhases = (
 					const error = attempt.outcome.failure;
 					return stop({ ...from, setup: error.report }, attempt.phase("failure"), error);
 				}
-				const { report: finished, pathPrepends, environment: setupEnvironment } = attempt.outcome.success;
+				const {
+					report: finished,
+					pathPrepends,
+					environment: setupEnvironment,
+					host,
+					runtimes,
+				} = attempt.outcome.success;
 				const next: RunState = { ...withPhase(from, attempt.phase("success")), setup: finished };
 				yield* interim(next);
-				return Result.succeed({ state: next, pathPrepends, setupEnvironment });
+				return Result.succeed({ state: next, pathPrepends, setupEnvironment, setup: { host, runtimes } });
 			});
 		const setUp = yield* setupPhase(checkedOut.success);
 		if (Result.isFailure(setUp)) {
@@ -394,34 +419,55 @@ const runPhases = (
 				yield* interim(from);
 				const attempt = yield* timedPhase(
 					"artifacts",
-					logger.group("Artifacts", runArtifacts(plan.artifacts, { ...context, commit })),
+					logger.group(
+						"Artifacts",
+						runArtifacts(plan.artifacts, {
+							...context,
+							commit,
+							...(setup === undefined ? {} : { setup }),
+						}),
+					),
 				);
-				const uploaded = Result.isSuccess(attempt.outcome) ? attempt.outcome.success : attempt.outcome.failure.uploaded;
+				// A success and a failure both say what was uploaded and, once packed, what became of each package.
+				const { uploaded, packages } = Result.merge(attempt.outcome);
+				const unpacked = packages?.some((outcome) => outcome.conclusion === "failed") === true;
 				const next: RunState = {
-					...withPhase(from, attempt.phase(Result.isSuccess(attempt.outcome) ? "success" : "failure")),
+					...withPhase(from, attempt.phase(Result.isSuccess(attempt.outcome) && !unpacked ? "success" : "failure")),
 					...(uploaded === undefined || uploaded.length === 0 ? {} : { artifacts: uploaded }),
+					...(packages === undefined ? {} : { packages }),
 				};
 				return Result.isSuccess(attempt.outcome)
 					? Result.succeed(next)
 					: Result.fail({ state: next, error: attempt.outcome.failure });
 			});
+		const { setup } = setUp.success;
 		const uploadedArtifacts = yield* artifactsPhase(ended);
 		// A failed upload fails a dispatched plan's job too: the run did not finish, and the bot retries the executor.
 		if (Result.isFailure(uploadedArtifacts)) {
 			return yield* finish(uploadedArtifacts.failure.state, announce, uploadedArtifacts.failure.error);
 		}
 		const done = uploadedArtifacts.success;
-		// A dispatched plan's verdict is the bot's: operations that ran and failed are reported, not a failed job
-		// (savvy-web/systems#977). An inline plan has no one else to tell, so its job is the verdict.
-		if (failed.length > 0 && inputs.plan._tag === "Remote") {
+		const unpacked = (done.packages ?? []).filter((outcome) => outcome.conclusion === "failed");
+		// A dispatched plan's verdict is the bot's: operations that ran and failed, and packages that were not packed,
+		// are reported, not a failed job (savvy-web/systems#977). An inline plan has no one else to tell, so its job is
+		// the verdict.
+		if (inputs.plan._tag === "Remote" && (failed.length > 0 || unpacked.length > 0)) {
 			yield* finish<never>(done, announce);
-			return yield* Effect.logInfo(formatRunFailedReported(failed));
+			// Never both: artifacts are made only when every operation succeeded.
+			return yield* Effect.logInfo(
+				failed.length > 0 ? formatRunFailedReported(failed) : formatPackingReported(unpacked),
+			);
 		}
-		return yield* finish(
-			done,
-			announce,
-			failed.length === 0 ? undefined : new RunFailedError({ failed, message: formatRunFailed(failed) }),
-		);
+		const failure =
+			failed.length > 0
+				? new RunFailedError({ failed, message: formatRunFailed(failed) })
+				: unpacked.length > 0
+					? new PackFailedError({
+							failed: unpacked.map((outcome) => outcome.name),
+							message: formatPackingFailed(unpacked),
+						})
+					: undefined;
+		return yield* finish(done, announce, failure);
 	});
 
 /**
@@ -462,7 +508,8 @@ export const makeProgram = <R>(
 		| PackageManagerInstaller
 		| DependencyCache
 		| BuildCache
-		| Artifact,
+		| Artifact
+		| NpmRegistry,
 		never,
 		R
 	>,

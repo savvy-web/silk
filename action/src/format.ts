@@ -279,9 +279,59 @@ export const formatRunAttemptUnread = (): string =>
 export const formatWriteFailed = (): string =>
 	"The changes document could not be written under the runner's temp directory.";
 
-/** An artifact of a source this build of the action cannot make. */
-export const formatSourceUnsupported = (name: string, kind: string): string =>
-	`Cannot upload the artifact ${name}: this version of the action does not make artifacts of source ${kind}.`;
+/** Packing has nowhere to work: a directory or a file under the runner's temp directory could not be made. */
+export const formatPackingUnwritable = (): string =>
+	"The packages could not be packed: a file could not be made under the runner's temp directory.";
+
+/** The npm the plan pins could not be installed; `message` is the installer's sentence. */
+export const formatPinnedNpmUnavailable = (message: string): string => `The packages could not be packed. ${message}`;
+
+/** An artifact of source packages in a run that set nothing up: the plan's decoder refuses such a plan. */
+export const formatPackingUnprepared = (): string => "The packages could not be packed: setup installed no runtime.";
+
+/** A packed package. */
+export const formatPackagePacked = (
+	name: string,
+	version: string,
+	files: ReadonlyArray<{ readonly size: number }>,
+): string =>
+	`Packed ${name}@${version}: ${files.length} files, ${files.reduce((total, file) => total + file.size, 0)} bytes`;
+
+/** A package that was not packed. */
+export const formatPackageNotPacked = (name: string, version: string, reason: string): string =>
+	`Not packed: ${name}@${version}: ${reason}`;
+
+/** What npm printed when it could not pack. It goes to the log, which the runner neutralizes, and nowhere else. */
+export const formatNpmOutput = (name: string, output: string): string => `npm could not pack ${name}:\n${output}`;
+
+/** What stopped one package from being packed, beyond its closed reason. */
+export const formatPackingError = (name: string, detail: string): string => `Cannot pack ${name}: ${detail}`;
+
+/** A documentation bundle whose manifest is not a JSON object, so it gets no pointer to the SBOM. */
+export const formatDocumentationUnpointed = (name: string): string =>
+	`The documentation bundle's manifest of ${name} could not be read, so it does not point at the SBOM.`;
+
+/** A dry run uploads nothing. */
+export const formatDryRun = (packages: number): string =>
+	`Dry run: ${packages} ${packages === 1 ? "package" : "packages"} packed and checked, nothing uploaded`;
+
+/** A packed release uploads nothing when a package of it failed. */
+export const formatPackingFailed = (
+	failed: ReadonlyArray<{ readonly name: string; readonly reason?: string }>,
+): string =>
+	`Packages not packed: ${failed.map(({ name, reason }) => `${name} (${reason})`).join(", ")}. Nothing was uploaded`;
+
+/**
+ * The line a dispatched plan's run logs when a package failed: as for operations, the job does not fail.
+ */
+export const formatPackingReported = (
+	failed: ReadonlyArray<{ readonly name: string; readonly reason?: string }>,
+): string =>
+	`${formatPackingFailed(failed)}. The job does not fail: the plan was dispatched, and the verdict is reported to the bot in the result and the run-finished event.`;
+
+/** The line logged for the uploaded files of a packed release. */
+export const formatPackagesUploaded = (name: string, files: number, bytes: number): string =>
+	`Uploaded the artifact ${name}: ${files} ${files === 1 ? "file" : "files"}, ${bytes} bytes`;
 
 /** A plan with `publish`, which this build of the action cannot run. */
 export const formatPublishUnsupported = (): string =>
@@ -323,8 +373,8 @@ export const operationLine = (result: OperationResult, name: string): string =>
 export const formatSummaryDegraded = (message: string): string => `Job summary degraded to a warning: ${message}`;
 
 /**
- * The run summary: a heading with the run's conclusion and, when any
- * operation ran or was skipped, a table with one row per operation.
+ * The run summary: a heading with the run's conclusion, a table of the packages that were not packed, each with its
+ * reason, when there are any, and, when any operation ran or was skipped, a table with one row per operation.
  *
  * @remarks
  * `names` maps an operation id to its display name; an id with no entry is
@@ -335,8 +385,18 @@ export const formatSummaryDegraded = (message: string): string => `Job summary d
  */
 export const buildRunSummary = (result: RunResult, names: Readonly<Record<string, string>>): string => {
 	const heading = GitHubMarkdown.heading(`Silk: ${result.conclusion}`);
+	const unpacked = (result.packages ?? []).filter((each) => each.conclusion === "failed");
+	const failures =
+		unpacked.length === 0
+			? []
+			: [
+					GitHubMarkdown.table(
+						["Package", "Version", "Not packed"],
+						unpacked.map((each) => [GitHubMarkdown.code(each.name), each.version, each.reason ?? ""]),
+					),
+				];
 	if (result.operations.length === 0) {
-		return heading;
+		return [heading, ...failures].join("\n\n");
 	}
 	const rows = result.operations.map((operation) => [
 		GitHubMarkdown.code(names[operation.id] ?? operation.id),
@@ -344,7 +404,9 @@ export const buildRunSummary = (result: RunResult, names: Readonly<Record<string
 		operation.exitCode === undefined ? "" : String(operation.exitCode),
 		formatDuration(operation.durationMs),
 	]);
-	return [heading, GitHubMarkdown.table(["Operation", "Conclusion", "Exit", "Duration"], rows)].join("\n\n");
+	return [heading, ...failures, GitHubMarkdown.table(["Operation", "Conclusion", "Exit", "Duration"], rows)].join(
+		"\n\n",
+	);
 };
 
 /** The most paths a plan failure lists; the rest are counted. */

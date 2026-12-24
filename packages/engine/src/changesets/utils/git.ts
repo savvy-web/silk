@@ -14,7 +14,7 @@ import { Effect, Option } from "effect";
 import { GitError } from "../errors.js";
 
 /** The `Git` members the base-ref resolver reads. */
-type BaseRefReads = Pick<GitShape, "refExists" | "aheadBehind" | "configGet">;
+type BaseRefReads = Pick<GitShape, "refExists" | "isAncestor" | "configGet">;
 
 /**
  * Resolve the ref to merge-base against for a base branch name: the
@@ -53,10 +53,7 @@ export function resolveBaseRef(git: BaseRefReads, cwd: string, base: string): Ef
 		const localRef = `refs/heads/${base}`;
 		if (!(yield* git.refExists(cwd, localRef))) return remoteRef;
 
-		// `ahead` counts commits on the local branch that the remote-tracking
-		// ref lacks: zero means local is an ancestor of (or equal to) it.
-		const { ahead } = yield* git.aheadBehind(cwd, localRef, remoteRef);
-		return ahead === 0 ? remoteRef : base;
+		return (yield* git.isAncestor(cwd, localRef, remoteRef)) ? remoteRef : base;
 	}).pipe(Effect.catch(() => Effect.succeed(base)));
 }
 

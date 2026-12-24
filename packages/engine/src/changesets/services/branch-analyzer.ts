@@ -210,7 +210,7 @@ function toFileStatus(status: NameStatusEntry["status"]): FileStatus {
  */
 type GitReads = Pick<
 	GitShape,
-	"defaultBranch" | "mergeBase" | "nameStatus" | "untrackedFiles" | "refExists" | "aheadBehind" | "configGet"
+	"defaultBranch" | "mergeBase" | "nameStatus" | "untrackedFiles" | "refExists" | "isAncestor" | "configGet"
 >;
 
 /**

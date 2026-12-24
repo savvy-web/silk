@@ -1,11 +1,12 @@
 # The contract
 
-Four JSON documents cross this action's boundary:
+Five JSON documents cross this action's boundary:
 
 - the **plan** the bot sends,
 - the **events** the action posts back while the plan runs,
 - the **result** of the run, which is also the `result` output and the body of the last event,
-- the **changes** document, which holds what the run changed and is uploaded as an artifact when the plan asks for one.
+- the **changes** document, which holds what the run changed and is uploaded as an artifact when the plan asks for one,
+- the **packages** index, which names the packed files of a release and is uploaded as an artifact of its own.
 
 Each is an Effect Schema in `src/contract/`, published as a JSON Schema document under `schemas/`. This page says what is in them, where the documents live, what the bot must serve, and how the contract changes. The contract is not versioned yet: every document is labelled `6.0` and changes in place (see [Versioning](#versioning)).
 
@@ -13,14 +14,15 @@ Each is an Effect Schema in `src/contract/`, published as a JSON Schema document
 
 | Path | Role |
 | --- | --- |
-| `src/contract/identity.ts` | `PlanIdentity`, `ActionIdentity`, `ChangesIdentity` and `ConfigIdentity` (each a `HostedSchema`: where the document lives and its label), and `PLAN_VERSION`. |
+| `src/contract/identity.ts` | `PlanIdentity`, `ActionIdentity`, `ChangesIdentity`, `ConfigIdentity` and `PackagesIdentity` (each a `HostedSchema`: where the document lives and its label), and `PLAN_VERSION`. |
 | `src/contract/plan.ts` | `Plan`, and `decodePlan`, the strict decoder. |
 | `src/contract/setup.ts` | The `setup` and `cache` sections of a plan, and the patterns the result reuses. |
 | `src/contract/event.ts` | `EventEnvelope`. |
 | `src/contract/result.ts` | `RunResult`, and `emptyResult`, the baseline that says nothing ran. |
 | `src/contract/changes.ts` | `ChangesDocument`, the file name `changes.json` and the limits on the document. |
+| `src/contract/packages.ts` | `PackagesDocument`, the file name `packages.json`, and the package and target shapes a publish plan shares with it. |
 | `schemastore.config.ts` | The config `effected schema` reads: one entry per document, each `hosted` by its identity. The action document is the union of `EventEnvelope` and `RunResult`; the config document is `SilkConfig` from `@savvy-web/silk-core`. |
-| `schemas/6.0/` | The committed documents: `plan.json`, `action.json`, `changes.json` and `config.json`. Generated; never hand-edited. |
+| `schemas/6.0/` | The committed documents: `plan.json`, `action.json`, `changes.json`, `packages.json` and `config.json`. Generated; never hand-edited. |
 
 ## Where a payload names its document
 
@@ -30,10 +32,11 @@ Every payload carries `$schema`, the URL of the document that validates it. Ever
 https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json
 https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/action.json
 https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/changes.json
+https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/packages.json
 https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/config.json
 ```
 
-`plan.json` validates a plan. `action.json` validates what the action sends: an event, or the run result (both stamp the same `$schema`, and the `run-finished` event carries the result inside it). `config.json` validates a repository's `.config/silk.toml`. `changes.json` validates the document in an artifact of the run. The action reads a plan that names the plan document above and no other, and everything it sends names the action document above.
+`plan.json` validates a plan. `action.json` validates what the action sends: an event, or the run result (both stamp the same `$schema`, and the `run-finished` event carries the result inside it). `config.json` validates a repository's `.config/silk.toml`. `changes.json` and `packages.json` validate the documents in artifacts of a run. The action reads a plan that names the plan document above and no other, and everything it sends names the action document above.
 
 Each identity is declared once and read twice. The payload asserts the identity's `$id` as `$schema`, as a literal, so a payload can only name the document that validates it. `schemastore.config.ts` hands the same value to the schema command as `hosted`. The document's `$id`, its path (`schemas/<version>/<name>.json`) and the URL in every payload derive from that one value.
 
@@ -78,6 +81,7 @@ Documents are closed: `additionalProperties` is `false` on every object, so a pa
 | `failFast` | no | Default `false`: every operation runs even after an earlier one failed. `true`: the rest are reported `skipped`. |
 | `operations` | yes | An ordered list, possibly empty. Ids are unique within the plan. |
 | `artifacts` | no | 1 to 10 artifacts to upload after the operations. See [Artifacts](#artifacts). Needs `checkout`. |
+| `publish` | no | Publishes the files an earlier run packed. Such a plan runs no command. See [Publishing a release](#publishing-a-release). |
 
 The only operation kind in version 1 is `run`:
 
@@ -547,7 +551,7 @@ A warning names the tool, the operation (restore or save), the reason and the HT
 
 ## Artifacts
 
-A plan can ask the action to upload what the run changed, so that a bot can turn it into a commit:
+A plan can ask the action to upload what the run changed, so that a bot can turn it into a commit, or the packed packages of a release, so that a later run can publish them. This section covers what both share and the changes. [Packing a release](#packing-a-release) covers the packages.
 
 ```json
 {
@@ -561,13 +565,13 @@ A plan can ask the action to upload what the run changed, so that a bot can turn
 | `artifacts` | no | 1 to 10 entries. Absent means nothing is uploaded. |
 | `artifacts[].name` | yes | Matches `^[a-z0-9][a-z0-9-]{0,63}$`. Unique within the plan. |
 | `artifacts[].retentionDays` | yes | An integer from 1 to 90. |
-| `artifacts[].source` | yes | `{ "kind": "changes" }`, the only source. A plan with it needs `checkout`. |
+| `artifacts[].source` | yes | `{ "kind": "changes" }`, or a source of kind `packages` (see [Packing a release](#packing-a-release)). A plan with either needs `checkout`. |
 
 ### When it runs
 
 The `artifacts` phase runs after the operations, and only when every operation concluded `success`. With a failed, timed out or skipped operation the phase is skipped, the log says so and nothing is uploaded.
 
-The changes are collected once. Each entry uploads the same document under `<name>-<run attempt>`, so a re-run does not collide with the first attempt's artifact. The artifact holds one file, `changes.json`. The upload uses the runner's artifact service, which is reachable only from a `uses:` step, and needs no job permission.
+The changes are collected once. Each entry of source `changes` uploads the same document under `<name>-<run attempt>`, so a re-run does not collide with the first attempt's artifact. The artifact holds one file, `changes.json`. The upload uses the runner's artifact service, which is reachable only from a `uses:` step, and needs no job permission.
 
 ### The changes document
 
@@ -626,11 +630,11 @@ The action does not repair or leave out what it cannot say exactly. It fails the
 | `Cannot upload the artifacts: GITHUB_RUN_ATTEMPT could not be read.` | As it says. |
 | `Cannot upload the artifact <name>: <reason> (status <n>).` | The upload failed. The reason is one of the kit's fixed words, and the status is there when the service answered one. |
 
-A failed phase fails the job, a dispatched plan's too. The result has `artifacts: failure` in `phases`, `conclusion` `failure` and, in `artifacts`, the entries that were uploaded before the failure. `run-finished` is still sent. The message is in the log, not in the result or an event.
+A phase that fails with one of these messages fails the job, a dispatched plan's too. The result has `artifacts: failure` in `phases`, `conclusion` `failure` and, in `artifacts`, the entries that were uploaded before the failure. `run-finished` is still sent. The message is in the log, not in the result or an event.
 
 ### What the result says
 
-`artifacts` in the run result lists what was uploaded: `name` (with the attempt), `id` (GitHub's id of the artifact), `digest` (the SHA-256 of `changes.json`, 64 lower-case hex characters) and `size` (its bytes, not the stored archive's). It never holds the content.
+`artifacts` in the run result lists what was uploaded. For a `changes` artifact it has `name` (with the attempt), `id` (GitHub's id of the artifact), `digest` (the SHA-256 of `changes.json`, 64 lower-case hex characters) and `size` (its bytes, not the stored archive's). It never holds the content.
 
 ### What a bot must check
 
@@ -648,6 +652,229 @@ The action does not commit anything, and the result and the document are claims 
 - A file it overwrites keeps its mode, `100644` or `100755`, and a new file is `100644`. The content is written as it is, with no line ending or newline changed.
 
 The document holds file content, so it can hold a secret a command wrote into a file. The runner's log masks do not apply to an artifact, and whoever can read the repository's artifacts can read it.
+
+## Packing a release
+
+An artifact of source `packages` packs the packages of a release, and uploads the files and an index of them. Nothing is published. The build is the plan's: the operations build the packages, and the packing runs after them, in the `artifacts` phase, only when every operation succeeded.
+
+```json
+{
+  "name": "release",
+  "retentionDays": 7,
+  "source": {
+    "kind": "packages",
+    "npm": { "version": "11.6.2", "integrity": "sha512.<128 hex characters>" },
+    "packages": [{ "name": "@example/cli", "version": "1.4.0", "path": "packages/cli" }]
+  }
+}
+```
+
+| Field | Required | Rule |
+| --- | --- | --- |
+| `source.kind` | yes | `packages`. |
+| `source.npm` | yes | The npm that packs: an exact `version`, major 11 or later, and its `integrity` in the form of `setup.packageManager.integrity`. It is installed for the packing and runs with no `package.json` or `.npmrc` of the repository. |
+| `source.packages` | yes | 1 to 100 entries, a name once. |
+| `source.packages[].name` | yes | The npm package name. |
+| `source.packages[].version` | yes | An exact `major.minor.patch`. A pre-release is refused. |
+| `source.packages[].path` | yes | The package's directory relative to the workspace, or `.`. |
+| `source.dryRun` | no | Only `true`. Everything is packed and checked, and nothing is uploaded. |
+
+The plan needs `checkout` and `setup.runtimes` with `node`. It has at most one artifact of source `packages`, its `name` is at most 58 characters, and no other artifact is named `<name>-index`.
+
+### What is read and written
+
+For each package the action reads the `package.json` in `path`, whose name and version must be the plan's, and `dist/prod/targets.json`, which the build writes. That file lists the byte groups of the package and the registries each group goes to. A registry target is taken when its `releases` channel takes the version. A group whose built `package.json` says `private: true` is left out. Each group that remains is packed once, however many registries it goes to.
+
+Each group's files share one stem, `<npm's file name without .tgz>.<group>`, such as `example-cli-1.4.0.npm`:
+
+| File | Holds | Made |
+| --- | --- | --- |
+| `<stem>.tgz` | The package, as `npm pack` makes it. This is what is published. | Always. |
+| `<stem>.sbom.json` | A CycloneDX SBOM made from the built manifest. | Always. |
+| `<stem>.api.json` | The API model, `meta/<name without scope>.api.json` of the build. | When the build made it. |
+| `<stem>.meta.tgz` | The documentation bundle: the build's `meta/` with the SBOM in it. | When the build made `meta/`. |
+
+`meta/` is the directory beside the group's own. `.meta.tgz` differs between two packs of the same build, so its digest says only which pack it came from. Do not compare it with a rebuild.
+
+A built `package.json` with `publishConfig.tag` is refused, with the reason `not-packed` and a line in the log. npm refuses to move `latest` to a lower version only when no tag is named, and a tag in the manifest names one, `latest` itself included.
+
+### The index
+
+The index is the file `packages.json`. Its `$schema` names the `packages` document.
+
+| Field | Rule |
+| --- | --- |
+| `commit` | The commit that was checked out. |
+| `packages` | 1 to 100 entries in the order to publish them, each name once. |
+| `packages[].name`, `version` | As the plan gave them. |
+| `packages[].dependsOn` | The packages of this release it depends on. Each is earlier in the list. |
+| `packages[].requires` | The packages of the same repository it depends on that are not in this release, each a `name` and `version`. |
+| `packages[].targets` | 1 to 10 entries, a registry once. Each has the `name` the package has on that registry, the `registry`, `access` (`public` or `restricted`), `provenance` (boolean), the `file` to publish, its `sha256` and its `integrity` (`sha512-...`, as a registry states it). |
+| `packages[].files` | Every file of the package: `file`, `sha256` and `size`. |
+
+A package is in `dependsOn` when the built manifest names it in `dependencies` or `optionalDependencies`. A peer dependency inside the release is added too, unless that would close a circle. `devDependencies` do not count. `requires` lists the dependencies and peer dependencies of the built manifest that are not in the release and that the source `package.json` declares with `workspace:`, at the version the install linked.
+
+The order puts every package after what it depends on, and otherwise keeps the plan's order. A circle of `dependencies` has no order, so the packages in it fail with `cycle`.
+
+### The uploads and the size
+
+Two artifacts are uploaded: `<name>-<run attempt>` with the files, and then `<name>-index-<run attempt>` with `packages.json`. `result.artifacts` has an entry for each. The `digest` of both entries is the SHA-256 of `packages.json`. The index holds the SHA-256 of every file, so one digest covers them all. The `size` of the index entry is the bytes of `packages.json`. The `size` of the files entry is the bytes of all the files together.
+
+A dry run also refuses a release whose files are more than 40,000,000 bytes together. A run that is not a dry run does not check this.
+
+### What the result says of the packages
+
+`result.packages` has one entry per package of the source, in the source's order: `name`, `version`, `conclusion` (`packed` or `failed`) and, when failed, `reason`. When any package failed, nothing of the run is uploaded, a `changes` artifact included, `artifacts` is `failure` in `phases` and `conclusion` is `failure`. A dispatched plan's job still succeeds. An inline plan's job fails. npm's own text goes to the log only.
+
+| `reason` | Meaning | Found |
+| --- | --- | --- |
+| `not-built` | `dist/prod/targets.json` or a built manifest is missing or cannot be read, a `releases` value is unknown, or a required sibling is not installed. | Every run |
+| `version-differs` | The `package.json` in `path` cannot be read or has another name or version, or a built manifest has another version. | Every run |
+| `no-target` | No registry takes the version. | Every run |
+| `not-packed` | Anything else that stopped the packing, such as `publishConfig.tag` or a failed `npm pack`. | Every run |
+| `cycle` | The package is in a circle of dependencies. | Every run |
+| `already-published` | A registry already lists the version. | Dry run |
+| `never-published` | npm's own registry does not know the name. A package's first version cannot be relied on to publish this way. | Dry run |
+| `registry-unreadable` | A registry gave no answer in three tries. It is never read as "not there". | Dry run |
+| `too-large` | The files of the release are over 40,000,000 bytes together. | Dry run |
+
+A dry run answers only with `result.packages` and the phase: there is no `artifacts` entry. Every registry is read without a token, so a package with a GitHub Packages target ends `registry-unreadable`: GitHub Packages cannot be read without one. Such a package cannot be released this way yet.
+
+A failure that is not one package's, such as the pinned npm not installing, fails the phase and the job, and is said in the log.
+
+### What a bot must check of a pack
+
+The index and the result are claims made by code that ran in the job. Before it keeps them, or asks for them to be published, a bot checks all of these.
+
+- It asked for the artifact, on the run it started for that plan. The names are `<name>-<attempt>` and `<name>-index-<attempt>`.
+- The result's `conclusion` is `success`, `artifacts` is `success` in `phases` and every entry of `packages` is `packed`. For a dry run that is all there is.
+- It downloads and unpacks no more than its own limits, whatever `size` says.
+- The index zip holds exactly `packages.json`. Its SHA-256 equals the `digest` of both entries, and it decodes strictly against its schema.
+- `commit` equals the `checkout.sha` of the plan it issued.
+- The names and versions are exactly the ones it asked for, with none missing and none added.
+- Each `registry`, the `name` on it, `access` and `provenance` are ones the bot accepts for that package. The index takes them from the build.
+- The files zip holds exactly the files of `packages[].files`, each with that size and SHA-256.
+- Each target's `file` is one of its package's files, with the same `sha256`, and its `integrity` is the SHA-512 of that file.
+
+## Publishing a release
+
+A plan with `publish` publishes the files an earlier run packed. It carries no command, and the action runs none of the plan or the repository.
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/plan.json",
+  "id": "pln_01JPUBLISH",
+  "setup": {
+    "runtimes": [{ "name": "node", "version": "24.11.0" }],
+    "packageManager": { "name": "npm", "version": "11.6.2", "integrity": "sha512.<128 hex characters>" }
+  },
+  "operations": [],
+  "publish": {
+    "artifactId": 123456789,
+    "maxBytes": 40000000,
+    "packages": [
+      {
+        "name": "@example/cli",
+        "version": "1.4.0",
+        "dependsOn": [],
+        "requires": [],
+        "targets": [
+          {
+            "name": "@example/cli",
+            "registry": "https://registry.npmjs.org/",
+            "access": "public",
+            "provenance": true,
+            "file": "example-cli-1.4.0.npm.tgz",
+            "sha256": "<64 hex characters>",
+            "integrity": "sha512-<88 base64 characters>"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+| Field | Required | Rule |
+| --- | --- | --- |
+| `publish.artifactId` | yes | GitHub's id of the artifact that holds the packed files, not of the index. |
+| `publish.maxBytes` | yes | The most the artifact's download may be, 1 to 100,000,000 bytes. |
+| `publish.packages` | yes | 1 to 100 packages in the order to publish them, as in the index without `files`. A `files` key is an unknown key and refuses the plan. Each `dependsOn` names a package before it. |
+
+A plan with `publish` has no `checkout`, `cache`, `artifacts` or `failFast`, and `operations` is empty. Its `setup` is exactly one runtime, `node`, and a `packageManager` of `npm` with an `integrity`, with no `install` and no `tools`. The phases are `plan`, `setup` and `publish`.
+
+The workflow that runs it needs `actions: read` to download the artifact and `id-token: write` to publish. [release.yml](./release.yml.md) is the workflow.
+
+### What happens
+
+The action downloads the artifact with the `token` input and checks every target's `file` against its `sha256` before it publishes anything. A download that fails, or is larger than `maxBytes`, fails the `publish` phase and the job: nothing has been published.
+
+Then each package, in the plan's order, goes to each of its registries, one at a time:
+
+1. A file that is missing or differs fails every registry of that package (`file-differs`).
+2. A package whose `dependsOn` names one that failed or was held back on any registry is not tried (`dependency-failed`).
+3. Each version in `requires` must be on the target's registry (`dependency-missing`).
+4. The registry is asked for the version. The same `integrity` means it is done. Another one, or none, fails it (`digest-differs`). No answer fails it (`registry-unreadable`).
+5. Otherwise it is published. No tag is named, so the version goes to `latest`. npm itself refuses to move `latest` to a lower version. For a registry in `identity-registries` the action checks that itself.
+
+When npm answers that the version is already published and the registry does not show it, the action waits for it. These waits share five minutes for the whole run.
+
+After the last package, the versions that a registry took and does not show yet are waited for together, for up to five minutes. Each one that shows is reported again.
+
+The credential depends on the registry. npm's own registry gets the runner's id-token request variables, for trusted publishing. A registry in `identity-registries` gets the job's identity. Any other registry gets no credential. Nothing is unpublished or overwritten.
+
+### The `identity-registries` input
+
+The workflow, not the plan, lists the registries that get the job's identity. A plan therefore cannot send that identity somewhere new. One line per registry:
+
+```yaml
+identity-registries: |
+  https://registry.savvyweb.systems/npm/~savvy/ = https://registry.savvyweb.systems
+```
+
+The line is `<registry URL> = <audience>`, split at the first `=`. The URL is `https` (plain `http` only for `localhost`, `127.0.0.1` or `[::1]`) with no user, query or fragment, and the audience has no spaces. Blank lines are skipped. A trailing slash and the case of the host do not matter. The path otherwise does: the URL must be the one the plan's target names. npm's own registry is refused, since it has trusted publishing. A registry listed twice is refused. A bad line fails the job before any work, and the message names the line number.
+
+For a listed registry the action mints the job's identity token for the audience just before it publishes, sends it as `pnpr_workload_<token>` and removes it from npm's configuration afterwards. The job needs `id-token: write`, and the registry must trust the workflow.
+
+### The outcomes
+
+`result.publish` has one entry per package and registry, in the order tried: `name` (the package's own, not the target's), `version`, `registry`, `conclusion` and, for some, `reason`. It is written when the phase ends, and it is not in an interim result.
+
+| `conclusion` | Meaning | Success |
+| --- | --- | --- |
+| `published` | It is on the registry and readable. | Yes |
+| `accepted` | The registry took it and it is not readable yet. It may be reported `published` later. | Yes |
+| `present` | It was already there with the same `integrity`. | Yes |
+| `failed` | It was not shown to be on the registry with this file. | No |
+| `held-back` | It was not tried, because of another package. | No |
+
+| `reason` | Meaning | Does running the plan again change it |
+| --- | --- | --- |
+| `digest-differs` | The registry has the version with another `integrity`, or states none. | No. |
+| `file-differs` | A file of the artifact is missing or differs from the plan. | No, with the same artifact and plan. |
+| `refused` | npm refused it, no credential could be made, or `latest` is higher on a listed registry. | Only after the cause is fixed outside the plan, such as trust on the registry. A higher `latest` stays. |
+| `not-visible` | The registry says the version is already published and did not show it in time. | Yes, once the registry shows it. |
+| `registry-unreadable` | A registry gave no usable answer. | Yes, when it answers. GitHub Packages never does without a token. |
+| `dependency-failed` | A package it depends on failed or was held back. | Yes, once that one succeeds. |
+| `dependency-missing` | A version in `requires` is not on the registry. | Yes, once it is. |
+
+Running the same plan again is safe: the registry is asked first. A version that was `accepted` and is still not readable is published again, refused as already published, and ends `not-visible` if it does not show.
+
+A `failed` or `held-back` entry makes `publish` a `failure` in `phases` and `conclusion` `failure`. A dispatched plan's job still succeeds, and an inline plan's job fails.
+
+### Reporting each package
+
+A dispatched run sends `package-finished` as each package ends on each registry, before the next is started, so a run that dies loses at most the one it was busy with. A version that was `accepted` and then shows sends a second event for the same name, version and registry, and the later one holds. That later event can be `failed` with `digest-differs`.
+
+### What a bot must check of a publish
+
+The events and the result are claims made by code that ran in the job.
+
+- The requests for the plan and the events come from `release.yml` on the default branch, in the environment `npm`. A token from any other workflow must get no publish plan, and one from `release.yml` no other plan.
+- The plan it issues takes its `packages` from an index it checked, and `artifactId` is the files artifact of that same run.
+- The outcomes name exactly the packages, versions and registries of the plan. The last one for each holds.
+- A run that concluded success with no `run-finished` received has no verdict.
+- Before it tags or releases a version, the bot reads it from the registry itself and compares the `integrity` with the one it kept. An `accepted` version may not be readable yet.
 
 ## The events
 
@@ -674,12 +901,13 @@ The action posts events as work happens, so the bot can move a check while the r
 | `planId` | The plan the event belongs to. |
 | `sequence` | An integer of 0 or more. Starts at 0 and goes up by one for each event the action process emits, so the bot can order and deduplicate. A lost event leaves a gap. |
 | `at` | When the event happened, in epoch milliseconds. |
-| `event` | One of the three events below. |
+| `event` | One of the four events below. |
 
 | `event.type` | Fields | When |
 | --- | --- | --- |
 | `operation-started` | `operationId` | Before the command is spawned. Not sent for an operation that `failFast` skips. |
 | `operation-finished` | `operationId`, `conclusion`, `exitCode` (optional), `durationMs` | When the operation ends, whatever the conclusion, and for an operation that `failFast` skips. |
+| `package-finished` | `outcome` (`name`, `version`, `registry`, `conclusion`, `reason` when there is one) | When a package of a [publish plan](#publishing-a-release) ends on a registry. |
 | `run-finished` | `result` (the run result) | At the end of the run. |
 
 Events are sent only for a plan fetched with `plan-id`. An inline plan reports nothing.
@@ -716,12 +944,14 @@ The same document is the `result` output, the `result` field of the `run-finishe
 | --- | --- |
 | `planId` | The plan the result is for. Empty when the run ended before a plan was resolved. |
 | `conclusion` | `success` only when every phase and every operation succeeded; otherwise `failure`. |
-| `phases` | The phases that ran, in order: `plan`, `checkout` (only when the plan has one), `setup` (only when the plan has one), `operations` and `artifacts` (only when the plan has `artifacts` and every operation succeeded). A run that stops early lists only the phases that ran, with the failed one last. Each has a `name`, a `conclusion` (`success` or `failure`) and a `durationMs`. |
+| `phases` | The phases that ran, in order: `plan`, `checkout` (only when the plan has one), `setup` (only when the plan has one), `operations` and `artifacts` (only when the plan has `artifacts` and every operation succeeded). A plan with `publish` has `publish` in place of `operations` and `artifacts`. A run that stops early lists only the phases that ran, with the failed one last. Each has a `name`, a `conclusion` (`success` or `failure`) and a `durationMs`. |
 | `checkout` | The `ref` and `sha` the checkout landed on. Absent when the plan has no checkout or the checkout did not happen. |
 | `setup` | Optional. Absent when the plan named no setup, and when the run stopped before the setup phase (a refused runner or a failed checkout). What the setup phase finished, by name and version only (the version is exact, except a `download`'s and a `build`'s, which are the plan's own text): `runtimes` (a list of `name`, `version` and `verified`), `packageManager` (`name`, `version`, `verified` and `integrity` when the plan named one) and `install` (`mode`, `ignoreScripts` and `cache`, one of `exact`, `partial`, `miss` or `off`) and `tools` (a list in plan order of the tools that finished, each with its `kind`: a `biome` entry has its `version` and its `source`, `plan` or `config`, a `bats` entry its `version` and `libraries`, the name and version of each library installed, a `download` entry its `name`, `version` and `verified`, and a `build` entry its `name`, `version`, `origin` and `cache`). After a failed setup it holds what finished. Every string in it is a closed set or one of the plan's own patterns, so it cannot carry free text. `runtimes` lists the ones that finished, in plan order, `packageManager` is written when it finished, and `install` when it ran and succeeded, with `cache` saying how the cache was restored. `tools` is written when a tool finished. |
 | `turboCache` | Optional. Whether the plan gave access to Turbo's remote cache (`cache.turbo`). Present once a plan is resolved, in interim results too, and absent before that. |
 | `operations` | One entry per operation, in plan order: `id`, `conclusion`, `exitCode` (optional) and `durationMs`. |
 | `artifacts` | Optional. The artifacts that were uploaded, each with `name`, `id`, `digest` and `size`. See [Artifacts](#artifacts). Absent when the plan named none or none was uploaded. |
+| `packages` | Optional. One entry per package of a `packages` source. See [Packing a release](#packing-a-release). Absent when the plan named none or none was reached. |
+| `publish` | Optional. One entry per package and registry of a publish plan. See [Publishing a release](#publishing-a-release). Absent when the plan published nothing or none was reached. |
 
 An operation's `conclusion` is `success`, `failure`, `timed_out` or `skipped`. `exitCode` is absent when there is none: the operation was skipped, was killed by a signal or on a timeout, or could not start.
 
@@ -759,12 +989,13 @@ What the bot must check, since the contract depends on it:
 - the token's signature and audience;
 - that the token's repository id matches the dispatch;
 - that the token's run id is the run the bot started for that plan;
-- that the token's workflow is `silk.yml` on the default branch;
-- for a commit made from an artifact, everything under [What a bot must check](#what-a-bot-must-check).
+- that the token's workflow is `silk.yml` on the default branch, or for a publish plan `release.yml` there with the environment `npm`;
+- for a commit made from an artifact, everything under [What a bot must check](#what-a-bot-must-check);
+- for a release, everything under [What a bot must check of a pack](#what-a-bot-must-check-of-a-pack) and [of a publish](#what-a-bot-must-check-of-a-publish).
 
-**The run's conclusion is not the verdict** (savvy-web/systems#977). A dispatched plan's job fails only when the run could not finish: the plan could not be resolved, the checkout or setup failed, the runner could not be read, or an artifact could not be made or uploaded. When the operations ran, the job concludes success whatever they concluded, and the log says which operations failed. The verdict is `conclusion` in the `run-finished` event and the `result` output. A run that concluded success with no `run-finished` received has no verdict, and the bot must not read it as a pass. An inline plan (`plan`) has no bot to tell, so it fails the job when an operation fails or times out.
+**The run's conclusion is not the verdict** (savvy-web/systems#977). A dispatched plan's job fails only when the run could not finish: the plan could not be resolved, the checkout or setup failed, the runner could not be read, an artifact could not be made or uploaded, or a publish could not start. When the operations ran, the job concludes success whatever they concluded, and the log says which operations failed. A package that was not packed or not published is the same: the log says which, and the job succeeds. The verdict is `conclusion` in the `run-finished` event and the `result` output. A run that concluded success with no `run-finished` received has no verdict, and the bot must not read it as a pass. An inline plan (`plan`) has no bot to tell, so it fails the job when an operation fails or times out, or a package is not packed or not published.
 
-The bot reads the run id and the attempt from the token, not from a body. Every `silk.yml` run is a `workflow_dispatch` on the default branch, whatever the plan checks out, so nothing may grant trust from the ref of the token. The code a plan runs can mint the same tokens, so posted events and results are claims made by that code.
+The bot reads the run id and the attempt from the token, not from a body. Every `silk.yml` and `release.yml` run is a `workflow_dispatch` on the default branch, whatever the plan checks out, so nothing may grant trust from the ref of the token. The code a plan runs can mint the same tokens, so posted events and results are claims made by that code.
 
 ## Versioning
 

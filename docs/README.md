@@ -1,6 +1,7 @@
 # Documentation
 
 - [The contract](./04-contract.md): the plan, event, result and changes documents: their fields, the setup and cache sections and every way setup can fail, where the committed JSON Schema documents live and how `$schema` names them, the routes and headers the bot serves, the versioning rule, and why every entry sets `drift: "open"` for now.
+- [The release workflow](./release.yml.md): the `release.yml` a repository adds to publish a release, how it differs from `silk.yml`, the npm trusted publisher and the `identity-registries` input.
 - [Bundler notes](./03-bundler-notes.md): the forensic record behind the per-need `[action.build]` options in `effected.toml`: when `ignore` is required, why `nativeDynamicImports` has no counterpart under the rolldown bundler, and how the recorded cases were diagnosed.
 
 - [Migrating to Silk 6](./migrating-to-6.md): what each consumer changes for the monorepo release.

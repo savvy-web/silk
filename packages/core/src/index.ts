@@ -43,6 +43,18 @@ export { WorkspaceAnalysisError } from "./errors/WorkspaceAnalysisError.js";
  * @public
  */
 export * as PrBody from "./pr-body/index.js";
+// ── Publishing: which packages are published, and where ──
+export type { ReleaseChannel, TargetBinding, TargetGroupBinding } from "./release/Publishing.js";
+export {
+	TargetsBinding,
+	decodeTargetsBinding,
+	isPrerelease,
+	isPublished,
+	isTargetsMap,
+	prereleaseOf,
+	receivesRelease,
+	releaseChannelOf,
+} from "./release/Publishing.js";
 // ── Schemas ────────────────────────────────────────────────────
 export { BiomeSyncOptions, BiomeSyncResult } from "./schemas/BiomeConfig.js";
 export { ConfigDiscoveryOptions, ConfigLocation, ConfigSource } from "./schemas/ConfigDiscoverySchemas.js";

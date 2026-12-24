@@ -1,19 +1,22 @@
 import { isAbsolute, join, relative } from "node:path";
 import type { WorkspacePackage } from "@effected/workspaces";
 import { PublishTarget, PublishabilityDetector, WorkspaceDiscovery } from "@effected/workspaces";
-import { PublishTargetBindingError, ReleaseChannelError, trimTrailingSlashes } from "@savvy-web/silk-core";
-import { Effect, FileSystem, Layer, Schema } from "effect";
+import type { ReleaseChannel, ReleaseChannelError, TargetsBinding } from "@savvy-web/silk-core";
+import {
+	PublishTargetBindingError,
+	decodeTargetsBinding,
+	isPrerelease,
+	isPublished,
+	isTargetsMap,
+	prereleaseOf,
+	receivesRelease,
+	releaseChannelOf,
+	trimTrailingSlashes,
+} from "@savvy-web/silk-core";
+import { Effect, FileSystem, Layer } from "effect";
 import { ChangesetConfig } from "./ChangesetConfig.js";
 
-/**
- * Which release versions a publish target receives (mirrors the bundler's `ReleaseChannel`).
- *
- * @remarks
- * `"all"` takes every version, `"stable"` only versions without a SemVer prerelease suffix, and
- * `"prerelease"` only versions with one. An undeclared value reads as `"all"`.
- * @public
- */
-export type ReleaseChannel = "all" | "stable" | "prerelease";
+export type { ReleaseChannel, TargetBinding, TargetGroupBinding, TargetsBinding } from "@savvy-web/silk-core";
 
 /**
  * A single object-form publish target in the `publishConfig.targets` map (mirrors the bundler's `PublishTargetObject`).
@@ -44,7 +47,7 @@ export type RawTargetValue = true | string | RawTargetObject;
  * @remarks
  * This is the bundler's Record-map form. The legacy array form is no longer supported
  * (removed in the 1.0 breaking change) — declare targets as a keyed map and let the
- * bundler emit the {@link TargetsBinding} that silk publishability resolves against.
+ * bundler emit the `TargetsBinding` that silk publishability resolves against.
  * @public
  */
 export type RawPublishTargets = Record<string, RawTargetValue>;
@@ -59,100 +62,6 @@ export interface RawPublishConfig {
 	readonly directory?: string;
 	readonly targets?: RawPublishTargets;
 }
-
-/**
- * A resolved byte-variant group from the bundler's `dist/prod/targets.json` binding.
- * @public
- */
-export interface TargetGroupBinding {
-	/** Group folder id; the group's bytes live at `dir`. */
-	readonly id: string;
-	/** The `package.json.name` this group's manifest carries. */
-	readonly name: string;
-	/** The group's pkg output dir, relative to the package root (e.g. `dist/prod/npm/pkg`). */
-	readonly dir: string;
-}
-
-/**
- * A resolved registry target from the bundler's `dist/prod/targets.json` binding (one per `publishConfig.targets` key).
- * @public
- */
-export interface TargetBinding {
-	/** The `publishConfig.targets` key (`npm`, `github`, …). */
-	readonly id: string;
-	/** The group id whose bytes this target deploys. */
-	readonly group: string;
-	/** The resolved name for that group. */
-	readonly name: string;
-	/** The resolved registry endpoint. */
-	readonly registry: string;
-	/**
-	 * Which release versions this target receives. The bundler always writes it; a binding from a
-	 * bundler that predates the field omits it, which reads as `"all"`.
-	 */
-	readonly releases?: ReleaseChannel;
-	/**
-	 * The declared provenance override. Absent when none was declared, or in a binding from a
-	 * bundler that predates the field; either way the target object's own `provenance` applies,
-	 * then the registry default.
-	 */
-	readonly provenance?: boolean;
-}
-
-/**
- * The `dist/prod/targets.json` binding the bundler emits for the release action to consume.
- *
- * @remarks
- * Written by the prod build (`effected package build`, formerly `@savvy-web/bundler`'s `--target prod`). `groups` is the distinct
- * byte-variant build set; `targets` binds every declared registry target to one group.
- * `npm: true` + `github: true` collapse into one scoped-name group deployed to two
- * registries (one group, two targets).
- * @public
- */
-export interface TargetsBinding {
-	readonly groups: ReadonlyArray<TargetGroupBinding>;
-	readonly targets: ReadonlyArray<TargetBinding>;
-}
-
-/**
- * Structural decoder for {@link TargetsBinding}.
- *
- * @remarks
- * `releases` is decoded as `unknown` on purpose: an unrecognised channel must surface as a typed
- * `ReleaseChannelError` from `releaseChannelOf` (which names the package and target), not collapse
- * into a missing binding here. Every other field is validated structurally.
- */
-const TargetsBindingSchema = Schema.Struct({
-	groups: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String, dir: Schema.String })),
-	targets: Schema.Array(
-		Schema.Struct({
-			id: Schema.String,
-			group: Schema.String,
-			name: Schema.String,
-			registry: Schema.String,
-			releases: Schema.optionalKey(Schema.Unknown),
-			provenance: Schema.optionalKey(Schema.Boolean),
-		}),
-	),
-});
-
-type DecodedTargetsBinding = typeof TargetsBindingSchema.Type;
-
-// Drift guard, in two halves. Assignability catches a field retyped on the interface or dropped from the
-// schema. It cannot catch a field added to the interface alone (extra properties are assignable), and
-// decode would then strip that key while the cast in readTargetsBinding claims it is present. So the key
-// check below requires every interface key to exist in the schema; on a miss its type becomes the missing
-// key names and `true` fails to compile.
-const _bindingMatchesSchema = (b: TargetsBinding): DecodedTargetsBinding => b;
-type UnschemaedKeys =
-	| Exclude<keyof TargetGroupBinding, keyof DecodedTargetsBinding["groups"][number]>
-	| Exclude<keyof TargetBinding, keyof DecodedTargetsBinding["targets"][number]>;
-const _noUnschemaedKeys: [UnschemaedKeys] extends [never] ? true : UnschemaedKeys = true;
-void _bindingMatchesSchema;
-void _noUnschemaedKeys;
-
-/** `targets.json` file contents (a JSON string) decoded to a {@link TargetsBinding}. */
-const TargetsBindingFromJson = Schema.fromJsonString(TargetsBindingSchema);
 
 /**
  * A resolved publish target judged against a specific release version, with the facts a publisher needs alongside it.
@@ -264,12 +173,15 @@ export class SilkPublishability {
 	 * - Else `private !== true` → one default public target.
 	 * - Else `[]`.
 	 *
+	 * Whether the package is published at all is silk-core's `isPublished`.
+	 *
 	 * @param pkgName - The package's name (the base name for `true`/empty-object targets).
 	 * @param raw - The raw `package.json` (silk reads the unschematized `publishConfig`).
 	 * @param binding - The parsed `dist/prod/targets.json` binding, or `null` when the prod
 	 *   build has not run yet. See {@link readTargetsBinding}.
 	 */
 	static detect(pkgName: string, raw: RawPackageJson, binding: TargetsBinding | null): ReadonlyArray<PublishTarget> {
+		if (!isPublished(raw)) return [];
 		const pc = raw.publishConfig;
 		const targets = pc?.targets;
 
@@ -277,7 +189,7 @@ export class SilkPublishability {
 		// map makes the package publishable regardless of `private`. An empty map — or the
 		// legacy ARRAY form (no longer supported as of the 1.0 breaking change) — falls through
 		// to the access/private branches rather than resolving to zero targets.
-		if (targets && typeof targets === "object" && !Array.isArray(targets) && Object.keys(targets).length > 0) {
+		if (isTargetsMap(targets)) {
 			const access = pc?.access ?? "public";
 			if (binding) {
 				// Post-build: the bundler wrote dist/prod/targets.json. One PublishTarget per
@@ -329,20 +241,17 @@ export class SilkPublishability {
 			];
 		}
 
-		if (raw.private !== true) {
-			const registry = pc?.registry ?? NPM_DEFAULT;
-			return [
-				new PublishTarget({
-					name: pkgName,
-					registry,
-					directory: pc?.directory ?? ".",
-					access: pc?.access ?? "public",
-					provenance: provenanceForRegistry(registry),
-				}),
-			];
-		}
-
-		return [];
+		// Published, with no targets and no access: the package is not `private`.
+		const registry = pc?.registry ?? NPM_DEFAULT;
+		return [
+			new PublishTarget({
+				name: pkgName,
+				registry,
+				directory: pc?.directory ?? ".",
+				access: pc?.access ?? "public",
+				provenance: provenanceForRegistry(registry),
+			}),
+		];
 	}
 
 	/**
@@ -402,7 +311,7 @@ export class SilkPublishability {
 	 * True when a version carries a SemVer prerelease suffix (`1.2.0-rc.1`). Build metadata is ignored.
 	 */
 	static isPrerelease(version: string): boolean {
-		return prereleaseOf(version) !== undefined;
+		return isPrerelease(version);
 	}
 
 	/**
@@ -423,10 +332,9 @@ export class SilkPublishability {
 		return first === "" || first === "latest" || /^v*(?:\d+|[xX])$/.test(first) ? "next" : first;
 	}
 
-	/** Whether a target with this {@link ReleaseChannel} receives the given version. */
+	/** Whether a target with this `ReleaseChannel` receives the given version. */
 	static receives(releases: ReleaseChannel, version: string): boolean {
-		if (releases === "all") return true;
-		return SilkPublishability.isPrerelease(version) === (releases === "prerelease");
+		return receivesRelease(releases, version);
 	}
 
 	/**
@@ -601,34 +509,11 @@ const normalizeDir = (dir: string): string => {
 	return normalized === "" ? "." : normalized;
 };
 
-/** The prerelease part of a version (after the first `-`, before any `+build`), or `undefined` for a final version. */
-const prereleaseOf = (version: string): string | undefined => {
-	const plus = version.indexOf("+");
-	const core = plus === -1 ? version : version.slice(0, plus);
-	const dash = core.indexOf("-");
-	return dash === -1 ? undefined : core.slice(dash + 1);
-};
-
 /**
  * A detected target's declaration: its `publishConfig.targets` key and its declared `releases`,
  * unvalidated (`undefined` when absent) because both sources are read from disk without a decode.
  */
 type TargetJoin = (relativeDir: string, registry: string) => { id: string | undefined; releases: unknown };
-
-const RELEASE_CHANNELS: ReadonlyArray<unknown> = ["all", "stable", "prerelease"];
-
-/** An absent `releases` is `"all"`; a present one must be a known channel. */
-const releaseChannelOf = (
-	pkg: string,
-	id: string | undefined,
-	releases: unknown,
-): Effect.Effect<ReleaseChannel, ReleaseChannelError> => {
-	if (releases === undefined) return Effect.succeed("all");
-	if (RELEASE_CHANNELS.includes(releases)) return Effect.succeed(releases as ReleaseChannel);
-	return Effect.fail(
-		new ReleaseChannelError({ pkg, id: id ?? "(unkeyed)", value: JSON.stringify(releases) ?? String(releases) }),
-	);
-};
 
 /**
  * Join detected targets to the binding by group directory and registry. Each binding target is
@@ -703,8 +588,6 @@ const readRaw = (fs: FileSystem.FileSystem, packageJsonPath: string): Effect.Eff
  */
 export const readTargetsBinding = (fs: FileSystem.FileSystem, pkgPath: string): Effect.Effect<TargetsBinding | null> =>
 	fs.readFileString(join(pkgPath, "dist", "prod", "targets.json")).pipe(
-		Effect.flatMap(Schema.decodeUnknownEffect(TargetsBindingFromJson)),
-		// Narrows only `releases` (decoded as `unknown`), which `releaseChannelOf` validates downstream.
-		Effect.map((binding) => binding as TargetsBinding),
+		Effect.flatMap(decodeTargetsBinding),
 		Effect.orElseSucceed(() => null),
 	);

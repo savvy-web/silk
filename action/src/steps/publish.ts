@@ -15,6 +15,9 @@
  * gets neither. Every read is anonymous. On a listed registry the step also refuses a version lower than `latest`
  * itself, since npm's own check is off there.
  *
+ * A version that is already there with our digest is `present`, even for a package that a changed file or an unmet
+ * dependency would keep back; one with an unmet dependency still holds its dependents back.
+ *
  * A package that was not published is an answer, not a failure of this step: each target gets a `PublishOutcome` with a
  * closed reason, sent as `package-finished` before the next is started, so a run that dies loses at most the one it was
  * busy with. Nothing is ever unpublished, overwritten or tagged but `latest`.
@@ -219,7 +222,25 @@ const send = <E, R>(
 		return failure(after._tag === "Absent" ? "refused" : "registry-unreadable");
 	});
 
-/** How one package ends on one registry, given what is already known to be wrong. */
+/** Why what a package depends on keeps it back on one registry; `undefined` when nothing does. */
+const unmetDependency = (pkg: ReleasePackage, registry: string, lost: ReadonlySet<string>) =>
+	Effect.gen(function* () {
+		if (pkg.dependsOn.some((name) => lost.has(name))) {
+			return { conclusion: "held-back", reason: "dependency-failed" } satisfies End;
+		}
+		for (const required of pkg.requires) {
+			const seen = yield* read(required.name, required.version, registry);
+			if (seen._tag === "Absent") return { conclusion: "held-back", reason: "dependency-missing" } satisfies End;
+			if (seen._tag === "Unreadable") return failure("registry-unreadable");
+		}
+		return undefined;
+	});
+
+/**
+ * How one package ends on one registry, given what is already known to be wrong, and whether what depends on it must be
+ * held back. A version that is there with our digest is `present` whatever is wrong, and is still held against its
+ * dependents when a dependency of its own is unmet.
+ */
 const publishTarget = <E, R>(
 	publish: Npm<E, R>,
 	directory: string,
@@ -231,27 +252,21 @@ const publishTarget = <E, R>(
 	listed: boolean,
 ) =>
 	Effect.gen(function* () {
-		if (differing.has(pkg.name)) return failure("file-differs");
-		if (pkg.dependsOn.some((name) => lost.has(name))) {
-			return { conclusion: "held-back", reason: "dependency-failed" } satisfies End;
-		}
-		for (const required of pkg.requires) {
-			const seen = yield* read(required.name, required.version, target.registry);
-			if (seen._tag === "Absent") return { conclusion: "held-back", reason: "dependency-missing" } satisfies End;
-			if (seen._tag === "Unreadable") return failure("registry-unreadable");
-		}
+		const unmet = yield* unmetDependency(pkg, target.registry, lost);
+		const blocked = differing.has(pkg.name) ? failure("file-differs") : unmet;
+		const ended = (end: End) => ({ end, lost: unmet !== undefined || isLost(end) });
 		const seen = yield* read(target.name, pkg.version, target.registry);
 		const decided = decide(seen, target.integrity);
+		if (decided === "present") return ended({ conclusion: decided });
+		if (blocked !== undefined) return ended(blocked);
 		switch (decided) {
 			case "publish": {
 				const behind = listed ? yield* behindLatest(target.name, pkg.version, target.registry) : undefined;
-				return behind ?? (yield* send(publish, directory, pkg, target, budget));
+				return ended(behind ?? (yield* send(publish, directory, pkg, target, budget)));
 			}
-			case "present":
-				return { conclusion: decided } satisfies End;
 			case "digest-differs":
 			case "registry-unreadable":
-				return failure(decided);
+				return ended(failure(decided));
 		}
 	});
 
@@ -313,7 +328,7 @@ export const runPublish = (
 			const waiting: Array<{ readonly at: number; readonly pkg: ReleasePackage; readonly target: PackageTarget }> = [];
 			for (const pkg of spec.packages) {
 				for (const target of pkg.targets) {
-					const end = yield* publishTarget(
+					const { end, lost: held } = yield* publishTarget(
 						npm,
 						directory,
 						pkg,
@@ -325,7 +340,7 @@ export const runPublish = (
 					);
 					const at = outcomes.length;
 					yield* report(at, outcomeOf(pkg, target, end));
-					if (isLost(end)) lost.add(pkg.name);
+					if (held) lost.add(pkg.name);
 					if (end.conclusion === "accepted") waiting.push({ at, pkg, target });
 				}
 			}

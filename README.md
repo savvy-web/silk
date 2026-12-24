@@ -90,6 +90,7 @@ Set exactly one of `plan-id` and `plan`.
 | `plan` | no | | A whole plan, inline, as JSON. For this repository's own tests, local runs, and a manual run when the bot is unreachable. Nothing is fetched and nothing is reported to a bot. An inline plan with `cache.turbo` must take the token from a value that is already masked, such as a secret, because the runner prints this input before the action starts. |
 | `api-url` | no | | The bot's origin. Required with `plan-id`. Must be https; plain http is accepted only for localhost, 127.0.0.1 and [::1]. Ignored with `plan`. |
 | `token` | no | `${{ github.token }}` | The token for the checkout, and for a `run` operation with `githubToken: true`, which gets it as GITHUB_TOKEN. The action hands it to nothing else in a plan, but the job's commands can read the action's environment, so give the job a read-only token. |
+| `identity-registries` | no | | The registries a publish gives the job's own identity to, one `<registry URL> = <audience>` per line. For a listed registry the action mints the job's identity token for the audience and publishes with it (the job needs `id-token: write`). The URL is https; plain http is accepted only for localhost, 127.0.0.1 and [::1]. A line naming npm's own registry is refused: npm has trusted publishing. |
 
 ### Outputs
 

@@ -331,6 +331,97 @@ describe("several packages", () => {
 	);
 });
 
+describe("a package that is blocked and already there", () => {
+	const integrity = (name: string) => ({ integrity: integrityOf(tarball(name, "1.0.0")) });
+	const chain = (b: { readonly requires?: ReadonlyArray<{ readonly name: string; readonly version: string }> } = {}) =>
+		release([{ name: "a" }, { name: "b", dependsOn: ["a"], ...b }, { name: "c", dependsOn: ["b"] }]);
+	const published = (done: { readonly npm: ReadonlyArray<{ readonly argv: ReadonlyArray<string> }> }) =>
+		done.npm.map((each) => each.argv[1]?.split("/").at(-1));
+
+	it.effect(
+		"is present on a re-run when what it depends on still does not show, and its dependents are held back",
+		() =>
+			Effect.gen(function* () {
+				const first = yield* run(chain(), {
+					npm: { "a-1.0.0.a.tgz": { lands: "nothing" }, "c-1.0.0.a.tgz": { stderr: NPM_TEXT } },
+				});
+				assert.deepStrictEqual(first.outcomes.map(line), ["a accepted", "b published", "c failed refused"]);
+				const again = yield* run(chain(), {
+					registry: { [key("b")]: integrity("b") },
+					npm: { "a-1.0.0.a.tgz": { stderr: CONFLICT } },
+				});
+				assert.deepStrictEqual(again.outcomes.map(line), [
+					"a failed not-visible",
+					"b present",
+					"c held-back dependency-failed",
+				]);
+				assert.deepStrictEqual(published(again), ["a-1.0.0.a.tgz"]);
+			}),
+	);
+
+	it.effect("is present when what it depends on cannot be read", () =>
+		Effect.gen(function* () {
+			const done = yield* run(chain(), { unreadable: [key("a")], registry: { [key("b")]: integrity("b") } });
+			assert.deepStrictEqual(done.outcomes.map(line), [
+				"a failed registry-unreadable",
+				"b present",
+				"c held-back dependency-failed",
+			]);
+			assert.strictEqual(done.npm.length, 0);
+		}),
+	);
+
+	it.effect("is present when a required version is gone or cannot be read, and its dependents are held back", () =>
+		Effect.gen(function* () {
+			const plan = chain({ requires: [{ name: "core", version: "2.0.0" }] });
+			for (const unreadable of [[], [key("core", "2.0.0")]]) {
+				const done = yield* run(plan, {
+					unreadable,
+					registry: { [key("a")]: integrity("a"), [key("b")]: integrity("b") },
+				});
+				assert.deepStrictEqual(done.outcomes.map(line), ["a present", "b present", "c held-back dependency-failed"]);
+				assert.strictEqual(done.npm.length, 0);
+			}
+		}),
+	);
+
+	it.effect("is present when its file differs and the index names what the registry holds, and is not lost", () =>
+		Effect.gen(function* () {
+			const plan = release([{ name: "a" }, { name: "b", dependsOn: ["a"] }]);
+			const done = yield* run(plan, {
+				files: { "a-1.0.0.a.tgz": tarball("a", "1.0.0", "rebuilt") },
+				registry: { [key("a")]: integrity("a") },
+			});
+			assert.deepStrictEqual(done.outcomes.map(line), ["a present", "b published"]);
+			assert.deepStrictEqual(published(done), ["b-1.0.0.a.tgz"]);
+		}),
+	);
+
+	it.effect("fails a rebuild whose index carries its own digest, as before", () =>
+		Effect.gen(function* () {
+			const plan = release([{ name: "a", targets: [{ build: "rebuilt" }] }]);
+			const done = yield* run(plan, { registry: { [key("a")]: integrity("a") } });
+			assert.deepStrictEqual(done.outcomes.map(line), ["a failed digest-differs"]);
+			assert.strictEqual(done.npm.length, 0);
+		}),
+	);
+
+	it.effect("counts as lost when its file differs and what it depends on is lost", () =>
+		Effect.gen(function* () {
+			const done = yield* run(chain(), {
+				files: { "b-1.0.0.a.tgz": tarball("b", "1.0.0", "rebuilt") },
+				npm: { "a-1.0.0.a.tgz": { stderr: NPM_TEXT } },
+				registry: { [key("b")]: integrity("b") },
+			});
+			assert.deepStrictEqual(done.outcomes.map(line), [
+				"a failed refused",
+				"b present",
+				"c held-back dependency-failed",
+			]);
+		}),
+	);
+});
+
 describe("the environment npm publishes with", () => {
 	const identity = {
 		ACTIONS_ID_TOKEN_REQUEST_URL: "https://token.example.test/marker-url",
@@ -581,6 +672,22 @@ describe("a registry that takes the job's identity", () => {
 			const done = yield* run(one(), { latest: { [key("okfit", "latest")]: "2.0.0" } });
 			assert.deepStrictEqual(done.outcomes.map(line), ["okfit published"]);
 			assert.isFalse(done.reads.some((read) => read.key === key("okfit", "latest")));
+		}),
+	);
+
+	it.effect("publishes without provenance to a listed registry, and says so once", () =>
+		Effect.gen(function* () {
+			const done = yield* run(release([{ name: "okfit", targets: [{ registry: PNPR, provenance: true }] }]), {
+				identities,
+			});
+			assert.deepStrictEqual(done.outcomes.map(line), [`okfit@${PNPR} published`]);
+			const argv = done.npm[0]?.argv ?? [];
+			assert.include(argv, "--provenance=false");
+			assert.notInclude(argv, "--provenance");
+			const warned = done.lines.filter((entry) => entry.level === "Warn" && entry.message.includes("provenance"));
+			assert.strictEqual(warned.length, 1);
+			assert.include(warned[0]?.message ?? "", "okfit");
+			assert.include(warned[0]?.message ?? "", PNPR);
 		}),
 	);
 

@@ -372,6 +372,10 @@ export const formatNoIdentity = (name: string, registry: string, message: string
 export const formatCredentialUnwritable = (name: string, registry: string, message: string): string =>
 	`Cannot publish ${name} to ${registry}: the credential could not be written to npm's configuration. ${message}`;
 
+/** A target asks for provenance on a registry that gets the job's identity, which is published to without it. */
+export const formatNoProvenance = (name: string, registry: string): string =>
+	`${name} is published to ${registry} without provenance: a registry in identity-registries gets none.`;
+
 /** What npm refuses on other registries, checked here because npm cannot read this one with its credential. */
 export const formatLatestIsHigher = (name: string, registry: string, latest: string, version: string): string =>
 	`Cannot publish ${name}@${version} to ${registry}: latest there is ${latest}, which is higher, and latest is never moved back.`;

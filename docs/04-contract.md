@@ -712,7 +712,7 @@ The index is the file `packages.json`. Its `$schema` names the `packages` docume
 | `packages[].targets` | 1 to 10 entries, a registry once. Each has the `name` the package has on that registry, the `registry`, `access` (`public` or `restricted`), `provenance` (boolean), the `file` to publish, its `sha256` and its `integrity` (`sha512-...`, as a registry states it). |
 | `packages[].files` | Every file of the package: `file`, `sha256` and `size`. |
 
-A package is in `dependsOn` when the built manifest names it in `dependencies` or `optionalDependencies`. A peer dependency inside the release is added too, unless that would close a circle. Peers that are not marked optional are added first, and the log names each one left out. `devDependencies` do not count. `requires` lists the dependencies and peer dependencies of the built manifest that are not in the release and that the source `package.json` declares with `workspace:`, at the version the install linked.
+A package is in `dependsOn` when the built manifest names it in `dependencies` or `optionalDependencies`. A peer dependency inside the release is added too, unless that would close a circle. Peers that are not marked optional are added first, and the log names each one left out. `devDependencies` do not count. `requires` lists the dependencies and the peer dependencies not marked optional of the built manifest that are not in the release and that the source `package.json` declares with `workspace:`, at the version the install linked.
 
 The order puts every package after what it depends on, and otherwise keeps the plan's order. A circle of `dependencies` has no order, so the packages in it fail with `cycle`.
 
@@ -811,11 +811,13 @@ The action downloads the artifact with the `token` input and checks every target
 
 Then each package, in the plan's order, goes to each of its registries, one at a time:
 
-1. A file that is missing or differs fails every registry of that package (`file-differs`).
-2. A package whose `dependsOn` names one that failed or was held back on any registry is not tried (`dependency-failed`).
-3. Each version in `requires` must be on the target's registry (`dependency-missing`).
-4. The registry is asked for the version. The same `integrity` means it is done. Another one, or none, fails it (`digest-differs`). No answer fails it (`registry-unreadable`).
+1. A package may be blocked: a file of it is missing or differs (`file-differs`, for every registry of the package); its `dependsOn` names one that is lost (`dependency-failed`); or a version in `requires` is not on the target's registry (`dependency-missing`) or cannot be read there (`registry-unreadable`).
+2. The registry is asked for the package's own version. The same `integrity` means it is done (`present`), blocked or not.
+3. Otherwise a blocked package is not tried, and ends as step 1 says.
+4. Otherwise another `integrity`, or none, fails it (`digest-differs`), and no answer fails it (`registry-unreadable`).
 5. Otherwise it is published. No tag is named, so the version goes to `latest`. npm itself refuses to move `latest` to a lower version. For a registry in `identity-registries` the action checks that itself.
+
+A package is lost, for the packages that depend on it, when it failed or was held back on any registry. One that is `present` is lost too when a package in its `dependsOn` is lost or a version in its `requires` is not shown to be there. A changed file alone does not make a `present` package lost.
 
 When npm answers that the version is already published and the registry does not show it, the action waits for it. These waits share five minutes for the whole run.
 
@@ -834,7 +836,7 @@ identity-registries: |
 
 The line is `<registry URL> = <audience>`, split at the first `=`. The URL is `https` (plain `http` only for `localhost`, `127.0.0.1` or `[::1]`) with no user, query or fragment, and the audience has no spaces. Blank lines are skipped. A trailing slash and the case of the host do not matter. The path otherwise does: the URL must be the one the plan's target names. npm's own registry is refused, since it has trusted publishing. A registry listed twice is refused. A bad line fails the job before any work, and the message names the line number.
 
-For a listed registry the action mints the job's identity token for the audience just before it publishes, sends it as `pnpr_workload_<token>` and removes it from npm's configuration afterwards. The job needs `id-token: write`, and the registry must trust the workflow.
+For a listed registry the action mints the job's identity token for the audience just before it publishes, sends it as `pnpr_workload_<token>` and removes it from npm's configuration afterwards. It publishes there without provenance, and a target that asks for it gets a warning. The job needs `id-token: write`, and the registry must trust the workflow.
 
 ### The outcomes
 

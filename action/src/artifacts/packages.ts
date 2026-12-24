@@ -334,7 +334,10 @@ const packOne = (
 				),
 			),
 		);
-		const others = [...new Set([...hard, ...peers])].filter((dependency) => !arrangement.release.has(dependency));
+		// Nothing needs an optional peer.
+		const others = [...new Set([...hard, ...required])].filter(
+			(dependency) => dependency !== name && !arrangement.release.has(dependency),
+		);
 
 		const targets = bound.flatMap(({ target }) => {
 			const group = groups.get(target.group);

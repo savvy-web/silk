@@ -592,6 +592,46 @@ describe("packPackages", () => {
 		),
 	);
 
+	it.live("leaves an optional peer outside the release out of requires", () =>
+		packed(
+			{
+				built: [
+					{
+						...CLI,
+						source: {
+							devDependencies: {
+								"@okfit/host": "workspace:*",
+								"@okfit/extra": "workspace:*",
+								"@okfit/kit": "workspace:*",
+							},
+						},
+						built: {
+							dependencies: { "@okfit/kit": "1.0.0" },
+							peerDependencies: { "@okfit/host": "^1.0.0", "@okfit/extra": "^1.0.0", "@okfit/kit": "^1.0.0" },
+							peerDependenciesMeta: { "@okfit/extra": { optional: true }, "@okfit/kit": { optional: true } },
+						},
+					},
+				],
+				prepare: (workspace) =>
+					Effect.gen(function* () {
+						const fs = yield* FileSystem.FileSystem;
+						for (const name of ["@okfit/host", "@okfit/extra", "@okfit/kit"]) {
+							const directory = `${workspace}/node_modules/${name}`;
+							yield* fs.makeDirectory(directory, { recursive: true });
+							yield* fs.writeFileString(`${directory}/package.json`, JSON.stringify({ name, version: "1.2.0" }));
+						}
+					}),
+			},
+			({ result }) => {
+				// A dependency that is also an optional peer is still needed.
+				assert.deepStrictEqual(
+					indexed(result)[0]?.requires.map((each) => each.name),
+					["@okfit/kit", "@okfit/host"],
+				);
+			},
+		),
+	);
+
 	it.live("says in the log what stopped a copy, and only the closed reason in the result", () =>
 		packed(
 			{

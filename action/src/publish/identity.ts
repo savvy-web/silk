@@ -12,7 +12,7 @@
 import { ActionsRegistryCredential } from "@effected/github-actions";
 import { Effect, FileSystem } from "effect";
 import type { PackageTarget } from "../contract/packages.js";
-import { formatCredentialUnwritable, formatNoIdentity } from "../format.js";
+import { formatCredentialUnwritable, formatNoIdentity, formatNoProvenance } from "../format.js";
 import type { pinnedPublish } from "../operations/npm-child.js";
 import { publishTarball, registryFor } from "./npm.js";
 
@@ -45,6 +45,7 @@ export const publishWithIdentity = (
 				Effect.catch((error) => without(formatCredentialUnwritable(target.name, target.registry, error.message))),
 			);
 		if (!written) return undefined;
+		if (target.provenance) yield* Effect.logWarning(formatNoProvenance(target.name, target.registry));
 		return yield* publishTarball(publish, tarball, target, true);
 	}).pipe(
 		// A configuration that cannot be emptied would hand the credential to the next run: stop instead.

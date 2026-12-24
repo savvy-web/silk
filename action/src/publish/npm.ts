@@ -41,7 +41,8 @@ export const registryFor = (registry: string): string => `${sameRegistryAs(regis
  *
  * @remarks
  * `workload` says the user configuration holds the job's identity for this registry: npm is given no way to mint one of
- * its own, and no retries, since a minted credential's failure does not clear within a run.
+ * its own, no retries, since a minted credential's failure does not clear within a run, and no provenance, whatever the
+ * target says.
  */
 export const publishTarball = (
 	publish: Context.Service.Shape<typeof PackagePublish>,
@@ -49,12 +50,13 @@ export const publishTarball = (
 	target: PackageTarget,
 	workload = false,
 ): Effect.Effect<NpmAnswer> => {
-	const extra = [...(target.provenance ? [] : ["--provenance=false"]), ...(workload ? ["--fetch-retries=0"] : [])];
+	const provenance = target.provenance && !workload;
+	const extra = [...(provenance ? [] : ["--provenance=false"]), ...(workload ? ["--fetch-retries=0"] : [])];
 	return publish
 		.publishTarball(tarball, {
 			registry: registryFor(target.registry),
 			access: target.access,
-			provenance: target.provenance,
+			provenance,
 			tokenAuth: workload,
 			...(extra.length === 0 ? {} : { executor: NpmExecutor.ambient.withExtraArgs(extra) }),
 		})

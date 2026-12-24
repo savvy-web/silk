@@ -497,6 +497,19 @@ describe("Handler classes", () => {
 
 			expect(readFileSync(testFile, "utf-8")).toBe("list:\n- one\n- two\n");
 		});
+
+		it("should refuse a document with a second root node and leave the file alone", async () => {
+			const testFile = join(FIXTURES_DIR, "second-root.yaml");
+			// The indented first line makes `b` a second root node. Formatting it
+			// would keep only `b` and delete `a`.
+			const source = "  a: 1\nb: 2\n";
+			writeFileSync(testFile, source, "utf-8");
+
+			const handler = Yaml.create({ exclude: ["pnpm-lock.yaml", "pnpm-workspace.yaml"] });
+
+			await expect(async () => handler([testFile])).rejects.toThrow(/Invalid YAML/);
+			expect(readFileSync(testFile, "utf-8")).toBe(source);
+		});
 	});
 
 	describe("PnpmWorkspace", () => {

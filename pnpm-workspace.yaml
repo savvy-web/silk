@@ -47,10 +47,10 @@ catalogs:
     "@savvy-web/silk-core": ^6.0.0
     "@savvy-web/silk-engine": ^6.0.0
 configDependencies:
-  "@effected/pnpm-plugin-effected": 0.32.2
+  "@effected/pnpm-plugin-effected": 0.32.3
   "@okfit/pnpm-plugin-okfit": 0.1.13
-  "@tsdoctor/pnpm-plugin-tsdoctor": 0.2.17
-  "@vitest-agent/pnpm-plugin-vitest-agent": 1.0.10
+  "@tsdoctor/pnpm-plugin-tsdoctor": 0.2.19
+  "@vitest-agent/pnpm-plugin-vitest-agent": 1.1.1
 includeWorkspaceRoot: true
 linkWorkspacePackages: deep
 loglevel: info
@@ -80,6 +80,8 @@ minimumReleaseAgeExclude:
   - "@effected/pnpm-plugin-effected"
   - "@vitest-agent/pnpm-plugin-vitest-agent"
 nodeOptions: --import=tsx
+overrides:
+  "@effected/plugin>rolldown": 1.5.1
 packages:
   - action
   - e2e/*

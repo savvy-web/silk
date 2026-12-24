@@ -468,14 +468,18 @@ describe("collectChanges", () => {
 		30_000,
 	);
 
-	it.live("has the size limit refuse a changed file before git reads it", () =>
-		Effect.gen(function* () {
-			const run = yield* collect({ change: `head -c ${MAX_CHANGES_BYTES + 1} /dev/zero > kept`, shim: "" });
-			assert.isTrue(Result.isFailure(run.outcome));
-			if (Result.isFailure(run.outcome)) assert.strictEqual(run.outcome.failure.reason, "too-large");
-			assert.include(run.git, "diff-files");
-			assert.notInclude(run.git, "hash-object");
-		}),
+	it.live(
+		"has the size limit refuse a changed file before git reads it",
+		() =>
+			Effect.gen(function* () {
+				const run = yield* collect({ change: `head -c ${MAX_CHANGES_BYTES + 1} /dev/zero > kept`, shim: "" });
+				assert.isTrue(Result.isFailure(run.outcome));
+				if (Result.isFailure(run.outcome)) assert.strictEqual(run.outcome.failure.reason, "too-large");
+				assert.include(run.git, "diff-files");
+				assert.notInclude(run.git, "hash-object");
+			}),
+		// Ten megabytes written to disk take more than the default five seconds on a slow runner.
+		30_000,
 	);
 
 	it.live("passes over a tracked name that is not UTF-8 when it compares names by case", () =>
@@ -623,14 +627,18 @@ describe("collectChanges", () => {
 		30_000,
 	);
 
-	it.live("refuses content that is over the limit by itself without reading any of it", () =>
-		Effect.gen(function* () {
-			const error = yield* refusalOf({
-				change: `printf 'x' > a\nhead -c ${MAX_CHANGES_BYTES} /dev/zero > b`,
-			});
-			assert.strictEqual(error.reason, "too-large", error.message);
-			assert.deepStrictEqual(error.reads, []);
-		}),
+	it.live(
+		"refuses content that is over the limit by itself without reading any of it",
+		() =>
+			Effect.gen(function* () {
+				const error = yield* refusalOf({
+					change: `printf 'x' > a\nhead -c ${MAX_CHANGES_BYTES} /dev/zero > b`,
+				});
+				assert.strictEqual(error.reason, "too-large", error.message);
+				assert.deepStrictEqual(error.reads, []);
+			}),
+		// Ten megabytes written to disk take more than the default five seconds on a slow runner.
+		30_000,
 	);
 
 	it.live("fails with git's subcommand and exit code alone when git does", () =>

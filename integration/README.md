@@ -8,11 +8,11 @@ It is a private workspace package (`@integration/silk`). It is never published.
 
 A scenario is a directory under `scenarios/`:
 
-- `scenario.json` names the test repository, how the run starts (today, opening a pull request), and what each phase must produce.
+- `scenario.json` names the test repository, how the run starts (opening a pull request, or [committing changesets to `main`](#the-release-scenario)), and what each phase must produce.
 - `files/` holds the files the run's commit adds to the repository, at the paths they take there. `.silk-scenario-run` is the runner's own: a scenario with that path fails to load.
 - `files-again/`, optional, holds the files the second commit of [Pushing again](#pushing-again) adds or replaces, with the same rule. A scenario with such files and no `again` in its `checks` phase fails to load, since nothing would push them.
 
-A run works like this:
+A run that opens a pull request works like this:
 
 1. Read the repository's current `main`.
 2. Build one commit with the overlay, plus a `.silk-scenario-run` file holding the run id and the scenario's name, through the GitHub API, so GitHub signs it. The bot does not start a lane that depends on files alone when its files passed in the last 14 days (Quality always runs). It fingerprints every file of the commit, so this file makes every run's lanes really run. The commit carries a `Signed-off-by` trailer unless the scenario sets `"signoff": false`.
@@ -22,16 +22,44 @@ A run works like this:
 6. When the phase has `again` and the commit passed, push again (see [Pushing again](#pushing-again)). With `again.whileRunning`, steps 4 and 5 are skipped for this commit (see [Pushing while the first commit runs](#pushing-while-the-first-commit-runs)).
 7. Close the pull request and delete the branch, whatever happened.
 
-Each scenario declares four phases: `checks`, `releasePr`, `publish` and `update`. A phase is either `active`, with an expectation, or `pending`, with a reason. The bot handles only pull-request checks today, so every other phase is `pending`. A pending phase is reported as pending and never as a pass.
+Each scenario declares the phases `checks`, `releasePr`, `publish` and `update`, and may declare `close`. A phase is either `active` or `pending`, with a reason. A scenario that opens a pull request can only judge `checks`, so its other phases are `pending`. A pending phase is reported as pending and never as a pass.
 
 ## Verdicts
 
 - A missing check run fails the phase. So does a wrong conclusion, or a bot check run the scenario did not expect.
 - No answer from the bot by the deadline fails the phase.
-- Cleanup that leaves the pull request open or the branch behind fails the scenario.
+- Cleanup that leaves the pull request open or the branch behind fails the scenario, and so does cleanup that leaves a scenario changeset on `main` or a release pull request open.
 - Any failed scenario makes the run exit 1. Pending phases do not.
 
 The runner never retries a scenario to get a pass, and never merges anything.
+
+## The release scenario
+
+`single-release` proves that the bot opens, updates and closes a release pull request. Its trigger is the one that writes to `main`: it commits changesets there instead of opening a pull request. It still merges nothing, so the repository's version never moves, and it never writes to `changeset-release/main` or to the release pull request.
+
+Only a repository marked for it in `src/repos.ts` may be written this way, which today is `savvy-web/silk-scenario-single` alone. A `push-main` scenario naming any other repository fails to load, before any API call, and so does one with a file that is not `.changeset/scenario-*.md`. The runner adds and removes only such files. Each commit is made through the Git API, so GitHub signs it, carries the runner's `Signed-off-by` trailer, and moves `main` without force: when `main` moved meanwhile, that step fails.
+
+```json
+{
+ "_tag": "push-main",
+ "commitMessage": "fix: add a first scenario change to release",
+ "againMessage": "feat: add a second scenario change to release",
+ "removeMessage": "chore: remove the scenario changesets"
+}
+```
+
+`files/` holds the changesets of the first commit and `files-again/` those of the second. `checks` is `active` with the checks the bot must report on the first commit, judged as above. `releasePr`, `update` and the optional `close` are `active` with no expectation, only an optional `deadlineSeconds`, since what each must show follows from the commits. `publish` stays `pending`.
+
+1. Remove the `.changeset/scenario-*.md` a killed run left on `main`, and wait up to 180 seconds for its release pull request to close.
+2. Commit `files/` to `main`, and judge the bot's checks on that commit (`checks`).
+3. Wait for an open pull request from `changeset-release/main` whose head has that commit as its only parent (`releasePr`). Its commit must be verified and made by `savvy-web-staging[bot]`, its title must be `release: <version>` with the version of `package.json` on the release commit, which must differ from `main`'s, and its files must be the removed changesets, `CHANGELOG.md` and `package.json`, with nothing else but removed changesets.
+4. Commit `files-again/`, and wait for the same pull request to move to a new commit on it, with both changesets removed (`update`). The second changeset is a minor, so the title changes.
+5. Commit the removal of the changesets, and wait for the pull request to be closed, not merged, and its branch deleted (`close`). The close has no check of its own, so only the pull request and the branch are judged.
+6. Cleanup, whatever happened and also on an interrupt: remove every scenario changeset still on `main`, and confirm that no release pull request is open.
+
+A phase that fails leaves the later ones `not run`, with the reason. Waiting for the release pull request ends early when the bot's `Savvy Web` or `Release Pull Request` check on the commit concludes anything but `success`. A commit that another push replaced has its checks cancelled, and the phase says so.
+
+`.github/workflows/integration.yml` puts every run in one concurrency group, `integration`, with `cancel-in-progress: false`, so two workflow runs never commit to `main` at the same time: a later one waits, and GitHub keeps only the newest waiting run. A local run is outside that group, so do not start one while the workflow runs.
 
 ## Pushing again
 
@@ -94,7 +122,7 @@ A scenario naming any other repository fails to load, before any API call. Addin
 ## Adding a scenario
 
 1. Create `scenarios/<name>/scenario.json`. Its `name` must equal the directory name.
-2. Put the files the pull request should add under `scenarios/<name>/files/`.
+2. Put the files the run's commit should add under `scenarios/<name>/files/`.
 3. List the bot's check runs with the conclusion each must reach. Include `Savvy Web`, the bot's overall check.
 4. Add the name to the list in `__test__/scenarios.test.ts`.
 

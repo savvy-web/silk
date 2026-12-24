@@ -21,14 +21,48 @@ describe("the committed scenarios", () => {
 				"monorepo-reuse",
 				"private-green",
 				"single-green",
+				"single-release",
 			]);
 			for (const l of loaded) {
 				expect(l.scenario.name, l.directory).toBe(l.directory.split("/").at(-1));
 				expect(l.overlay.length, l.scenario.name).toBeGreaterThan(0);
+				if (l.scenario.trigger._tag === "push-main") continue;
 				for (const phase of ["releasePr", "publish", "update"] as const) {
 					expect(l.scenario.phases[phase]._tag, `${l.scenario.name} ${phase}`).toBe("pending");
 				}
 			}
+		}).pipe(Effect.provide(NodeFileSystem.layer)),
+	);
+
+	it.effect("single-release commits a patch, then a minor, and judges every release phase", () =>
+		Effect.gen(function* () {
+			const [loaded] = yield* loadScenarios(SCENARIOS, ["single-release"]);
+			expect(loaded?.scenario.trigger._tag).toBe("push-main");
+			expect(loaded?.repository.fullName).toBe("savvy-web/silk-scenario-single");
+			const frontmatter = (content: string | undefined) => content?.split("\n").slice(0, 3);
+			const bumped = (level: string) => ["---", `"@savvy-web/silk-scenario-single": ${level}`, "---"];
+			expect(loaded?.overlay.map((file) => file.path)).toEqual([".changeset/scenario-first.md"]);
+			expect(frontmatter(loaded?.overlay[0]?.content)).toEqual(bumped("patch"));
+			expect(loaded?.overlayAgain.map((file) => file.path)).toEqual([".changeset/scenario-second.md"]);
+			// The minor changes the release pull request's title, so the update is told from the opening.
+			expect(frontmatter(loaded?.overlayAgain[0]?.content)).toEqual(bumped("minor"));
+			const phases = loaded?.scenario.phases;
+			expect([phases?.releasePr._tag, phases?.update._tag, phases?.close?._tag, phases?.publish._tag]).toEqual([
+				"active",
+				"active",
+				"active",
+				"pending",
+			]);
+			const checks = phases?.checks;
+			if (checks?._tag !== "active" || !("expect" in checks)) return expect.fail("checks must be active");
+			expect(checks.expect.checks).toEqual({
+				Markdown: "success",
+				"Code Quality": "success",
+				Build: "success",
+				"pnpm run ci:version": "success",
+				"Release Pull Request": "success",
+				"Savvy Web": "success",
+			});
 		}).pipe(Effect.provide(NodeFileSystem.layer)),
 	);
 

@@ -1,0 +1,40 @@
+{
+	"name": "single-release",
+	"repo": "savvy-web/silk-scenario-single",
+	"trigger": {
+		"_tag": "push-main",
+		"commitMessage": "fix: add a first scenario change to release",
+		"againMessage": "feat: add a second scenario change to release",
+		"removeMessage": "chore: remove the scenario changesets"
+	},
+	"phases": {
+		"checks": {
+			"_tag": "active",
+			"expect": {
+				"checks": {
+					"Savvy Web": "success",
+					"Markdown": "success",
+					"Code Quality": "success",
+					"Build": "success",
+					"pnpm run ci:version": "success",
+					"Release Pull Request": "success"
+				}
+			}
+		},
+		"releasePr": {
+			"_tag": "active",
+			"deadlineSeconds": 120
+		},
+		"publish": {
+			"_tag": "pending",
+			"reason": "the bot does not handle this phase yet"
+		},
+		"update": {
+			"_tag": "active"
+		},
+		"close": {
+			"_tag": "active",
+			"deadlineSeconds": 180
+		}
+	}
+}

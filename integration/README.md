@@ -50,14 +50,14 @@ Only a repository marked for it in `src/repos.ts` may be written this way, which
 
 `files/` holds the changesets of the first commit and `files-again/` those of the second. `checks` is `active` with the checks the bot must report on the first commit, judged as above. `releasePr`, `update` and the optional `close` are `active` with no expectation, only an optional `deadlineSeconds`, since what each must show follows from the commits. `publish` stays `pending`.
 
-1. Remove the `.changeset/scenario-*.md` a killed run left on `main`, and wait up to 180 seconds for its release pull request to close.
+1. Before any scenario of the repository starts, whether or not it is this one: remove the `.changeset/scenario-*.md` a killed run left on `main`, and wait up to 180 seconds for an open release pull request to close. If that fails, every scenario of the repository fails with its reason and none is driven.
 2. Commit `files/` to `main`, and judge the bot's checks on that commit (`checks`).
-3. Wait for an open pull request from `changeset-release/main` whose head has that commit as its only parent (`releasePr`). Its commit must be verified and made by `savvy-web-staging[bot]`, its title must be `release: <version>` with the version of `package.json` on the release commit, which must differ from `main`'s, and its files must be the removed changesets, `CHANGELOG.md` and `package.json`, with nothing else but removed changesets.
-4. Commit `files-again/`, and wait for the same pull request to move to a new commit on it, with both changesets removed (`update`). The second changeset is a minor, so the title changes.
+3. Wait for an open pull request from `changeset-release/main` whose head has that commit as its only parent (`releasePr`). Its commit must be verified and made by `savvy-web-staging[bot]`, its title must be `release: <version>` with the version of `package.json` on the release commit, which must differ from `main`'s, and the commit's files must be the removed changesets, `CHANGELOG.md` and `package.json`, with nothing else but removed changesets.
+4. Commit `files-again/`, and wait for the same pull request to move to a new commit on it, with both changesets removed (`update`). The second changeset is a minor, so the title must change.
 5. Commit the removal of the changesets, and wait for the pull request to be closed, not merged, and its branch deleted (`close`). The close has no check of its own, so only the pull request and the branch are judged.
 6. Cleanup, whatever happened and also on an interrupt: remove every scenario changeset still on `main`, and confirm that no release pull request is open.
 
-A phase that fails leaves the later ones `not run`, with the reason. Waiting for the release pull request ends early when the bot's `Savvy Web` or `Release Pull Request` check on the commit concludes anything but `success`. A commit that another push replaced has its checks cancelled, and the phase says so.
+A phase that fails leaves the later ones `not run`, with the reason. Waiting for the release pull request ends early when the bot's `Savvy Web` or `Release Pull Request` check on the commit concludes anything but `success`. When the bot titles a check `Superseded`, another push replaced the commit, and the phase says so.
 
 `.github/workflows/integration.yml` puts every run in one concurrency group, `integration`, with `cancel-in-progress: false`, so two workflow runs never commit to `main` at the same time: a later one waits, and GitHub keeps only the newest waiting run. A local run is outside that group, so do not start one while the workflow runs.
 

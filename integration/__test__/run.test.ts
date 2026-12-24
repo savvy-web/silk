@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { CheckRunRef } from "@effected/github";
+import { CheckRunRef, ReportedCheckRunOutput } from "@effected/github";
 import { Deferred, Effect, Exit, Fiber, Layer } from "effect";
 import type { CloseOutcome, ReleaseRead, ScenarioHostShape } from "../src/host.js";
 import { DeadlineExpired, HostError, ScenarioHost } from "../src/host.js";
@@ -458,6 +458,7 @@ describe("the release scenario", () => {
 			const report = yield* run(log);
 			expect(log).toEqual([
 				"nothing to remove",
+				"find",
 				"commit fix: a",
 				"checks sha-a",
 				"release sha-a 120 seconds",
@@ -482,47 +483,115 @@ describe("the release scenario", () => {
 		});
 	});
 
-	it.effect("removes what a killed run left, and waits for its pull request to close, before the first commit", () => {
+	const SWEEP = "commit chore: remove leftover scenario changesets";
+	const green = () => loaded("single-green", "savvy-web/silk-scenario-single");
+	const marked = (): LoadedScenario => {
+		const scenario = green();
+		return { ...scenario, repository: { ...scenario.repository, mainWrites: true } };
+	};
+	const both = (log: Array<string>, over: Partial<ScenarioHostShape> = {}, leftovers = false) =>
+		runScenarios([marked(), release()], "1").pipe(Effect.provide(releaseHost(log, over, leftovers)));
+
+	it.effect("removes what a killed run left before the repository's first scenario, once", () => {
 		const log: Array<string> = [];
 		return Effect.gen(function* () {
-			const report = yield* run(log, {}, true);
-			expect(log.slice(0, 4)).toEqual(["commit chore: c", "find", "no release 12", "commit fix: a"]);
+			const report = yield* both(log, {}, true);
+			expect(log.slice(0, 4)).toEqual([
+				SWEEP,
+				"find",
+				"no release 12",
+				"open savvy-web/silk-scenario-single scenario/single-green/1",
+			]);
+			expect(log.filter((line) => line === SWEEP)).toHaveLength(1);
 			expect(report.failed).toBe(0);
 		});
 	});
 
-	it.effect("says another commit landed when the checks were cancelled, and runs no later phase", () => {
+	it.effect("waits for a release pull request still closing when no changeset is left", () => {
 		const log: Array<string> = [];
 		return Effect.gen(function* () {
-			const report = yield* run(log, {
-				awaitChecks: (_repo, headSha) =>
-					Effect.succeed({
-						runs: [
-							new CheckRunRef({
-								id: 1,
-								name: "Savvy Web",
-								url: "",
-								status: "completed",
-								headSha,
-								conclusion: "cancelled",
-							}),
-						],
-						late: [],
-					}),
-			});
-			expect(statuses(report)).toEqual([
-				"checks fail",
-				"releasePr not run",
-				"publish pending",
-				"update not run",
-				"close not run",
+			yield* both(log, { findRelease: () => Effect.succeed(12) });
+			expect(log.slice(0, 3)).toEqual([
+				"nothing to remove",
+				"no release 12",
+				"open savvy-web/silk-scenario-single scenario/single-green/1",
 			]);
-			expect(reasons(report)?.[0]).toContain("another commit landed on main");
-			expect(reasons(report)?.[1]).toBe("the checks phase failed");
-			expect(log.filter((line) => line.startsWith("release"))).toEqual([]);
-			expect(log).toContain("commit chore: c");
-			expect(report.scenarios[0]?.main).toEqual({ changesetsRemoved: true, releaseOpen: false });
-			expect(report.failed).toBe(1);
+		});
+	});
+
+	it.effect("fails every scenario of the repository when the sweep fails, and drives none", () => {
+		const log: Array<string> = [];
+		return Effect.gen(function* () {
+			const report = yield* both(log, {
+				commitToMain: () => Effect.fail(new HostError({ step: "move main", reason: "422" })),
+			});
+			expect(log).toEqual([]);
+			const reason = "removing the changesets an earlier run left: HostError: move main: 422";
+			expect(report.scenarios.map((s) => s.phases.map((p) => `${p.phase} ${p.status}`))).toEqual([
+				["checks fail", "releasePr pending", "publish pending", "update pending"],
+				["checks fail", "releasePr not run", "publish pending", "update not run", "close not run"],
+			]);
+			expect(report.scenarios.map((s) => s.phases[0]?.reason)).toEqual([reason, reason]);
+			expect(report.failed).toBe(2);
+		});
+	});
+
+	/** Checks that conclude as given, each with its output title. */
+	const concluding = (
+		...runs: ReadonlyArray<readonly [string, "success" | "failure" | "cancelled" | "neutral", string]>
+	): Partial<ScenarioHostShape> => ({
+		awaitChecks: (_repo, headSha) =>
+			Effect.succeed({
+				runs: runs.map(
+					([name, conclusion, title], id) =>
+						new CheckRunRef({
+							id,
+							name,
+							url: "",
+							status: "completed",
+							headSha,
+							conclusion,
+							output: new ReportedCheckRunOutput({ title, summary: null, annotationsCount: 0 }),
+						}),
+				),
+				late: [],
+			}),
+	});
+
+	for (const [name, conclusion] of [
+		["Savvy Web", "cancelled"],
+		["Release Pull Request", "neutral"],
+	] as const) {
+		it.effect(`says another commit landed when ${name} is titled Superseded, and runs no later phase`, () => {
+			const log: Array<string> = [];
+			return Effect.gen(function* () {
+				const report = yield* run(log, concluding([name, conclusion, "Superseded"]));
+				expect(statuses(report)).toEqual([
+					"checks fail",
+					"releasePr not run",
+					"publish pending",
+					"update not run",
+					"close not run",
+				]);
+				expect(reasons(report)?.[0]).toContain("another commit landed on main");
+				expect(reasons(report)?.[1]).toBe("the checks phase failed");
+				expect(log.filter((line) => line.startsWith("release"))).toEqual([]);
+				expect(log).toContain("commit chore: c");
+				expect(report.scenarios[0]?.main).toEqual({ changesetsRemoved: true, releaseOpen: false });
+				expect(report.failed).toBe(1);
+			});
+		});
+	}
+
+	it.effect("does not call a check cancelled as Not run a superseded commit", () => {
+		const log: Array<string> = [];
+		return Effect.gen(function* () {
+			const report = yield* run(
+				log,
+				concluding(["Savvy Web", "failure", "1 check failed"], ["Release Pull Request", "cancelled", "Not run"]),
+			);
+			expect(statuses(report)?.[0]).toBe("checks fail");
+			expect(reasons(report)?.[0]).toBeUndefined();
 		});
 	});
 

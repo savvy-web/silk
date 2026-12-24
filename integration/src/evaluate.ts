@@ -205,8 +205,8 @@ export interface ReleaseExpectation {
 	readonly mainSha: string;
 	/** The changesets on `main`, which the release commit must remove. */
 	readonly changesets: ReadonlyArray<string>;
-	/** The pull request before a further push: it must be this one, on a new commit. */
-	readonly previous?: { readonly number: number; readonly headSha: string };
+	/** The pull request before a further push: it must be this one, on a new commit, with a new title. */
+	readonly previous?: { readonly number: number; readonly headSha: string; readonly title: string };
 }
 
 /**
@@ -221,6 +221,8 @@ export const evaluateRelease = ({ read, mainSha, changesets, previous }: Release
 			: [
 					row("pull request", `#${previous.number}`, `#${read.number}`, read.number === previous.number),
 					row("new commit", `not ${shas([previous.headSha])}`, shas([read.headSha]), read.headSha !== previous.headSha),
+					// The further changeset is a bigger bump: a title that stays shows it was removed but not applied.
+					row("new title", `not ${titleText(previous.title)}`, titleText(read.title), read.title !== previous.title),
 				];
 	const title = `release: ${read.version}`;
 	const statusOf = new Map(read.files.map((file) => [file.path, file.status]));

@@ -5,9 +5,16 @@
 import type { CheckRunRef } from "@effected/github";
 import { Effect, Exit } from "effect";
 import type { AgainReport, CommitReport, PhaseName, PhaseReport } from "./evaluate.js";
-import { evaluateChecks, evaluateClose, evaluateRelease, onlyUnfinished, pendingReport } from "./evaluate.js";
+import {
+	evaluateChecks,
+	evaluateClose,
+	evaluateRelease,
+	newestByName,
+	onlyUnfinished,
+	pendingReport,
+} from "./evaluate.js";
 import type { CloseOutcome, DeadlineExpired, HostError, ReleaseRead } from "./host.js";
-import { ScenarioHost } from "./host.js";
+import { SUPERSEDED_TITLE, ScenarioHost } from "./host.js";
 import type { LoadedScenario, OverlayFile } from "./load.js";
 import { RUN_MARKER } from "./load.js";
 import type { TestRepository } from "./repos.js";
@@ -75,21 +82,32 @@ const notRun = (reason: string): AgainReport => ({ status: "not run", reason, ex
 
 const failedCommit = (reason: string): CommitReport => ({ status: "fail", reason, expectations: [] });
 
-/** Waits for the bot's checks on one commit and judges them. */
+/** Why a release commit's checks did not count: it is not the commit's own failure. */
+const SUPERSEDED_REASON = "the bot superseded checks on the commit: another commit landed on main";
+
+/**
+ * Waits for the bot's checks on one commit and judges them. With `supersededReason`, a failure with a check titled as
+ * superseded carries it.
+ */
 const judgeCommit = (
 	repository: TestRepository,
 	headSha: string,
 	expect: FollowingExpectation,
 	deadlineSeconds: number,
 	before: ReadonlyArray<CheckRunRef> = [],
+	supersededReason?: string,
 ): Effect.Effect<CommitReport, never, ScenarioHost> =>
 	Effect.gen(function* () {
 		const host = yield* ScenarioHost;
 		const worthWaiting = (runs: ReadonlyArray<CheckRunRef>) => onlyUnfinished(expect, headSha, runs, before);
 		return yield* host.awaitChecks(repository, headSha, `${deadlineSeconds} seconds`, worthWaiting).pipe(
 			Effect.map(({ runs, late }): CommitReport => {
-				const report = evaluateChecks(expect, headSha, runs, before);
-				return late.length === 0 ? report : { ...report, late };
+				const judged = evaluateChecks(expect, headSha, runs, before);
+				const report = late.length === 0 ? judged : { ...judged, late };
+				const superseded = [...newestByName(runs).values()].some((run) => run.output?.title === SUPERSEDED_TITLE);
+				return supersededReason !== undefined && superseded && report.status === "fail"
+					? { ...report, reason: supersededReason }
+					: report;
 			}),
 			Effect.catch((error) => Effect.succeed(failedCommit(error.message))),
 		);
@@ -126,27 +144,56 @@ const cleanMain = (repository: TestRepository, message: string): Effect.Effect<M
 		return errors.length === 0 ? outcome : { ...outcome, error: errors.join("; ") };
 	});
 
-/** A killed run can leave changesets on `main` and a release pull request open: both go before the run starts. */
-const removeLeftovers = (repository: TestRepository, message: string) =>
+/** The message of the commit that sweeps a marked repository before its first scenario. */
+const SWEEP_MESSAGE = "chore: remove leftover scenario changesets";
+
+/**
+ * A killed run can leave changesets on `main` and a release pull request open: both go before any scenario of the
+ * repository starts. The pull request is waited for even with no changeset left, since it can still be closing.
+ */
+const sweepMain = (repository: TestRepository) =>
 	Effect.gen(function* () {
 		const host = yield* ScenarioHost;
-		const left = yield* host.commitToMain(repository, removal(message));
-		if (!left.changed) return;
+		yield* host.commitToMain(repository, removal(SWEEP_MESSAGE));
 		const number = yield* host.findRelease(repository);
-		// Best effort: the phases judge the pull request themselves.
+		// Best effort: a release phase judges the pull request itself.
 		if (number !== undefined) {
 			yield* Effect.ignore(host.awaitNoRelease(repository, { number, deadline: CLOSE_WAIT }));
 		}
 	});
 
+/** The report of a scenario that was not driven because its repository could not be swept. */
+const unswept = ({ scenario, repository }: LoadedScenario, reason: string): ScenarioReport => {
+	const later = (["releasePr", "publish", "update", "close"] as const).flatMap((name): Array<PhaseReport> => {
+		const phase = scenario.phases[name];
+		if (phase === undefined) return [];
+		return phase._tag === "pending"
+			? [pendingReport(name, phase.reason)]
+			: [{ phase: name, status: "not run", reason: "the checks phase failed", expectations: [] }];
+	});
+	return {
+		scenario: scenario.name,
+		repo: repository.fullName,
+		phases: [{ phase: "checks", ...failedCommit(reason) }, ...later],
+	};
+};
+
+/** One repository's scenarios in turn, after sweeping its `main` when the runner may commit there. */
+const runGroup = (group: ReadonlyArray<LoadedScenario>, runId: string) =>
+	Effect.gen(function* () {
+		const repository = group[0]?.repository;
+		if (repository?.mainWrites === true) {
+			const swept = yield* Effect.result(sweepMain(repository));
+			if (swept._tag === "Failure") {
+				const reason = `removing the changesets an earlier run left: ${swept.failure.message}`;
+				return group.map((loaded) => unswept(loaded, reason));
+			}
+		}
+		return yield* Effect.forEach(group, (loaded) => runOne(loaded, runId));
+	});
+
 const deadlineOf = (phase: LaterPhase | undefined): `${number} seconds` =>
 	`${(phase?._tag === "active" ? phase.deadlineSeconds : undefined) ?? DEFAULT_DEADLINE_SECONDS} seconds`;
-
-/** A superseded commit's checks end cancelled; say so, so it is not read as the commit's own failure. */
-const noteSuperseded = (report: CommitReport): CommitReport =>
-	report.expectations.some((e) => e.observed === "cancelled")
-		? { ...report, reason: "the bot cancelled checks on the commit: another commit landed on main" }
-		: report;
 
 /**
  * The release scenario: a changeset to `main`, then a second, then their removal, judging the release pull request
@@ -187,10 +234,9 @@ const runRelease = (
 				Effect.gen(function* () {
 					// The scenario's decoding allows no other form here.
 					if (checks._tag !== "active" || !("expect" in checks)) return failedCommit("no checks to expect");
-					yield* removeLeftovers(repository, trigger.removeMessage);
 					mainSha = (yield* commit(trigger.commitMessage, loaded.overlay)).headSha;
 					const deadline = checks.deadlineSeconds ?? DEFAULT_DEADLINE_SECONDS;
-					return noteSuperseded(yield* judgeCommit(repository, mainSha, checks.expect, deadline));
+					return yield* judgeCommit(repository, mainSha, checks.expect, deadline, [], SUPERSEDED_REASON);
 				}),
 			);
 			const opened = yield* phase(
@@ -354,11 +400,9 @@ export const runScenarios = (
 			group.push(loaded);
 			groups.set(loaded.repository.fullName, group);
 		}
-		const byRepo = yield* Effect.forEach(
-			[...groups.values()],
-			(group) => Effect.forEach(group, (loaded) => runOne(loaded, runId)),
-			{ concurrency: "unbounded" },
-		);
+		const byRepo = yield* Effect.forEach([...groups.values()], (group) => runGroup(group, runId), {
+			concurrency: "unbounded",
+		});
 		const order = new Map(scenarios.map((loaded, index) => [loaded.scenario.name, index]));
 		const reports = byRepo.flat().sort((a, b) => (order.get(a.scenario) ?? 0) - (order.get(b.scenario) ?? 0));
 		return {

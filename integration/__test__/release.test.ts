@@ -22,7 +22,7 @@ const read: ReleaseRead = {
 	],
 };
 
-const judge = (over: Partial<ReleaseRead> = {}, previous?: { number: number; headSha: string }) =>
+const judge = (over: Partial<ReleaseRead> = {}, previous?: { number: number; headSha: string; title: string }) =>
 	evaluateRelease({
 		read: { ...read, ...over },
 		mainSha: MAIN,
@@ -65,10 +65,13 @@ describe("evaluateRelease", () => {
 		expect(judge(over).status).toBe("fail");
 	});
 
-	it("wants the same pull request on a new commit after a further push", () => {
-		expect(judge({}, { number: 12, headSha: "o".repeat(40) }).status).toBe("pass");
-		expect(wrong(judge({}, { number: 11, headSha: "o".repeat(40) }))).toEqual(["pull request"]);
-		expect(wrong(judge({}, { number: 12, headSha: HEAD }))).toEqual(["new commit"]);
+	it("wants the same pull request on a new commit with a new title after a further push", () => {
+		const previous = { number: 12, headSha: "o".repeat(40), title: "release: 1.0.0" };
+		expect(judge({}, previous).status).toBe("pass");
+		expect(wrong(judge({}, { ...previous, number: 11 }))).toEqual(["pull request"]);
+		expect(wrong(judge({}, { ...previous, headSha: HEAD }))).toEqual(["new commit"]);
+		// The second changeset removed but its bump ignored: the version, and so the title, stay.
+		expect(wrong(judge({}, { ...previous, title: "release: 1.0.1" }))).toEqual(["new title"]);
 	});
 });
 

@@ -37,6 +37,12 @@ export const RELEASE_CHECK = "Release Pull Request";
 /** The branch the bot keeps the release pull request on. */
 export const RELEASE_BRANCH = "changeset-release/main";
 
+/** GitHub lists at most this many files of a commit in one answer. */
+const COMMIT_FILES_PAGE = 300;
+
+/** The title the bot gives a check it gave up because a newer push replaced its commit. */
+export const SUPERSEDED_TITLE = "Superseded";
+
 /** The one field read from a repository's `package.json`. */
 const decodeVersion = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Struct({ version: Schema.String })));
 
@@ -460,7 +466,8 @@ const make = (options: ScenarioHostOptions) =>
 						sha: headSha,
 						force: false,
 					})
-					.pipe(step("move main"));
+					// Abandoned in flight, GitHub could still apply the move after cleanup had read main.
+					.pipe(Effect.uninterruptible, step("move main"));
 				return { headSha, changed: true };
 			}).pipe(inRepo(repo));
 
@@ -474,7 +481,7 @@ const make = (options: ScenarioHostOptions) =>
 				inRepo(repo),
 			);
 
-		/** Fails when one of `names` on `sha` completed with a conclusion that `refuses`. */
+		/** Fails when any of `names` on `sha` completed with a conclusion that `refuses`, naming every such check. */
 		const refuseBotAnswer = (
 			stepName: string,
 			sha: string,
@@ -483,14 +490,21 @@ const make = (options: ScenarioHostOptions) =>
 		) =>
 			Effect.gen(function* () {
 				const newest = newestByName(yield* readChecks(sha));
-				for (const name of names) {
+				const refused = names.flatMap((name) => {
 					const run = newest.get(name);
-					if (run?.status !== "completed" || !refuses(observedOf(run))) continue;
+					return run?.status === "completed" && refuses(observedOf(run)) ? [run] : [];
+				});
+				if (refused.length === 0) return;
+				const said = refused.map((run) => {
 					const title = run.output?.title;
-					const said = title === undefined || title === null ? "" : ` (${JSON.stringify(title)})`;
-					const reason = `the bot's ${name} concluded ${observedOf(run)}${said} on ${sha.slice(0, 7)}`;
-					return yield* new HostError({ step: stepName, reason });
-				}
+					const quoted = title === undefined || title === null ? "" : ` (${JSON.stringify(title)})`;
+					return `${run.name} concluded ${observedOf(run)}${quoted}`;
+				});
+				const landed = refused.some((run) => run.output?.title === SUPERSEDED_TITLE)
+					? ": another commit landed on main"
+					: "";
+				const reason = `the bot's ${said.join(", ")} on ${sha.slice(0, 7)}${landed}`;
+				return yield* new HostError({ step: stepName, reason });
 			});
 
 		const readRelease = (repo: TestRepository, mainSha: string) =>
@@ -514,9 +528,13 @@ const make = (options: ScenarioHostOptions) =>
 						Effect.map((manifest) => manifest.version),
 						step(`read package.json at ${ref.slice(0, 7)}`),
 					);
-				const files = yield* pulls
-					.listFiles(open.number)
-					.pipe(Effect.retry(READ_RETRY), step("list the release pull request's files"));
+				// The commit's own files, since the pull request's list can lag the branch: its only parent is main, so they
+				// are the same diff. A full page may be a cut list, which must not be judged.
+				const files = head.files ?? [];
+				if (files.length >= COMMIT_FILES_PAGE) {
+					const reason = `the release commit changes ${COMMIT_FILES_PAGE} files or more, more than one answer lists`;
+					return yield* new HostError({ step: "read the release commit", reason });
+				}
 				return {
 					number: open.number,
 					title: open.title,
@@ -526,7 +544,7 @@ const make = (options: ScenarioHostOptions) =>
 					authorLogin: head.author?.login ?? "",
 					version: yield* versionAt(open.headSha),
 					mainVersion: yield* versionAt(mainSha),
-					files: files.map((file) => ({ path: file.path, status: file.status })),
+					files: files.map((file) => ({ path: file.filename, status: file.status ?? "" })),
 				};
 			});
 

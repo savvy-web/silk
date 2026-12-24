@@ -14,7 +14,7 @@ import {
 	PullRequestInfo,
 	ReportedCheckRunOutput,
 } from "@effected/github";
-import { Effect, Exit, Fiber, Layer, Option } from "effect";
+import { Deferred, Effect, Exit, Fiber, Layer, Option } from "effect";
 import { TestClock } from "effect/testing";
 import { DeadlineExpired, HostError, ScenarioHost } from "../src/host.js";
 import type { LoadedScenario } from "../src/load.js";
@@ -229,7 +229,7 @@ describe("the extra wait for a check that is not completed", () => {
 				update: PENDING,
 			},
 		},
-		repository: REPO,
+		repository: { ...REPO, mainWrites: false },
 		overlay: [],
 		overlayAgain: [],
 		directory: "/scenarios/single-green",
@@ -435,7 +435,7 @@ describe("a second push", () => {
 				update: PENDING,
 			},
 		},
-		repository: REPO,
+		repository: { ...REPO, mainWrites: false },
 		overlay: [],
 		overlayAgain,
 		directory: "/scenarios/monorepo-reuse",
@@ -636,7 +636,7 @@ describe("a push while the first commit runs", () => {
 				update: PENDING,
 			},
 		},
-		repository: REPO,
+		repository: { ...REPO, mainWrites: false },
 		overlay: [],
 		overlayAgain: [],
 		directory: "/scenarios/monorepo-following",
@@ -965,6 +965,11 @@ interface World {
 	/** The open release pull request's head, or none. */
 	open: string | undefined;
 	parents: ReadonlyArray<string>;
+	/** What the release commit removes. */
+	files: ReadonlyArray<string>;
+	/** Set to hold the request that moves main until it is completed. */
+	hold?: { readonly reached: Deferred.Deferred<void>; readonly release: Deferred.Deferred<void> };
+	applied: boolean;
 	state: "open" | "closed";
 	merged: boolean;
 	branch: boolean;
@@ -979,6 +984,8 @@ const world = (over: Partial<World> = {}): World => ({
 	moved: false,
 	open: undefined,
 	parents: [MAIN_SHA],
+	files: [".changeset/scenario-first.md"],
+	applied: false,
 	state: "open",
 	merged: false,
 	branch: true,
@@ -1016,15 +1023,24 @@ const releaseHost = (w: World) => {
 						: Effect.succeed(w.names.map((name) => ({ type: "file", name, path: `.changeset/${name}` })));
 				}
 				if (route === "PATCH /repos/{owner}/{repo}/git/refs/{ref}") {
-					return w.moved
-						? Effect.fail(GitHubError.rejected(route, 422, "Update is not a fast forward"))
-						: Effect.succeed({});
+					if (w.moved) return Effect.fail(GitHubError.rejected(route, 422, "Update is not a fast forward"));
+					const applied = Effect.sync(() => {
+						w.applied = true;
+						return {};
+					});
+					const hold = w.hold;
+					if (hold === undefined) return applied;
+					return Deferred.succeed(hold.reached, undefined).pipe(
+						Effect.andThen(Deferred.await(hold.release)),
+						Effect.andThen(applied),
+					);
 				}
 				if (route === "GET /repos/{owner}/{repo}/commits/{ref}") {
 					return Effect.succeed({
 						parents: w.parents.map((sha) => ({ sha })),
 						commit: { verification: { verified: true } },
 						author: { login: "savvy-web-staging[bot]" },
+						files: w.files.map((filename) => ({ filename, status: "removed" })),
 					});
 				}
 				return Effect.die(new Error(`unexpected route ${route}`));
@@ -1060,7 +1076,8 @@ const releaseHost = (w: World) => {
 					return w.open === undefined || w.state !== "open" ? [] : [pull(w, w.open)];
 				})) as never,
 			get: (() => Effect.sync(() => pull(w, w.open ?? HEAD_SHA))) as never,
-			listFiles: () => Effect.succeed([{ path: ".changeset/scenario-first.md", status: "removed" }] as never),
+			// What the previous head changed: GitHub can still answer this right after the branch moved.
+			listFiles: () => Effect.succeed([{ path: ".changeset/scenario-old.md", status: "removed" }] as never),
 		}),
 		CheckRun.layerTest({ list: () => Effect.sync(() => w.checks) }),
 	);
@@ -1141,6 +1158,22 @@ describe("ScenarioHost.commitToMain", () => {
 		}).pipe(Effect.provide(releaseHost(w)));
 	});
 
+	it.effect("does not let an interrupt abandon the request that moves main", () => {
+		const w = world();
+		return Effect.gen(function* () {
+			const hold = { reached: yield* Deferred.make<void>(), release: yield* Deferred.make<void>() };
+			w.hold = hold;
+			const fiber = yield* Effect.forkChild((yield* ScenarioHost).commitToMain(REPO, commitInput()));
+			yield* Deferred.await(hold.reached);
+			const stop = yield* Effect.forkChild(Fiber.interrupt(fiber));
+			yield* TestClock.adjust("1 second");
+			expect(stop.pollUnsafe()).toBeUndefined();
+			yield* Deferred.succeed(hold.release, undefined);
+			yield* Fiber.join(stop);
+			expect(w.applied).toBe(true);
+		}).pipe(Effect.provide(releaseHost(w)));
+	});
+
 	it.effect("refuses a repository not marked for it, before any call", () => {
 		const w = world();
 		return Effect.gen(function* () {
@@ -1209,6 +1242,50 @@ describe("ScenarioHost.awaitRelease", () => {
 				state: "open",
 			});
 		}).pipe(Effect.provide(releaseHost(w)));
+	});
+
+	it.effect("fails plainly on a release commit whose file list is cut", () => {
+		const w = world({ open: HEAD_SHA, files: Array.from({ length: 300 }, (_, i) => `f${i}`) });
+		return Effect.gen(function* () {
+			const error = yield* Effect.flip(wait);
+			expect(error.message).toContain("300 files or more");
+		}).pipe(Effect.provide(releaseHost(w)));
+	});
+
+	it.effect("names every refusing check with its title, and says when another commit landed", () => {
+		const titled = (id: number, name: string, conclusion: "cancelled" | "neutral" | "failure", title: string) =>
+			new CheckRunRef({
+				id,
+				name,
+				url: "",
+				status: "completed",
+				headSha: MAIN_SHA,
+				conclusion,
+				output: new ReportedCheckRunOutput({ title, summary: null, annotationsCount: 0 }),
+			});
+		const superseded = world({
+			checks: [titled(1, "Release Pull Request", "neutral", "Superseded")],
+		});
+		const failed = world({
+			checks: [
+				titled(1, "Savvy Web", "failure", "1 check failed"),
+				titled(2, "Release Pull Request", "cancelled", "Not run"),
+			],
+		});
+		const message = (w: World) =>
+			Effect.flip(wait).pipe(
+				Effect.map((error) => error.message),
+				Effect.provide(releaseHost(w)),
+			);
+		return Effect.gen(function* () {
+			const landed = yield* message(superseded);
+			expect(landed).toContain('Release Pull Request concluded neutral ("Superseded")');
+			expect(landed).toContain("another commit landed on main");
+			const notRun = yield* message(failed);
+			expect(notRun).toContain('Savvy Web concluded failure ("1 check failed")');
+			expect(notRun).toContain('Release Pull Request concluded cancelled ("Not run")');
+			expect(notRun).not.toContain("another commit");
+		});
 	});
 
 	it.effect("gives up at the deadline", () => {

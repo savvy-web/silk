@@ -18,7 +18,7 @@ const environmentOf = (trustedPublishing: boolean) =>
 			const fs = yield* FileSystem.FileSystem;
 			const root = yield* fs.makeTempDirectoryScoped({ prefix: "silk-npm-env-" });
 			const staged = yield* stageManager("npm", `#!/bin/sh\nenv > '${root}/env'\n`);
-			const publish = yield* pinnedPublish({
+			const { publish } = yield* pinnedPublish({
 				tempDirectory: root,
 				environment: { PATH: "/usr/bin:/bin", ...IDENTITY },
 				os: "Linux",

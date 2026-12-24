@@ -8,6 +8,8 @@ The action now runs a plan with `publish`: it downloads the artifact an earlier 
 
 A version lower than the registry's `latest` is refused, as npm refuses it, and a package whose built manifest sets `publishConfig.tag` is not packed.
 
+A new input, `identity-registries`, lists the registries a publish gives the job's identity to, one `<registry URL> = <audience>` per line. For a listed registry the action mints the job's identity token for the audience, masks it, and publishes with it as the credential. Any other registry but npm's own gets neither that nor trusted publishing.
+
 ## Dependencies
 
 | Dependency | Type | Action | From | To |

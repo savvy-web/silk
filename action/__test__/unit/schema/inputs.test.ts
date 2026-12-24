@@ -242,3 +242,51 @@ describe("action.yml mirror", () => {
 		assert.doesNotThrow(() => runnerInputs({ plan: "{}", token: "t" }));
 	});
 });
+
+describe("identity-registries", () => {
+	const read = (value: string) =>
+		Effect.map(readAsRunner({ plan: "{}", "identity-registries": value }), (inputs) => [...inputs.identityRegistries]);
+
+	it.effect("is empty when the input is", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(yield* read(""), []);
+			assert.deepStrictEqual(yield* read("  \n\n"), []);
+		}),
+	);
+
+	it.effect("reads one registry and audience a line, skipping blank lines and a trailing slash", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(
+				yield* read(
+					"\n  https://registry.example/npm/ = registry.example  \n\nhttp://localhost:4873 = https://aud.example\n",
+				),
+				[
+					["https://registry.example/npm", "registry.example"],
+					["http://localhost:4873", "https://aud.example"],
+				],
+			);
+		}),
+	);
+
+	for (const [value, lineNumber] of [
+		["https://a.example", 1],
+		["\nhttps://a.example =", 2],
+		["= audience", 1],
+		["https://a.example = two words", 1],
+		["not a url = audience", 1],
+		["https://ok.example = a\n\nhttp://b.example = b", 3],
+		["https://user:pw@a.example = a", 1],
+		["https://a.example = a\nhttps://a.example/ = b", 2],
+	] as const) {
+		it.effect(`refuses ${JSON.stringify(value)}, naming line ${lineNumber} and no value`, () =>
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(read(value));
+				assert.instanceOf(error, InputError);
+				if (!(error instanceof InputError)) return;
+				assert.strictEqual(error.reason, "bad-identity-registries");
+				assert.include(error.message, `line ${lineNumber}`);
+				assert.notInclude(error.message, "a.example");
+			}),
+		);
+	}
+});

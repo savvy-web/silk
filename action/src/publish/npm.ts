@@ -28,18 +28,27 @@ export type NpmAnswer =
 // private registry answers it. Not "previously published" alone: npm's refusal to move `latest` says that too.
 const ALREADY_PUBLISHED = /cannot publish over|version already exists|already present|\bE409\b|EPUBLISHCONFLICT/iu;
 
-/** Publishes `tarball` to the target's registry. Never fails. */
+/**
+ * Publishes `tarball` to the target's registry. Never fails.
+ *
+ * @remarks
+ * `workload` says the user configuration holds the job's identity for this registry: npm is given no way to mint one of
+ * its own, and no retries, since a minted credential's failure does not clear within a run.
+ */
 export const publishTarball = (
 	publish: Context.Service.Shape<typeof PackagePublish>,
 	tarball: string,
 	target: PackageTarget,
-): Effect.Effect<NpmAnswer> =>
-	publish
+	workload = false,
+): Effect.Effect<NpmAnswer> => {
+	const extra = [...(target.provenance ? [] : ["--provenance=false"]), ...(workload ? ["--fetch-retries=0"] : [])];
+	return publish
 		.publishTarball(tarball, {
 			registry: target.registry,
 			access: target.access,
 			provenance: target.provenance,
-			...(target.provenance ? {} : { executor: NpmExecutor.ambient.withExtraArgs(["--provenance=false"]) }),
+			tokenAuth: workload,
+			...(extra.length === 0 ? {} : { executor: NpmExecutor.ambient.withExtraArgs(extra) }),
 		})
 		.pipe(
 			Effect.match({
@@ -50,3 +59,4 @@ export const publishTarball = (
 				},
 			}),
 		);
+};

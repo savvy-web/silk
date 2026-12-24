@@ -10,6 +10,10 @@
  * The waits for versions refused as already published share five minutes for the whole run; once they are spent, one
  * more read decides.
  *
+ * A registry the workflow lists in `identity-registries` gets the job's identity as its credential
+ * (`publish/identity.ts`). npm's own registry gets the id-token request variables, for trusted publishing. Any other
+ * gets neither. Every read is anonymous.
+ *
  * A package that was not published is an answer, not a failure of this step: each target gets a `PublishOutcome` with a
  * closed reason, sent as `package-finished` before the next is started, so a run that dies loses at most the one it was
  * busy with. Nothing is ever unpublished, overwritten or tagged but `latest`.
@@ -22,13 +26,14 @@
  * @module steps/publish
  */
 
-import type { ActionEnvironment, ToolInstaller } from "@effected/github-actions";
-import { NpmRegistry } from "@effected/npm";
+import type { ActionEnvironment, ActionOutputs, OidcTokenIssuer, ToolInstaller } from "@effected/github-actions";
+import { NpmRegistry, classifyRegistry } from "@effected/npm";
 import type { FileSystem, Path, Redacted } from "effect";
 import { Clock, Duration, Effect, Option, Schedule } from "effect";
 import type { Digest } from "effect/crypto";
 import type { HttpClient } from "effect/http";
 import type { ChildProcessSpawner } from "effect/process";
+import { parseApiUrl } from "../bot/api-url.js";
 import { Reporter } from "../bot/reporter.js";
 import type { PackageTarget, ReleasePackage } from "../contract/packages.js";
 import type { PlanPublish } from "../contract/plan.js";
@@ -45,6 +50,8 @@ import { pinnedPublish } from "../operations/npm-child.js";
 import type { Seen } from "../publish/decide.js";
 import { decide } from "../publish/decide.js";
 import { PublishStepError, differingPackages, downloadFiles } from "../publish/files.js";
+import { publishWithIdentity } from "../publish/identity.js";
+import type { NpmAnswer } from "../publish/npm.js";
 import { publishTarball } from "../publish/npm.js";
 
 /** How long a registry is waited on to show a version, and how often it is asked. */
@@ -55,7 +62,12 @@ const VISIBILITY_POLL = "10 seconds";
 export interface PublishContext extends Omit<PinnedNpm, "trustedPublishing"> {
 	/** The job's `token` input, which the download is made with. */
 	readonly token: Option.Option<Redacted.Redacted<string>>;
+	/** The `identity-registries` input: a registry's address to the audience of its identity token. */
+	readonly identityRegistries: ReadonlyMap<string, string>;
 }
+
+/** Publishes one tarball with what its registry takes; `undefined` when no credential could be made and npm never ran. */
+type Npm<E, R> = (tarball: string, target: PackageTarget) => Effect.Effect<NpmAnswer | undefined, E, R>;
 
 /** How one target ended. */
 interface End {
@@ -141,8 +153,8 @@ const there = (
 ): End => (seen.integrity === target.integrity ? { conclusion: ours } : failure("digest-differs"));
 
 /** Publishes one tarball the registry did not have, and says how that ended. */
-const send = (
-	publish: Effect.Success<ReturnType<typeof pinnedPublish>>,
+const send = <E, R>(
+	publish: Npm<E, R>,
 	directory: string,
 	pkg: ReleasePackage,
 	target: PackageTarget,
@@ -150,7 +162,8 @@ const send = (
 ) =>
 	Effect.gen(function* () {
 		const { name, registry } = target;
-		const answer = yield* publishTarball(publish, `${directory}/${target.file}`, target);
+		const answer = yield* publish(`${directory}/${target.file}`, target);
+		if (answer === undefined) return failure("refused");
 		if (answer._tag === "Published") {
 			const seen = yield* glance(name, pkg.version, registry);
 			if (seen._tag !== "Present") return { conclusion: "accepted" } satisfies End;
@@ -169,8 +182,8 @@ const send = (
 	});
 
 /** How one package ends on one registry, given what is already known to be wrong. */
-const publishTarget = (
-	publish: Effect.Success<ReturnType<typeof pinnedPublish>>,
+const publishTarget = <E, R>(
+	publish: Npm<E, R>,
 	directory: string,
 	pkg: ReleasePackage,
 	target: PackageTarget,
@@ -209,11 +222,13 @@ export const runPublish = (
 	ReadonlyArray<PublishOutcome>,
 	PublishStepError,
 	| ActionEnvironment
+	| ActionOutputs
 	| ChildProcessSpawner.ChildProcessSpawner
 	| Digest.Digest
 	| FileSystem.FileSystem
 	| HttpClient.HttpClient
 	| NpmRegistry
+	| OidcTokenIssuer
 	| Path.Path
 	| Reporter
 	| ToolInstaller
@@ -223,9 +238,21 @@ export const runPublish = (
 			const reporter = yield* Reporter;
 			const directory = yield* downloadFiles(spec, context.token, context.tempDirectory);
 			const differing = yield* differingPackages(directory, spec.packages);
-			const publish = yield* pinnedPublish({ ...context, trustedPublishing: true }).pipe(
-				Effect.mapError(() => new PublishStepError({ message: formatPublishUnwritable() })),
-			);
+			const pinned = (trustedPublishing: boolean) =>
+				pinnedPublish({ ...context, trustedPublishing }).pipe(
+					Effect.mapError(() => new PublishStepError({ message: formatPublishUnwritable() })),
+				);
+			// Two configurations of one npm: the id-token request variables go to npm's own registry alone.
+			const trusted = yield* pinned(true);
+			const plain = yield* pinned(false);
+			const npm = (tarball: string, target: PackageTarget) => {
+				const audience = context.identityRegistries.get(parseApiUrl(target.registry) ?? target.registry);
+				if (audience !== undefined) {
+					return publishWithIdentity(plain, tarball, target, audience, context.npmrc ?? "");
+				}
+				const { publish } = classifyRegistry(target.registry) === "npm" ? trusted : plain;
+				return publishTarball(publish, tarball, target);
+			};
 
 			const outcomes: Array<PublishOutcome> = [];
 			/** Records `outcome` at `at` and sends it, before anything else is started. */
@@ -243,7 +270,7 @@ export const runPublish = (
 			const waiting: Array<{ readonly at: number; readonly pkg: ReleasePackage; readonly target: PackageTarget }> = [];
 			for (const pkg of spec.packages) {
 				for (const target of pkg.targets) {
-					const end = yield* publishTarget(publish, directory, pkg, target, differing, lost, budget);
+					const end = yield* publishTarget(npm, directory, pkg, target, differing, lost, budget);
 					const at = outcomes.length;
 					yield* report(at, outcomeOf(pkg, target, end));
 					if (end.conclusion === "failed" || end.conclusion === "held-back") lost.add(pkg.name);

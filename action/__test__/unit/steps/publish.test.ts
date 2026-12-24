@@ -2,9 +2,12 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, Fiber, Result } from "effect";
 import { TestClock } from "effect/testing";
 import {
+	AUDIENCE,
+	IDENTITY_TOKEN,
 	JOB_TOKEN,
 	NPMJS,
 	OTHER,
+	PNPR,
 	SIGNED,
 	arrange,
 	integrityOf,
@@ -350,6 +353,107 @@ describe("the environment npm publishes with", () => {
 			assert.isUndefined(env.INPUT_TOKEN);
 			assert.isUndefined(env.npm_config_registry);
 			assert.isFalse(done.lines.some((entry) => entry.message.includes("marker-")));
+		}),
+	);
+});
+
+describe("a registry that takes the job's identity", () => {
+	const identity = {
+		ACTIONS_ID_TOKEN_REQUEST_URL: "https://token.example.test/marker-url",
+		ACTIONS_ID_TOKEN_REQUEST_TOKEN: "marker-request-token",
+	};
+	const identities = { [PNPR]: AUDIENCE };
+	const CREDENTIAL = `pnpr_workload_${IDENTITY_TOKEN}`;
+	const listed = (provenance = false) =>
+		release([
+			{
+				name: "okfit",
+				targets: [{ registry: PNPR, provenance }, { build: "b" }, { registry: OTHER, build: "c", provenance: false }],
+			},
+		]);
+
+	it.effect("gets the credential and no id-token variables; npm's registry and an unlisted one are as before", () =>
+		Effect.gen(function* () {
+			const done = yield* run(listed(), { identities, environment: identity });
+			assert.deepStrictEqual(done.outcomes.map(line), [
+				`okfit@${PNPR} published`,
+				"okfit published",
+				`okfit@${OTHER} published`,
+			]);
+			const [ours, npmjs, unlisted] = done.npm;
+
+			assert.strictEqual(ours?.userconfig, `//pnpr.example.test/:_authToken=${CREDENTIAL}\n`);
+			assert.isNotOk(ours?.env.ACTIONS_ID_TOKEN_REQUEST_URL);
+			assert.isNotOk(ours?.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN);
+			assert.includeMembers([...(ours?.argv ?? [])], ["--provenance=false", "--fetch-retries=0"]);
+
+			assert.strictEqual(npmjs?.userconfig, "");
+			assert.strictEqual(npmjs?.env.ACTIONS_ID_TOKEN_REQUEST_URL, identity.ACTIONS_ID_TOKEN_REQUEST_URL);
+			assert.strictEqual(npmjs?.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN, identity.ACTIONS_ID_TOKEN_REQUEST_TOKEN);
+			assert.notInclude(npmjs?.argv ?? [], "--fetch-retries=0");
+
+			// The credential of the first target is gone before the third, which shares its configuration.
+			assert.strictEqual(unlisted?.userconfig, "");
+			assert.isUndefined(unlisted?.env.ACTIONS_ID_TOKEN_REQUEST_URL);
+			assert.isUndefined(unlisted?.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN);
+			assert.notInclude(unlisted?.argv ?? [], "--fetch-retries=0");
+		}),
+	);
+
+	it.effect("mints after every read for the target and right before npm, for the listed registry alone", () =>
+		Effect.gen(function* () {
+			const plan = release([
+				{ name: "okfit", requires: [{ name: "core", version: "2.0.0" }], targets: [{ registry: `${PNPR}/` }, {}] },
+			]);
+			const done = yield* run(plan, {
+				identities,
+				registry: {
+					[key("core", "2.0.0", `${PNPR}/`)]: { integrity: OURS },
+					[key("core", "2.0.0")]: { integrity: OURS },
+				},
+			});
+			const first = done.order.findIndex((entry) => entry.startsWith("npm "));
+			assert.deepStrictEqual(done.order.slice(0, first + 1), [
+				`read ${key("core", "2.0.0", `${PNPR}/`)}`,
+				`read ${key("okfit", "1.0.0", `${PNPR}/`)}`,
+				`mint ${AUDIENCE}`,
+				`npm ${FILE} ${PNPR}/`,
+			]);
+			assert.strictEqual(done.order.filter((entry) => entry.startsWith("mint ")).length, 1);
+		}),
+	);
+
+	it.effect("masks the token and the credential, and puts neither in a log line, an event or an outcome", () =>
+		Effect.gen(function* () {
+			const done = yield* run(release([{ name: "okfit", targets: [{ registry: PNPR, provenance: false }] }]), {
+				identities,
+				npm: { [FILE]: { stderr: `${NPM_TEXT}\n` } },
+			});
+			assert.deepStrictEqual(done.masked, [IDENTITY_TOKEN, CREDENTIAL]);
+			const said = JSON.stringify([done.lines, done.events, done.outcomes]);
+			assert.notInclude(said, "identity-marker");
+		}),
+	);
+
+	it.effect("mints nothing for a version that is already there, and reads without the credential", () =>
+		Effect.gen(function* () {
+			const plan = release([{ name: "okfit", targets: [{ registry: PNPR }] }]);
+			const done = yield* run(plan, { identities, registry: { [key("okfit", "1.0.0", PNPR)]: { integrity: OURS } } });
+			assert.deepStrictEqual(done.outcomes.map(line), [`okfit@${PNPR} present`]);
+			assert.deepStrictEqual(done.masked, []);
+		}),
+	);
+
+	it.effect("refuses the target when no token can be minted, says what the job needs, and goes on", () =>
+		Effect.gen(function* () {
+			const done = yield* run(listed(), { identities, mintFails: true });
+			assert.deepStrictEqual(done.outcomes.map(line), [
+				`okfit@${PNPR} failed refused`,
+				"okfit published",
+				`okfit@${OTHER} published`,
+			]);
+			assert.strictEqual(done.npm.length, 2);
+			assert.isTrue(done.lines.some((entry) => entry.message.includes("id-token: write")));
 		}),
 	);
 });

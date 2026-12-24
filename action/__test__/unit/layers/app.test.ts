@@ -2,7 +2,14 @@ import { NodeServices } from "@effect/platform-node";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
 import type { Git } from "@effected/git";
-import type { ActionCache, ActionServices, Artifact, Checkout, ToolInstaller } from "@effected/github-actions";
+import type {
+	ActionCache,
+	ActionServices,
+	Artifact,
+	Checkout,
+	OidcTokenIssuer,
+	ToolInstaller,
+} from "@effected/github-actions";
 import { ActionEnvironment, ActionInput, ActionLogger, PackageManagerInstaller } from "@effected/github-actions";
 import type { NpmRegistry } from "@effected/npm";
 import type { Effect } from "effect";
@@ -85,12 +92,12 @@ const _programNeedsNothingBeyondActionRun: [UnsatisfiedProgramRequirements] exte
 type MutuallyAssignable<A, B> = [A] extends [B] ? ([B] extends [A] ? true : A) : B;
 
 /**
- * The layer provides exactly the nine services the program resolves, and
+ * The layer provides exactly the ten services the program resolves, and
  * cannot fail to build: every layer it composes has `never` in its error
  * channel (`OidcTokenIssuer.layerUnmasked` fails at use, not at construction), so a
  * layer-build failure is not a state the program has to handle.
  */
-const _layerProvidesTheNineServices: MutuallyAssignable<
+const _layerProvidesTheTenServices: MutuallyAssignable<
 	ProvidesOfLayer<ReturnType<typeof makeAppLayer>>,
 	| PlanSource
 	| NpmRegistry
@@ -101,6 +108,7 @@ const _layerProvidesTheNineServices: MutuallyAssignable<
 	| DependencyCache
 	| BuildCache
 	| Artifact
+	| OidcTokenIssuer
 > = true;
 
 const _layerCannotFailToBuild: [ErrorOfLayer<ReturnType<typeof makeAppLayer>>] extends [never] ? true : never = true;
@@ -111,7 +119,7 @@ const _layerCannotFailToBuild: [ErrorOfLayer<ReturnType<typeof makeAppLayer>>] e
  *
  * Layer side: the kit's live installer needs nothing beyond `ActionServices`
  * (a kit bump that added a requirement would name it here), and `makeAppLayer`
- * provides it (`_layerProvidesTheNineServices`; drop it from the layer and the
+ * provides it (`_layerProvidesTheTenServices`; drop it from the layer and the
  * annotation on `makeAppLayer` stops compiling).
  *
  * Program side: the setup step resolves `ToolInstaller` inside a step body,
@@ -133,6 +141,7 @@ const _installerLayerNeedsNothingBeyondActionRun: [UnsatisfiedInstallerRequireme
  */
 const _programAcceptsTheFullSet = (
 	full: Layer.Layer<
+		| OidcTokenIssuer
 		| PlanSource
 		| NpmRegistry
 		| Reporter
@@ -147,7 +156,15 @@ const _programAcceptsTheFullSet = (
 
 const _programDemandsTheInstaller = (
 	withoutInstaller: Layer.Layer<
-		PlanSource | NpmRegistry | Artifact | Reporter | Checkout | PackageManagerInstaller | DependencyCache | BuildCache
+		| OidcTokenIssuer
+		| PlanSource
+		| NpmRegistry
+		| Artifact
+		| Reporter
+		| Checkout
+		| PackageManagerInstaller
+		| DependencyCache
+		| BuildCache
 	>,
 ) =>
 	// @ts-expect-error `makeProgram` needs a layer function that provides `ToolInstaller`
@@ -159,11 +176,36 @@ const _programDemandsTheInstaller = (
  */
 const _programDemandsTheRegistry = (
 	withoutRegistry: Layer.Layer<
-		PlanSource | Artifact | Reporter | Checkout | ToolInstaller | PackageManagerInstaller | DependencyCache | BuildCache
+		| OidcTokenIssuer
+		| PlanSource
+		| Artifact
+		| Reporter
+		| Checkout
+		| ToolInstaller
+		| PackageManagerInstaller
+		| DependencyCache
+		| BuildCache
 	>,
 ) =>
 	// @ts-expect-error `makeProgram` needs a layer function that provides `NpmRegistry`
 	makeProgram(() => withoutRegistry);
+
+/** The issuer is what a publish to a listed registry mints with, resolved inside the step's body. */
+const _programDemandsTheIssuer = (
+	withoutIssuer: Layer.Layer<
+		| PlanSource
+		| NpmRegistry
+		| Artifact
+		| Reporter
+		| Checkout
+		| ToolInstaller
+		| PackageManagerInstaller
+		| DependencyCache
+		| BuildCache
+	>,
+) =>
+	// @ts-expect-error `makeProgram` needs a layer function that provides `OidcTokenIssuer`
+	makeProgram(() => withoutIssuer);
 
 /**
  * `PackageManagerInstaller` is proven the same way. Layer side: the kit's live installer needs
@@ -185,7 +227,15 @@ const _managerInstallerLayerNeedsOnlyTheToolInstallerBeyondActionRun: [
 
 const _programDemandsTheManagerInstaller = (
 	withoutManagerInstaller: Layer.Layer<
-		PlanSource | NpmRegistry | Artifact | Reporter | Checkout | ToolInstaller | DependencyCache | BuildCache
+		| OidcTokenIssuer
+		| PlanSource
+		| NpmRegistry
+		| Artifact
+		| Reporter
+		| Checkout
+		| ToolInstaller
+		| DependencyCache
+		| BuildCache
 	>,
 ) =>
 	// @ts-expect-error `makeProgram` needs a layer function that provides `PackageManagerInstaller`
@@ -226,7 +276,15 @@ const _dependencyCacheLayerNeedsOnlyTheActionCacheBeyondActionRun: [UnsatisfiedD
 
 const _programDemandsTheDependencyCache = (
 	withoutCache: Layer.Layer<
-		PlanSource | NpmRegistry | Artifact | Reporter | Checkout | ToolInstaller | PackageManagerInstaller | BuildCache
+		| OidcTokenIssuer
+		| PlanSource
+		| NpmRegistry
+		| Artifact
+		| Reporter
+		| Checkout
+		| ToolInstaller
+		| PackageManagerInstaller
+		| BuildCache
 	>,
 ) =>
 	// @ts-expect-error `makeProgram` needs a layer function that provides `DependencyCache`
@@ -252,6 +310,7 @@ const _buildCacheLayerNeedsOnlyTheActionCacheBeyondActionRun: [UnsatisfiedBuildC
 
 const _programDemandsTheBuildCache = (
 	withoutBuildCache: Layer.Layer<
+		| OidcTokenIssuer
 		| PlanSource
 		| NpmRegistry
 		| Artifact
@@ -280,6 +339,7 @@ const _artifactLayerCannotFailToBuild: [ErrorOfLayer<typeof Artifact.layer>] ext
 
 const _programDemandsTheArtifact = (
 	withoutArtifact: Layer.Layer<
+		| OidcTokenIssuer
 		| PlanSource
 		| NpmRegistry
 		| Reporter
@@ -368,9 +428,9 @@ describe("HttpClient", () => {
 });
 
 describe("makeAppLayer", () => {
-	it("requires nothing beyond ActionServices, provides the nine services and cannot fail to build", () => {
+	it("requires nothing beyond ActionServices, provides the ten services and cannot fail to build", () => {
 		assert.isTrue(_layerNeedsNothingBeyondActionRun);
-		assert.isTrue(_layerProvidesTheNineServices);
+		assert.isTrue(_layerProvidesTheTenServices);
 		assert.isTrue(_layerCannotFailToBuild);
 		assert.isDefined(makeAppLayer({ _tag: "Inline", json: "{}" }));
 	});

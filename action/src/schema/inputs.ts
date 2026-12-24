@@ -12,7 +12,7 @@ import { parseApiUrl } from "../bot/api-url.js";
  * `action.yml` for real, records what {@link readInputs} actually asks the
  * config provider for, and both must equal this list.
  */
-export const INPUT_NAMES = ["plan-id", "plan", "api-url", "token"] as const;
+export const INPUT_NAMES = ["plan-id", "plan", "api-url", "token", "identity-registries"] as const;
 
 /**
  * A single `action.yml` input name.
@@ -38,6 +38,12 @@ export interface Inputs {
 	readonly plan: PlanInput;
 	/** The token for the checkout and for an operation marked `githubToken`. `None` when the input is empty. Never printed. */
 	readonly token: Option.Option<Redacted.Redacted<string>>;
+	/**
+	 * The registries a publish gives the job's identity to: each one's address, as `parseApiUrl` normalizes it, to the
+	 * audience its identity token is minted for. The workflow says this and never the plan, so a plan cannot have the
+	 * job's identity sent somewhere new.
+	 */
+	readonly identityRegistries: ReadonlyMap<string, string>;
 }
 
 /**
@@ -49,7 +55,7 @@ export interface Inputs {
  * never carries an input's value.
  */
 export class InputError extends Data.TaggedError("InputError")<{
-	readonly reason: "no-plan" | "two-plans" | "missing-api-url" | "bad-api-url";
+	readonly reason: "no-plan" | "two-plans" | "missing-api-url" | "bad-api-url" | "bad-identity-registries";
 	readonly message: string;
 }> {}
 
@@ -80,9 +86,33 @@ const loadInputs = Config.all({
 	plan: ActionInput.trimmed("plan").pipe(Config.option),
 	apiUrl: ActionInput.trimmed("api-url").pipe(Config.option),
 	token: ActionInput.trimmedRedacted("token").pipe(Config.option),
+	// Not trimmed: a refusal names the line, counted as the workflow wrote it.
+	identityRegistries: ActionInput.string("identity-registries").pipe(Config.option),
 });
 
 const fail = (reason: InputError["reason"], message: string) => Effect.fail(new InputError({ reason, message }));
+
+/** One `<registry URL> = <audience>` per line; blank lines are skipped. */
+const readIdentityRegistries = (text: string) =>
+	Effect.gen(function* () {
+		const registries = new Map<string, string>();
+		for (const [index, line] of text.split("\n").entries()) {
+			if (line.trim() === "") continue;
+			const refuse = (why: string) =>
+				fail("bad-identity-registries", `\`identity-registries\` line ${index + 1} ${why}.`);
+			const at = line.indexOf("=");
+			const url = at === -1 ? undefined : parseApiUrl(line.slice(0, at).trim());
+			const audience = line.slice(at + 1).trim();
+			if (url === undefined || !/^\S+$/u.test(audience)) {
+				return yield* refuse(
+					"is not `<registry URL> = <audience>`, with an https URL with no credentials, query or fragment (plain http only for localhost, 127.0.0.1 or [::1]) and an audience with no spaces",
+				);
+			}
+			if (registries.has(url)) return yield* refuse("names a registry an earlier line names");
+			registries.set(url, audience);
+		}
+		return registries;
+	});
 
 /**
  * Decodes and validates all inputs, exactly once, at the top of `main`.
@@ -94,12 +124,13 @@ const fail = (reason: InputError["reason"], message: string) => Effect.fail(new 
  * `PlanSource` refuses an unusable one.
  */
 export const readInputs: Effect.Effect<Inputs, InputError | Config.ConfigError> = Effect.gen(function* () {
-	const { planId, plan, apiUrl, token } = yield* loadInputs;
+	const { planId, plan, apiUrl, token, identityRegistries: listed } = yield* loadInputs;
+	const identityRegistries = yield* readIdentityRegistries(Option.getOrElse(listed, () => ""));
 	if (Option.isSome(planId) && Option.isSome(plan)) {
 		return yield* fail("two-plans", "Set exactly one of `plan-id` and `plan`, not both.");
 	}
 	if (Option.isSome(plan)) {
-		return { plan: { _tag: "Inline", json: plan.value }, token } satisfies Inputs;
+		return { plan: { _tag: "Inline", json: plan.value }, token, identityRegistries } satisfies Inputs;
 	}
 	if (Option.isNone(planId)) {
 		return yield* fail("no-plan", "Set one of `plan-id` and `plan`.");
@@ -114,5 +145,9 @@ export const readInputs: Effect.Effect<Inputs, InputError | Config.ConfigError> 
 			"`api-url` must be an https URL with no credentials, query or fragment (plain http only for localhost, 127.0.0.1 or [::1]).",
 		);
 	}
-	return { plan: { _tag: "Remote", planId: planId.value, apiUrl: parsed }, token } satisfies Inputs;
+	return {
+		plan: { _tag: "Remote", planId: planId.value, apiUrl: parsed },
+		token,
+		identityRegistries,
+	} satisfies Inputs;
 });

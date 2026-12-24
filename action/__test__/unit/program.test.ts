@@ -17,6 +17,8 @@ import {
 	CheckoutAuthError,
 	CheckoutRefNotFoundError,
 	CheckoutResult,
+	OidcTokenError,
+	OidcTokenIssuer,
 	PackageManagerInstaller,
 	PackageManagerInstallerError,
 	ToolInstaller,
@@ -165,6 +167,8 @@ interface Arrangement {
 	readonly workspace?: string;
 	/** The npm registry reads; the kit's double, which dies on any call, unless a test answers. */
 	readonly registry?: Layer.Layer<NpmRegistry>;
+	/** Mints identity tokens; the kit's double, which dies on any call, unless a test answers. */
+	readonly issuer?: Layer.Layer<OidcTokenIssuer>;
 	/** Takes every command the run spawns, as it is spawned. */
 	readonly commands?: Array<ChildProcess.Command>;
 	/** Takes every log line as it is written, for a test that looks before the run ends. */
@@ -244,6 +248,7 @@ const runProgram = (arrangement: Arrangement) =>
 					| BuildCache
 					| Artifact
 					| NpmRegistry
+					| OidcTokenIssuer
 				> =>
 					Layer.mergeAll(
 						observed(planSourceLayer(arrangement.plan)),
@@ -255,6 +260,7 @@ const runProgram = (arrangement: Arrangement) =>
 						arrangement.buildCache ?? BuildCache.layerTest(),
 						arrangement.artifact ?? Artifact.layerTest(),
 						arrangement.registry ?? NpmRegistry.layerTest(),
+						arrangement.issuer ?? OidcTokenIssuer.layerTest(),
 					),
 			);
 			const exit = yield* Effect.exit(
@@ -2736,6 +2742,9 @@ describe("a publish plan", () => {
 							),
 						),
 					),
+					issuer: OidcTokenIssuer.layerTest({
+						token: () => Effect.fail(new OidcTokenError({ reason: "unavailable" })),
+					}),
 					registry: NpmRegistry.layerTest({
 						version: (name, version) =>
 							Effect.map(Effect.orDie(fs.exists(`${marks}/done`)), (done) =>
@@ -2773,6 +2782,14 @@ describe("a publish plan", () => {
 					skipped,
 				);
 			}
+		}),
+	);
+
+	it.live("hands the identity-registries input to the publish, which mints for a listed registry", () =>
+		Effect.gen(function* () {
+			const run = yield* publishing({ ...DISPATCHED, "identity-registries": "https://registry.npmjs.org = aud" });
+			assert.deepStrictEqual(phaseSummary(run.outputs), ["plan:success", "setup:success", "publish:failure"]);
+			assert.isTrue(run.lines.some((entry) => entry.message.includes("id-token: write")));
 		}),
 	);
 

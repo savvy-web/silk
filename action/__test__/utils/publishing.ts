@@ -13,7 +13,14 @@
 
 import { createHash } from "node:crypto";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import { ActionEnvironment, ToolInstaller, ToolInstallerError } from "@effected/github-actions";
+import {
+	ActionEnvironment,
+	ActionOutputs,
+	OidcTokenError,
+	OidcTokenIssuer,
+	ToolInstaller,
+	ToolInstallerError,
+} from "@effected/github-actions";
 import { MemoryFileSystem } from "@effected/memfs";
 import { NpmRegistry, PublishedVersion, RegistryReadError } from "@effected/npm";
 import type { Duration } from "effect";
@@ -32,6 +39,9 @@ export const NPMJS = "https://registry.npmjs.org";
 export const OTHER = "https://other.example.test";
 export const JOB_TOKEN = "ghs_job_token_marker";
 export const SIGNED = "https://blob.example.test/artifact.zip?sig=signed-marker";
+export const PNPR = "https://pnpr.example.test";
+export const AUDIENCE = "pnpr.example.test";
+export const IDENTITY_TOKEN = "header.identity-marker.signature";
 
 /** The bytes of a tarball: who it is, and which build of it, so that two registries can get two digests. */
 export const tarball = (name: string, version: string, build = "a"): string => JSON.stringify({ name, version, build });
@@ -127,6 +137,10 @@ export interface World {
 	/** Every read takes `ms`, once npm has run `runs` times. */
 	readonly slow?: { readonly runs: number; readonly ms: number };
 	readonly token?: null;
+	/** The `identity-registries` input, decoded. */
+	readonly identities?: Readonly<Record<string, string>>;
+	/** The runner refuses an identity token. */
+	readonly mintFails?: boolean;
 	readonly npmrc?: string;
 }
 
@@ -142,13 +156,17 @@ export interface Recorded {
 		readonly headers: Readonly<Record<string, string>>;
 		readonly redirect: string | undefined;
 	}>;
+	/** Every value registered as a mask. */
+	readonly masked: Array<string>;
+	/** Reads, mints and npm runs, in the order they happened. */
+	readonly order: Array<string>;
 	/** Every registry read, with the time it was made. */
 	readonly reads: Array<{ readonly key: string; readonly at: number }>;
 }
 
 /** The step over the world, and what it did. */
 export const arrange = (plan: ReturnType<typeof release>, world: World = {}) => {
-	const recorded: Recorded = { events: [], lines: [], npm: [], requests: [], reads: [] };
+	const recorded: Recorded = { events: [], lines: [], npm: [], requests: [], reads: [], masked: [], order: [] };
 	const held = new Map<string, { integrity?: string; visibleAt: number }>(
 		Object.entries(world.registry ?? {}).map(([name, entry]) => [name, { ...entry, visibleAt: 0 }]),
 	);
@@ -160,6 +178,7 @@ export const arrange = (plan: ReturnType<typeof release>, world: World = {}) => 
 				const at = yield* Clock.currentTimeMillis;
 				const id = key(name, version, target?.registry ?? NPMJS);
 				recorded.reads.push({ key: id, at });
+				recorded.order.push(`read ${id}`);
 				if (world.slow !== undefined && recorded.npm.length >= world.slow.runs) yield* Effect.sleep(world.slow.ms);
 				if (world.unreadable?.includes(id) === true) {
 					return yield* new RegistryReadError({ kind: "status", package: name, registry: NPMJS, status: 503 });
@@ -193,6 +212,7 @@ export const arrange = (plan: ReturnType<typeof release>, world: World = {}) => 
 					const env = (command.options.env ?? {}) as Readonly<Record<string, string | undefined>>;
 					const userconfig = yield* fs.readFileString(env.npm_config_userconfig ?? "").pipe(Effect.orDie);
 					recorded.npm.push({ command: command.command, argv, cwd: command.options.cwd, env, userconfig });
+					recorded.order.push(`npm ${file} ${url}`);
 					const answer = world.npm?.[`${file} ${url}`] ?? world.npm?.[file] ?? {};
 					const bytes = yield* fs.readFileString(path).pipe(Effect.orDie);
 					const manifest = JSON.parse(bytes) as { readonly name: string; readonly version: string };
@@ -278,6 +298,21 @@ export const arrange = (plan: ReturnType<typeof release>, world: World = {}) => 
 			Layer.mergeAll(
 				NodeCrypto.layerDigest,
 				reporterRecordingLayer(recorded.events),
+				ActionOutputs.layerTest({
+					setSecret: (value) =>
+						Effect.sync(() => {
+							recorded.masked.push(value);
+						}),
+				}),
+				OidcTokenIssuer.layerTest({
+					token: (audience) =>
+						world.mintFails === true
+							? Effect.fail(new OidcTokenError({ reason: "refused", status: 403 }))
+							: Effect.sync(() => {
+									recorded.order.push(`mint ${audience}`);
+									return Redacted.make(IDENTITY_TOKEN);
+								}),
+				}),
 				captureLogger(recorded.lines),
 				ActionEnvironment.layerTest({
 					GITHUB_API_URL: "https://api.example.test",
@@ -292,6 +327,7 @@ export const arrange = (plan: ReturnType<typeof release>, world: World = {}) => 
 		environment: { PATH: "/usr/bin", ...world.environment },
 		os: "Linux",
 		pathPrepends: ["/tools/npm/bin", "/tools/node/bin"],
+		identityRegistries: new Map(Object.entries(world.identities ?? {})),
 		token: world.token === null ? Option.none() : Option.some(Redacted.make(JOB_TOKEN)),
 		...(world.npmrc === undefined ? {} : { npmrc: world.npmrc }),
 	}).pipe(Effect.provide(layer));

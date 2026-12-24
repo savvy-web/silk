@@ -23,6 +23,7 @@ import type {
 	ActionStateError,
 	Artifact,
 	Checkout,
+	OidcTokenIssuer,
 	PackageManagerInstaller,
 	ToolInstaller,
 } from "@effected/github-actions";
@@ -202,6 +203,7 @@ const runPhases = (
 	| BuildCache
 	| Artifact
 	| NpmRegistry
+	| OidcTokenIssuer
 > =>
 	Effect.gen(function* () {
 		const logger = yield* ActionLogger;
@@ -389,7 +391,12 @@ const runPhases = (
 					"publish",
 					logger.group(
 						"Publish",
-						runPublish(spec, { ...context, pathPrepends: setUp.success.pathPrepends, token: inputs.token }),
+						runPublish(spec, {
+							...context,
+							pathPrepends: setUp.success.pathPrepends,
+							token: inputs.token,
+							identityRegistries: inputs.identityRegistries,
+						}),
 					),
 				);
 				if (Result.isFailure(attempt.outcome)) {
@@ -548,7 +555,8 @@ export const makeProgram = <R>(
 		| DependencyCache
 		| BuildCache
 		| Artifact
-		| NpmRegistry,
+		| NpmRegistry
+		| OidcTokenIssuer,
 		never,
 		R
 	>,

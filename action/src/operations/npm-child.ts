@@ -40,7 +40,8 @@ export interface PinnedNpm {
 const IDENTITY_VARIABLES = ["ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN"] as const;
 
 /**
- * The publish service over the pinned npm. What it makes on disk is removed when the enclosing scope closes.
+ * The publish service over the pinned npm, and the path of that npm's user configuration, which holds `npmrc` or
+ * nothing. What it makes on disk is removed when the enclosing scope closes.
  *
  * @remarks
  * `pack` runs in the empty directory and not in the directory it is given, so a caller names the package to the
@@ -89,7 +90,7 @@ export const pinnedPublish = (npm: PinnedNpm) =>
 					)
 				: Effect.die(new Error("npm is never run in a pipeline")),
 		);
-		return yield* PackagePublish.pipe(
+		const publish = yield* PackagePublish.pipe(
 			Effect.provide(
 				PackagePublish.layer.pipe(
 					Layer.provide(Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, pinned)),
@@ -97,4 +98,5 @@ export const pinnedPublish = (npm: PinnedNpm) =>
 				),
 			),
 		);
+		return { publish, userconfig };
 	});

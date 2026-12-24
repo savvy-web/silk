@@ -357,6 +357,10 @@ export const formatRegistryUnreadable = (name: string, version: string, registry
 export const formatNpmPublishOutput = (name: string, registry: string, output: string): string =>
 	`npm could not publish ${name} to ${registry}:\n${output}`;
 
+/** No credential from the job's identity could be made for a listed registry, so npm was not run. */
+export const formatNoIdentity = (name: string, registry: string, message: string): string =>
+	`Cannot publish ${name} to ${registry}: the job's identity could not be used. ${message} The publishing job needs \`permissions: id-token: write\`.`;
+
 /** One package on one registry, as the log says it. */
 export const formatPublishOutcome = (outcome: PublishOutcome): string =>
 	`${outcome.name}@${outcome.version} on ${outcome.registry}: ${outcome.conclusion}${outcome.reason === undefined ? "" : ` (${outcome.reason})`}`;

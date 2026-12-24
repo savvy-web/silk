@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { NodeServices } from "@effect/platform-node";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
-import { ActionEnvironment, ToolInstaller } from "@effected/github-actions";
+import { ActionEnvironment, ActionOutputs, OidcTokenIssuer, ToolInstaller } from "@effected/github-actions";
 import { NpmRegistry, PublishedVersion } from "@effected/npm";
 import { Effect, FileSystem, Layer, Option, Redacted } from "effect";
 import type { HttpClientRequest } from "effect/http";
@@ -48,6 +48,7 @@ describe("publishing with real processes", () => {
 					os: "Linux",
 					pathPrepends: [installed.binDir],
 					token: Option.some(Redacted.make("t")),
+					identityRegistries: new Map(),
 				}).pipe(
 					Effect.provide(
 						Layer.mergeAll(
@@ -68,6 +69,9 @@ describe("publishing with real processes", () => {
 									),
 							}),
 							reporterRecordingLayer([]),
+							// Neither is used: npm's own registry is not listed.
+							ActionOutputs.layerTest(),
+							OidcTokenIssuer.layerTest(),
 						).pipe(
 							Layer.provideMerge(
 								ActionEnvironment.layerTest({

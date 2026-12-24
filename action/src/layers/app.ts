@@ -73,6 +73,8 @@ const sharedLayer = Layer.mergeAll(
 	Artifact.layer,
 	// Read by a dry run of a packages source and by a publish, over the runtime's `HttpClient`.
 	registryLayer,
+	// Mints the job's identity for a registry `identity-registries` lists; it fails at use, so it costs nothing here.
+	OidcTokenIssuer.layerUnmasked,
 );
 
 /**
@@ -80,12 +82,11 @@ const sharedLayer = Layer.mergeAll(
  *
  * @remarks
  * `Inline` is a plan handed in as JSON: it is decoded in place and nothing is
- * reported, so no `OidcTokenIssuer` is built at all (it would fail on a runner
- * without `id-token: write`, and an inline plan has no bot to talk to). `Remote`
- * puts one `OidcTokenIssuer.layerUnmasked` under the plan source and the reporter,
- * which share it. Both get the kit's `Checkout`, `ToolInstaller` (the setup
- * phase's tool cache), `PackageManagerInstaller` (which caches through it) and `DependencyCache` (the package
- * manager's store, over the kit's `ActionCache`). `ToolInstaller.layer` reads `RUNNER_TOOL_CACHE`,
+ * reported, so nothing asks for an identity token; the issuer every plan gets fails only when it is
+ * used (a runner without `id-token: write`). `Remote` puts the same `OidcTokenIssuer.layerUnmasked`
+ * under the plan source and the reporter. Both get the kit's `Checkout`, `ToolInstaller` (the setup
+ * phase's tool cache), `PackageManagerInstaller` (which caches through it) and `DependencyCache` (the
+ * package manager's store, over the kit's `ActionCache`). `ToolInstaller.layer` reads `RUNNER_TOOL_CACHE`,
  * `RUNNER_OS`, `RUNNER_ARCH` and `RUNNER_TEMP` when it is built, all optional, so
  * building it is no obstacle to a plan with no `setup`; nothing is downloaded
  * until a runtime asks.
@@ -112,7 +113,8 @@ export const makeAppLayer = (
 	| DependencyCache
 	| BuildCache
 	| Artifact
-	| NpmRegistry,
+	| NpmRegistry
+	| OidcTokenIssuer,
 	never,
 	ActionServices
 > =>

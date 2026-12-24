@@ -239,7 +239,7 @@ const packOne = (
 		readonly files: string;
 		readonly scratch: string;
 		readonly release: ReadonlySet<string>;
-		readonly publish: Effect.Success<ReturnType<typeof pinnedPublish>>;
+		readonly publish: Effect.Success<ReturnType<typeof pinnedPublish>>["publish"];
 	},
 ) =>
 	Effect.gen(function* () {
@@ -411,7 +411,7 @@ export const packPackages = (
 				(error) => new ArtifactStepError({ reason: "npm", message: formatPinnedNpmUnavailable(error.message) }),
 			),
 		);
-		const publish = yield* pinnedPublish({
+		const { publish } = yield* pinnedPublish({
 			tempDirectory: root,
 			environment: context.environment,
 			os: context.os,

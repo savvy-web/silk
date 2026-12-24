@@ -40,7 +40,11 @@ describe("formatSkipped", () => {
 describe("formatDecodedInputs", () => {
 	it("renders an inline plan by its size in bytes, never its content", () => {
 		const json = '{"id":"pln_é"}';
-		const line = formatDecodedInputs({ plan: { _tag: "Inline", json }, token: Option.none() });
+		const line = formatDecodedInputs({
+			plan: { _tag: "Inline", json },
+			token: Option.none(),
+			identityRegistries: new Map(),
+		});
 		assert.strictEqual(
 			line,
 			`Decoded inputs: plan: inline (${new TextEncoder().encode(json).length} bytes); token: not set`,
@@ -52,6 +56,7 @@ describe("formatDecodedInputs", () => {
 		const line = formatDecodedInputs({
 			plan: { _tag: "Remote", planId: "pln_1", apiUrl: "https://bot.example" },
 			token: Option.none(),
+			identityRegistries: new Map(),
 		});
 		assert.strictEqual(line, "Decoded inputs: plan-id: pln_1; api-url: https://bot.example; token: not set");
 	});
@@ -60,6 +65,7 @@ describe("formatDecodedInputs", () => {
 		const line = formatDecodedInputs({
 			plan: { _tag: "Inline", json: "{}" },
 			token: Option.some(Redacted.make(secret)),
+			identityRegistries: new Map(),
 		});
 		assert.include(line, "token: set");
 		assert.notInclude(line, secret);

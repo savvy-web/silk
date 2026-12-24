@@ -9,4 +9,7 @@ export const PUBLISHING_TABLE: ReadonlyArray<
 	["private alone", { private: true }, false],
 	["private with an empty targets map", { private: true, publishConfig: { targets: {} } }, false],
 	["private with the old array targets", { private: true, publishConfig: { targets: ["npm"] } }, false],
+	["private with private access", { private: true, publishConfig: { access: "private" } }, false],
+	["private as a string", { private: "true" }, true],
+	["private with a null publishConfig", { private: true, publishConfig: null }, false],
 ];

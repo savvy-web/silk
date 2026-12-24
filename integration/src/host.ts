@@ -1,5 +1,6 @@
 /**
  * The GitHub side of a scenario run: open a PR from one commit on `main`, wait for the bot's verdict, close it again.
+ * For the release scenario it instead commits changesets to `main` and watches the bot's release pull request.
  *
  * Built on the kit's GitHub services. Every call names its repository, so one host serves every test repository.
  */
@@ -8,23 +9,36 @@ import type { CheckRunRef } from "@effected/github";
 import {
 	CheckRun,
 	FileContent,
+	FileDeletion,
 	GitBranch,
 	GitCommit,
 	GitHubApp,
 	GitHubClient,
+	GitHubContent,
+	GitHubError,
 	PullRequest,
 	Repo,
 	RepoRef,
 } from "@effected/github";
 import type { Duration } from "effect";
-import { Clock, Config, Context, Duration as D, Data, Effect, Layer, Schedule } from "effect";
+import { Clock, Config, Context, Duration as D, Data, Effect, Layer, Schedule, Schema } from "effect";
 import type { LateCheck } from "./evaluate.js";
 import { newestByName, observedOf } from "./evaluate.js";
 import type { OverlayFile } from "./load.js";
 import type { TestRepository } from "./repos.js";
+import { SCENARIO_CHANGESET } from "./repos.js";
 
 /** The name of the bot's overall check run; the bot has answered once it completes. */
 export const OVERALL_CHECK = "Savvy Web";
+
+/** The bot's check for the release pull request, on the `main` commit that changes it. */
+export const RELEASE_CHECK = "Release Pull Request";
+
+/** The branch the bot keeps the release pull request on. */
+export const RELEASE_BRANCH = "changeset-release/main";
+
+/** The one field read from a repository's `package.json`. */
+const decodeVersion = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Struct({ version: Schema.String })));
 
 const READ_RETRY = { times: 2, schedule: Schedule.spaced("2 seconds") } as const;
 
@@ -124,6 +138,46 @@ export interface CloseOutcome {
 	readonly error?: string;
 }
 
+/** A commit for the `main` of a repository marked for it. */
+export interface CommitToMainInput {
+	/** The message, without the sign-off: the host always adds it. */
+	readonly message: string;
+	/** The changesets to add; each path must be `.changeset/scenario-*.md`. */
+	readonly add: ReadonlyArray<OverlayFile>;
+	/** Whether to remove every `.changeset/scenario-*.md` on `main`, apart from the ones added. */
+	readonly removeScenarioChangesets: boolean;
+}
+
+/** What the commit did; `headSha` is `main`'s head either way. */
+export interface MainCommit {
+	readonly headSha: string;
+	/** False when there was nothing to add or remove, so no commit was made. */
+	readonly changed: boolean;
+}
+
+/** The release pull request and its head commit, as read once the head sits on the awaited commit. */
+export interface ReleaseRead {
+	readonly number: number;
+	readonly title: string;
+	readonly headSha: string;
+	readonly parents: ReadonlyArray<string>;
+	readonly verified: boolean;
+	/** The head commit's author on GitHub; empty when GitHub names none. */
+	readonly authorLogin: string;
+	/** The `package.json` version on the head commit. */
+	readonly version: string;
+	/** The `package.json` version on the awaited `main` commit. */
+	readonly mainVersion: string;
+	readonly files: ReadonlyArray<{ readonly path: string; readonly status: string }>;
+}
+
+/** What became of a release pull request. */
+export interface NoReleaseRead {
+	readonly state: "open" | "closed";
+	readonly merged: boolean;
+	readonly branchGone: boolean;
+}
+
 /** The host's operations. */
 export interface ScenarioHostShape {
 	readonly openRun: (
@@ -152,6 +206,30 @@ export interface ScenarioHostShape {
 	) => Effect.Effect<ChecksRead, HostError | DeadlineExpired>;
 	/** Closes the PR, then deletes the branch, attempting both whatever the first did. Never fails: it reports. */
 	readonly closeRun: (repo: TestRepository, prNumber: number, branch: string) => Effect.Effect<CloseOutcome>;
+	/**
+	 * Commits to `main` through the Git API, signed off, and moves `main` there without force: it fails when `main`
+	 * moved meanwhile. Only for a repository marked for it, and only `.changeset/scenario-*.md`.
+	 */
+	readonly commitToMain: (repo: TestRepository, input: CommitToMainInput) => Effect.Effect<MainCommit, HostError>;
+	/** The number of the open release pull request, if there is one. */
+	readonly findRelease: (repo: TestRepository) => Effect.Effect<number | undefined, HostError>;
+	/**
+	 * Reads until the open release pull request's head has `mainSha` as its only parent. Fails at once when the bot's
+	 * `Savvy Web` or `Release Pull Request` check on `mainSha` concluded anything but success.
+	 */
+	readonly awaitRelease: (
+		repo: TestRepository,
+		input: { readonly mainSha: string; readonly deadline: Duration.Input },
+	) => Effect.Effect<ReleaseRead, HostError | DeadlineExpired>;
+	/**
+	 * Reads until the release pull request is merged, or closed with its branch gone. At the deadline a closed one is
+	 * answered as it stands and an open one fails. With `mainSha`, fails at once when the bot cancelled that commit's
+	 * checks, since another push replaced it.
+	 */
+	readonly awaitNoRelease: (
+		repo: TestRepository,
+		input: { readonly number: number; readonly mainSha?: string; readonly deadline: Duration.Input },
+	) => Effect.Effect<NoReleaseRead, HostError | DeadlineExpired>;
 }
 
 /** How the host talks to the bot. */
@@ -179,6 +257,8 @@ const make = (options: ScenarioHostOptions) =>
 		const commits = yield* GitCommit;
 		const pulls = yield* PullRequest;
 		const checks = yield* CheckRun;
+		const client = yield* GitHubClient;
+		const contents = yield* GitHubContent;
 		const interval = D.fromInputUnsafe(options.pollInterval);
 		const inRepo = (repo: TestRepository) =>
 			Effect.provide(Repo.layer(RepoRef.make({ owner: repo.owner, repo: repo.name })));
@@ -329,7 +409,185 @@ const make = (options: ScenarioHostOptions) =>
 				return errors.length === 0 ? outcome : { ...outcome, error: errors.join("; ") };
 			}).pipe(inRepo(repo));
 
-		return ScenarioHost.of({ openRun, pushAgain, awaitChecks, closeRun });
+		/** The names under `.changeset/` at `ref`: the kit's content service reads files only, so this is the raw route. */
+		const changesetNames = (repo: TestRepository, ref: string) =>
+			client
+				.request("GET /repos/{owner}/{repo}/contents/{path}", {
+					owner: repo.owner,
+					repo: repo.name,
+					path: ".changeset",
+					ref,
+				})
+				.pipe(
+					Effect.map((entries) => (Array.isArray(entries) ? entries.map((entry) => entry.name) : [])),
+					Effect.catchIf(GitHubError.hasKind("notFound"), () => Effect.succeed<Array<string>>([])),
+					step("list main's changesets"),
+				);
+
+		const commitToMain: ScenarioHostShape["commitToMain"] = (repo, input) =>
+			Effect.gen(function* () {
+				const refused = (reason: string) => new HostError({ step: "commit to main", reason });
+				if (!repo.mainWrites) return yield* refused(`${repo.fullName} is not marked for commits to main`);
+				const outside = input.add.find((file) => !SCENARIO_CHANGESET.test(file.path));
+				if (outside !== undefined) return yield* refused(`${outside.path} is not a .changeset/scenario-*.md file`);
+				const mainSha = yield* branches.sha("main").pipe(step("read main"));
+				const added = new Set(input.add.map((file) => file.path));
+				const removed = input.removeScenarioChangesets
+					? (yield* changesetNames(repo, mainSha))
+							.map((name) => `.changeset/${name}`)
+							.filter((path) => SCENARIO_CHANGESET.test(path) && !added.has(path))
+					: [];
+				if (input.add.length === 0 && removed.length === 0) return { headSha: mainSha, changed: false };
+				const main = yield* commits.get(mainSha).pipe(step("read main's commit"));
+				const tree = yield* commits
+					.createTree({
+						baseTree: main.treeSha,
+						changes: [
+							...input.add.map((file) => new FileContent({ path: file.path, content: file.content, mode: file.mode })),
+							...removed.map((path) => new FileDeletion({ path })),
+						],
+					})
+					.pipe(step("build the tree"));
+				const headSha = yield* commits
+					.createCommit({ message: withSignoff(input.message, true), tree, parents: [mainSha] })
+					.pipe(step("create the commit"));
+				// The kit's branch service only forces a move; this one must fail when main is no longer the parent.
+				yield* client
+					.request("PATCH /repos/{owner}/{repo}/git/refs/{ref}", {
+						owner: repo.owner,
+						repo: repo.name,
+						ref: "heads/main",
+						sha: headSha,
+						force: false,
+					})
+					.pipe(step("move main"));
+				return { headSha, changed: true };
+			}).pipe(inRepo(repo));
+
+		const openReleases = pulls
+			.list({ head: RELEASE_BRANCH, base: "main", state: "open" })
+			.pipe(Effect.retry(READ_RETRY), step("list the release pull requests"));
+
+		const findRelease: ScenarioHostShape["findRelease"] = (repo) =>
+			openReleases.pipe(
+				Effect.map(([open]) => open?.number),
+				inRepo(repo),
+			);
+
+		/** Fails when one of `names` on `sha` completed with a conclusion that `refuses`. */
+		const refuseBotAnswer = (
+			stepName: string,
+			sha: string,
+			names: ReadonlyArray<string>,
+			refuses: (conclusion: string) => boolean,
+		) =>
+			Effect.gen(function* () {
+				const newest = newestByName(yield* readChecks(sha));
+				for (const name of names) {
+					const run = newest.get(name);
+					if (run?.status !== "completed" || !refuses(observedOf(run))) continue;
+					const title = run.output?.title;
+					const said = title === undefined || title === null ? "" : ` (${JSON.stringify(title)})`;
+					const reason = `the bot's ${name} concluded ${observedOf(run)}${said} on ${sha.slice(0, 7)}`;
+					return yield* new HostError({ step: stepName, reason });
+				}
+			});
+
+		const readRelease = (repo: TestRepository, mainSha: string) =>
+			Effect.gen(function* () {
+				const [open] = yield* openReleases;
+				if (open === undefined) return undefined;
+				// Read raw: the kit's commit services do not say whether GitHub verified a commit's signature.
+				const head = yield* client
+					.request("GET /repos/{owner}/{repo}/commits/{ref}", {
+						owner: repo.owner,
+						repo: repo.name,
+						ref: open.headSha,
+					})
+					.pipe(Effect.retry(READ_RETRY), step("read the release commit"));
+				const parents = head.parents.map((parent) => parent.sha);
+				if (parents.length !== 1 || parents[0] !== mainSha) return undefined;
+				const versionAt = (ref: string) =>
+					contents.getFile("package.json", { ref }).pipe(
+						Effect.retry(READ_RETRY),
+						Effect.flatMap(decodeVersion),
+						Effect.map((manifest) => manifest.version),
+						step(`read package.json at ${ref.slice(0, 7)}`),
+					);
+				const files = yield* pulls
+					.listFiles(open.number)
+					.pipe(Effect.retry(READ_RETRY), step("list the release pull request's files"));
+				return {
+					number: open.number,
+					title: open.title,
+					headSha: open.headSha,
+					parents,
+					verified: head.commit.verification?.verified === true,
+					authorLogin: head.author?.login ?? "",
+					version: yield* versionAt(open.headSha),
+					mainVersion: yield* versionAt(mainSha),
+					files: files.map((file) => ({ path: file.path, status: file.status })),
+				};
+			});
+
+		const awaitRelease: ScenarioHostShape["awaitRelease"] = (repo, input) =>
+			Effect.gen(function* () {
+				const limitMs = D.toMillis(D.fromInputUnsafe(input.deadline));
+				const start = yield* Clock.currentTimeMillis;
+				while (true) {
+					const read = yield* readRelease(repo, input.mainSha);
+					if (read !== undefined) return read;
+					yield* refuseBotAnswer(
+						"await the release pull request",
+						input.mainSha,
+						[OVERALL_CHECK, RELEASE_CHECK],
+						(conclusion) => conclusion !== "success",
+					);
+					if ((yield* Clock.currentTimeMillis) - start >= limitMs) {
+						return yield* new DeadlineExpired({ waitedSeconds: Math.round(limitMs / 1000) });
+					}
+					yield* Effect.sleep(interval);
+				}
+			}).pipe(inRepo(repo));
+
+		const awaitNoRelease: ScenarioHostShape["awaitNoRelease"] = (repo, input) =>
+			Effect.gen(function* () {
+				const limitMs = D.toMillis(D.fromInputUnsafe(input.deadline));
+				const start = yield* Clock.currentTimeMillis;
+				while (true) {
+					const pull = yield* pulls
+						.get(input.number)
+						.pipe(Effect.retry(READ_RETRY), step("read the release pull request"));
+					const closed = pull.state === "closed";
+					const branchGone =
+						closed &&
+						!(yield* branches.exists(RELEASE_BRANCH).pipe(Effect.retry(READ_RETRY), step("read the release branch")));
+					const read = { state: pull.state, merged: pull.merged, branchGone };
+					const expired = (yield* Clock.currentTimeMillis) - start >= limitMs;
+					if (pull.merged || branchGone || (closed && expired)) return read;
+					if (!closed && input.mainSha !== undefined) {
+						yield* refuseBotAnswer(
+							"await the release pull request's close",
+							input.mainSha,
+							[OVERALL_CHECK],
+							(conclusion) => conclusion === "cancelled",
+						);
+					}
+					if (expired) return yield* new DeadlineExpired({ waitedSeconds: Math.round(limitMs / 1000) });
+					yield* Effect.sleep(interval);
+				}
+			}).pipe(inRepo(repo));
+
+		return ScenarioHost.of({
+			openRun,
+			pushAgain,
+			awaitChecks,
+			closeRun,
+			commitToMain,
+			findRelease,
+			awaitRelease,
+			awaitNoRelease,
+		});
 	});
 
 /** Opens, watches and closes scenario runs on GitHub. */
@@ -337,7 +595,7 @@ export class ScenarioHost extends Context.Service<ScenarioHost, ScenarioHostShap
 	/** The host over kit services the caller provides. */
 	static readonly layer = (
 		options: ScenarioHostOptions,
-	): Layer.Layer<ScenarioHost, never, GitBranch | GitCommit | PullRequest | CheckRun> =>
+	): Layer.Layer<ScenarioHost, never, GitBranch | GitCommit | PullRequest | CheckRun | GitHubClient | GitHubContent> =>
 		Layer.effect(ScenarioHost, make(options));
 
 	/**
@@ -353,9 +611,13 @@ export class ScenarioHost extends Context.Service<ScenarioHost, ScenarioHostShap
 			const app = yield* GitHubApp;
 			const token = yield* app.token({ appId, privateKey, owner: "savvy-web" });
 			const identity = yield* app.identity({ appId, privateKey, installationToken: token.token });
-			const kit = Layer.mergeAll(GitBranch.layer, GitCommit.layer, PullRequest.layer, CheckRun.layer).pipe(
-				Layer.provide(GitHubClient.layerFromToken({ token: token.token })),
-			);
+			const kit = Layer.mergeAll(
+				GitBranch.layer,
+				GitCommit.layer,
+				PullRequest.layer,
+				CheckRun.layer,
+				GitHubContent.layer,
+			).pipe(Layer.provideMerge(GitHubClient.layerFromToken({ token: token.token })));
 			return ScenarioHost.layer({ botAppId, signoff: identity.botIdentity().signoff, pollInterval: "15 seconds" }).pipe(
 				Layer.provide(kit),
 			);

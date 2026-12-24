@@ -3,7 +3,7 @@ import { NodeFileSystem } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Exit } from "effect";
 import { loadScenarios } from "../src/load.js";
-import { RepositoryRefused, resolveTestRepository } from "../src/repos.js";
+import { RepositoryRefused, TEST_REPOSITORIES, resolveTestRepository } from "../src/repos.js";
 import { decodeScenario } from "../src/scenario.js";
 
 const FIXTURES = fileURLToPath(new URL("./fixtures/scenarios", import.meta.url));
@@ -38,8 +38,23 @@ describe("resolveTestRepository", () => {
 			}
 			for (const input of ["savvy-web/silk-integration", "Savvy-Web/Silk-Integration"]) {
 				const repo = yield* resolveTestRepository(input);
-				expect(repo).toEqual({ owner: "savvy-web", name: "silk-integration", fullName: "savvy-web/silk-integration" });
+				expect(repo).toEqual({
+					owner: "savvy-web",
+					name: "silk-integration",
+					fullName: "savvy-web/silk-integration",
+					mainWrites: false,
+				});
 			}
+		}),
+	);
+
+	it.effect("marks only silk-scenario-single for commits to main", () =>
+		Effect.gen(function* () {
+			const marked: Array<string> = [];
+			for (const input of TEST_REPOSITORIES) {
+				if ((yield* resolveTestRepository(input)).mainWrites) marked.push(input);
+			}
+			expect(marked).toEqual(["savvy-web/silk-scenario-single"]);
 		}),
 	);
 

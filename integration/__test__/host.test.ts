@@ -4,12 +4,17 @@ import {
 	CheckRun,
 	CheckRunRef,
 	FileContent,
+	FileDeletion,
 	GitBranch,
 	GitCommit,
+	GitHubClient,
+	GitHubContent,
+	GitHubError,
 	PullRequest,
+	PullRequestInfo,
 	ReportedCheckRunOutput,
 } from "@effected/github";
-import { Effect, Exit, Fiber, Layer } from "effect";
+import { Effect, Exit, Fiber, Layer, Option } from "effect";
 import { TestClock } from "effect/testing";
 import { DeadlineExpired, HostError, ScenarioHost } from "../src/host.js";
 import type { LoadedScenario } from "../src/load.js";
@@ -21,6 +26,7 @@ const REPO: TestRepository = {
 	owner: "savvy-web",
 	name: "silk-scenario-single",
 	fullName: "savvy-web/silk-scenario-single",
+	mainWrites: true,
 };
 const MAIN_SHA = "m".repeat(40);
 const MAIN_TREE = "t".repeat(40);
@@ -41,6 +47,8 @@ const runRef = (name: string, status: "completed" | "in_progress", conclusion: "
 
 const doubles = (calls: Calls, listAnswer: () => ReadonlyArray<CheckRunRef>) =>
 	Layer.mergeAll(
+		GitHubClient.layerTest(),
+		GitHubContent.layerTest(),
 		GitBranch.layerTest({
 			sha: (name) =>
 				Effect.sync(() => {
@@ -465,6 +473,8 @@ describe("a second push", () => {
 		const layer = ScenarioHost.layer({ botAppId: BOT_APP_ID, signoff: SIGNOFF, pollInterval: "15 seconds" }).pipe(
 			Layer.provide(
 				Layer.mergeAll(
+					GitHubClient.layerTest(),
+					GitHubContent.layerTest(),
 					GitBranch.layerTest({
 						sha: () => Effect.succeed(MAIN_SHA),
 						upsert: () => Effect.succeed("created" as never),
@@ -683,6 +693,8 @@ describe("a push while the first commit runs", () => {
 		const layer = ScenarioHost.layer({ botAppId: BOT_APP_ID, signoff: SIGNOFF, pollInterval: "15 seconds" }).pipe(
 			Layer.provide(
 				Layer.mergeAll(
+					GitHubClient.layerTest(),
+					GitHubContent.layerTest(),
 					GitBranch.layerTest({
 						sha: () => Effect.succeed(MAIN_SHA),
 						upsert: () => Effect.succeed("created" as never),
@@ -863,6 +875,8 @@ describe("ScenarioHost failures", () => {
 		ScenarioHost.layer({ botAppId: BOT_APP_ID, signoff: SIGNOFF, pollInterval: "15 seconds" }).pipe(
 			Layer.provide(
 				Layer.mergeAll(
+					GitHubClient.layerTest(),
+					GitHubContent.layerTest(),
 					GitBranch.layerTest({
 						sha: () => Effect.succeed(MAIN_SHA),
 						upsert: (name) =>
@@ -936,5 +950,355 @@ describe("ScenarioHost.closeRun", () => {
 			expect(outcome).toEqual({ prClosed: true, branchDeleted: true });
 			expect(calls.log).toEqual(["pr-update 7 closed", "delete scenario/single-green/1"]);
 		}).pipe(Effect.provide(host(calls)));
+	});
+});
+
+const HEAD_SHA = "h".repeat(40);
+const OLD_SHA = "o".repeat(40);
+
+/** What the stand-in for the marked repository holds; a test changes it between reads. */
+interface World {
+	/** The names under `.changeset/` on main; undefined when the directory does not exist. */
+	names: ReadonlyArray<string> | undefined;
+	/** Whether GitHub refuses to move main. */
+	moved: boolean;
+	/** The open release pull request's head, or none. */
+	open: string | undefined;
+	parents: ReadonlyArray<string>;
+	state: "open" | "closed";
+	merged: boolean;
+	branch: boolean;
+	checks: ReadonlyArray<CheckRunRef>;
+	requests: Array<{ route: string; params: Record<string, unknown> }>;
+	trees: Array<ReadonlyArray<FileChange>>;
+	commits: Array<{ message: string; tree: string; parents: ReadonlyArray<string> }>;
+}
+
+const world = (over: Partial<World> = {}): World => ({
+	names: [],
+	moved: false,
+	open: undefined,
+	parents: [MAIN_SHA],
+	state: "open",
+	merged: false,
+	branch: true,
+	checks: [],
+	requests: [],
+	trees: [],
+	commits: [],
+	...over,
+});
+
+const pull = (w: World, headSha: string) =>
+	PullRequestInfo.make({
+		number: 12,
+		nodeId: "PR_12",
+		url: "u",
+		title: "release: 1.0.1",
+		state: w.state,
+		head: "changeset-release/main",
+		headSha,
+		base: "main",
+		baseSha: MAIN_SHA,
+		draft: false,
+		merged: w.merged,
+		mergedAt: Option.none(),
+	});
+
+const releaseHost = (w: World) => {
+	const client = GitHubClient.layerTest({
+		request: ((route: string, params: Record<string, unknown>) =>
+			Effect.suspend(() => {
+				w.requests.push({ route, params });
+				if (route === "GET /repos/{owner}/{repo}/contents/{path}") {
+					return w.names === undefined
+						? Effect.fail(GitHubError.notFound(route, ".changeset"))
+						: Effect.succeed(w.names.map((name) => ({ type: "file", name, path: `.changeset/${name}` })));
+				}
+				if (route === "PATCH /repos/{owner}/{repo}/git/refs/{ref}") {
+					return w.moved
+						? Effect.fail(GitHubError.rejected(route, 422, "Update is not a fast forward"))
+						: Effect.succeed({});
+				}
+				if (route === "GET /repos/{owner}/{repo}/commits/{ref}") {
+					return Effect.succeed({
+						parents: w.parents.map((sha) => ({ sha })),
+						commit: { verification: { verified: true } },
+						author: { login: "savvy-web-staging[bot]" },
+					});
+				}
+				return Effect.die(new Error(`unexpected route ${route}`));
+			})) as never,
+	});
+	const services = Layer.mergeAll(
+		client,
+		GitHubContent.layerTest({
+			getFile: (path, options) =>
+				Effect.succeed(JSON.stringify({ name: path, version: options?.ref === MAIN_SHA ? "1.0.0" : "1.0.1" })),
+		}),
+		GitBranch.layerTest({
+			sha: () => Effect.succeed(MAIN_SHA),
+			exists: () => Effect.sync(() => w.branch),
+		}),
+		GitCommit.layerTest({
+			get: (sha) => Effect.succeed({ sha, treeSha: MAIN_TREE, parents: [] } as never),
+			createTree: (options) =>
+				Effect.sync(() => {
+					w.trees.push(options.changes);
+					return "n".repeat(40);
+				}),
+			createCommit: (options) =>
+				Effect.sync(() => {
+					w.commits.push(options);
+					return NEW_SHA;
+				}),
+		}),
+		PullRequest.layerTest({
+			list: ((options: unknown) =>
+				Effect.sync(() => {
+					w.requests.push({ route: "list", params: options as Record<string, unknown> });
+					return w.open === undefined || w.state !== "open" ? [] : [pull(w, w.open)];
+				})) as never,
+			get: (() => Effect.sync(() => pull(w, w.open ?? HEAD_SHA))) as never,
+			listFiles: () => Effect.succeed([{ path: ".changeset/scenario-first.md", status: "removed" }] as never),
+		}),
+		CheckRun.layerTest({ list: () => Effect.sync(() => w.checks) }),
+	);
+	return ScenarioHost.layer({ botAppId: BOT_APP_ID, signoff: SIGNOFF, pollInterval: "15 seconds" }).pipe(
+		Layer.provide(services),
+	);
+};
+
+const FIRST = { path: ".changeset/scenario-first.md", content: "one\n", mode: "100644" as const };
+const commitInput = (add: ReadonlyArray<typeof FIRST> = [FIRST], removeScenarioChangesets = false) => ({
+	message: "fix: add a change",
+	add,
+	removeScenarioChangesets,
+});
+const patches = (w: World) => w.requests.filter((r) => r.route.startsWith("PATCH"));
+
+describe("ScenarioHost.commitToMain", () => {
+	it.effect("commits signed off on main's head and moves main without force", () => {
+		const w = world();
+		return Effect.gen(function* () {
+			const result = yield* (yield* ScenarioHost).commitToMain(REPO, commitInput());
+			expect(result).toEqual({ headSha: NEW_SHA, changed: true });
+			expect(w.commits).toEqual([
+				{ message: `fix: add a change\n\n${SIGNOFF}`, tree: "n".repeat(40), parents: [MAIN_SHA] },
+			]);
+			expect(w.trees[0]).toEqual([new FileContent({ path: FIRST.path, content: "one\n", mode: "100644" })]);
+			expect(patches(w)).toEqual([
+				{
+					route: "PATCH /repos/{owner}/{repo}/git/refs/{ref}",
+					params: {
+						owner: "savvy-web",
+						repo: "silk-scenario-single",
+						ref: "heads/main",
+						sha: NEW_SHA,
+						force: false,
+					},
+				},
+			]);
+		}).pipe(Effect.provide(releaseHost(w)));
+	});
+
+	it.effect("removes only the scenario changesets", () => {
+		const w = world({
+			names: ["config.json", "scenario-first.md", "other.md", "scenario-x.json", "scenario-second.md"],
+		});
+		return Effect.gen(function* () {
+			const result = yield* (yield* ScenarioHost).commitToMain(REPO, commitInput([], true));
+			expect(result.changed).toBe(true);
+			expect(w.trees[0]).toEqual([
+				new FileDeletion({ path: ".changeset/scenario-first.md" }),
+				new FileDeletion({ path: ".changeset/scenario-second.md" }),
+			]);
+		}).pipe(Effect.provide(releaseHost(w)));
+	});
+
+	it.effect("makes no commit when there is nothing to remove, with or without the directory", () => {
+		const empty = world({ names: ["config.json"] });
+		const missing = world({ names: undefined });
+		return Effect.gen(function* () {
+			for (const w of [empty, missing]) {
+				const result = yield* Effect.gen(function* () {
+					return yield* (yield* ScenarioHost).commitToMain(REPO, commitInput([], true));
+				}).pipe(Effect.provide(releaseHost(w)));
+				expect(result).toEqual({ headSha: MAIN_SHA, changed: false });
+				expect(w.commits).toEqual([]);
+				expect(patches(w)).toEqual([]);
+			}
+		});
+	});
+
+	it.effect("fails when main moved, and never forces", () => {
+		const w = world({ moved: true });
+		return Effect.gen(function* () {
+			const error = yield* Effect.flip((yield* ScenarioHost).commitToMain(REPO, commitInput()));
+			expect(error.message).toContain("move main");
+			expect(error.message).toContain("not a fast forward");
+			expect(patches(w).map((r) => r.params.force)).toEqual([false]);
+		}).pipe(Effect.provide(releaseHost(w)));
+	});
+
+	it.effect("refuses a repository not marked for it, before any call", () => {
+		const w = world();
+		return Effect.gen(function* () {
+			const repo = { ...REPO, name: "silk-integration", fullName: "savvy-web/silk-integration", mainWrites: false };
+			const error = yield* Effect.flip((yield* ScenarioHost).commitToMain(repo, commitInput()));
+			expect(error.message).toContain("savvy-web/silk-integration is not marked for commits to main");
+			expect(w.requests).toEqual([]);
+			expect(w.commits).toEqual([]);
+		}).pipe(Effect.provide(releaseHost(w)));
+	});
+
+	it.effect("refuses a path outside .changeset/scenario-*.md, before any call", () => {
+		const w = world();
+		return Effect.gen(function* () {
+			const host = yield* ScenarioHost;
+			for (const path of [
+				"package.json",
+				".changeset/config.json",
+				".changeset/other.md",
+				".changeset/scenario-a/b.md",
+				".changeset/scenario-a.md.txt",
+				"x/.changeset/scenario-a.md",
+			]) {
+				const error = yield* Effect.flip(host.commitToMain(REPO, commitInput([FIRST, { ...FIRST, path }])));
+				expect(error.message, path).toContain(path);
+			}
+			expect(w.requests).toEqual([]);
+			expect(w.commits).toEqual([]);
+		}).pipe(Effect.provide(releaseHost(w)));
+	});
+});
+
+const botCheck = (name: string, conclusion: "success" | "failure" | "cancelled") =>
+	new CheckRunRef({ id: 1, name, url: "", status: "completed", headSha: MAIN_SHA, conclusion });
+
+describe("ScenarioHost.awaitRelease", () => {
+	const wait = Effect.gen(function* () {
+		return yield* (yield* ScenarioHost).awaitRelease(REPO, { mainSha: MAIN_SHA, deadline: "60 seconds" });
+	});
+
+	it.effect("waits for a pull request whose head's only parent is the commit on main", () => {
+		const w = world({ parents: [OLD_SHA] });
+		return Effect.gen(function* () {
+			const fiber = yield* Effect.forkChild(wait);
+			yield* TestClock.adjust("14 seconds");
+			w.open = HEAD_SHA;
+			yield* TestClock.adjust("15 seconds");
+			// Still the release commit of an earlier push.
+			expect(fiber.pollUnsafe()).toBeUndefined();
+			w.parents = [MAIN_SHA];
+			yield* TestClock.adjust("15 seconds");
+			expect(yield* Fiber.join(fiber)).toEqual({
+				number: 12,
+				title: "release: 1.0.1",
+				headSha: HEAD_SHA,
+				parents: [MAIN_SHA],
+				verified: true,
+				authorLogin: "savvy-web-staging[bot]",
+				version: "1.0.1",
+				mainVersion: "1.0.0",
+				files: [{ path: ".changeset/scenario-first.md", status: "removed" }],
+			});
+			expect(w.requests.find((r) => r.route === "list")?.params).toEqual({
+				head: "changeset-release/main",
+				base: "main",
+				state: "open",
+			});
+		}).pipe(Effect.provide(releaseHost(w)));
+	});
+
+	it.effect("gives up at the deadline", () => {
+		const w = world();
+		return Effect.gen(function* () {
+			const fiber = yield* Effect.forkChild(Effect.flip(wait));
+			yield* TestClock.adjust("60 seconds");
+			expect((yield* Fiber.join(fiber))._tag).toBe("DeadlineExpired");
+		}).pipe(Effect.provide(releaseHost(w)));
+	});
+
+	for (const [name, conclusion] of [
+		["Savvy Web", "cancelled"],
+		["Release Pull Request", "failure"],
+	] as const) {
+		it.effect(`fails at once when ${name} on the commit concluded ${conclusion}`, () => {
+			const w = world({ checks: [botCheck(name, conclusion)] });
+			return Effect.gen(function* () {
+				const error = yield* Effect.flip(wait);
+				expect(error._tag).toBe("HostError");
+				expect(error.message).toContain(`${name} concluded ${conclusion}`);
+			}).pipe(Effect.provide(releaseHost(w)));
+		});
+	}
+});
+
+describe("ScenarioHost.awaitNoRelease", () => {
+	const wait = Effect.gen(function* () {
+		return yield* (yield* ScenarioHost).awaitNoRelease(REPO, { number: 12, deadline: "60 seconds" });
+	});
+
+	it.effect("waits for the close and then for the branch to go", () => {
+		const w = world();
+		return Effect.gen(function* () {
+			const fiber = yield* Effect.forkChild(wait);
+			yield* TestClock.adjust("14 seconds");
+			w.state = "closed";
+			yield* TestClock.adjust("15 seconds");
+			expect(fiber.pollUnsafe()).toBeUndefined();
+			w.branch = false;
+			yield* TestClock.adjust("15 seconds");
+			expect(yield* Fiber.join(fiber)).toEqual({ state: "closed", merged: false, branchGone: true });
+		}).pipe(Effect.provide(releaseHost(w)));
+	});
+
+	it.effect("answers a closed pull request whose branch stayed, at the deadline", () => {
+		const w = world({ state: "closed" });
+		return Effect.gen(function* () {
+			const fiber = yield* Effect.forkChild(wait);
+			yield* TestClock.adjust("60 seconds");
+			expect(yield* Fiber.join(fiber)).toEqual({ state: "closed", merged: false, branchGone: false });
+		}).pipe(Effect.provide(releaseHost(w)));
+	});
+
+	it.effect("answers a merged pull request at once", () => {
+		const w = world({ state: "closed", merged: true });
+		return Effect.gen(function* () {
+			expect(yield* wait).toEqual({ state: "closed", merged: true, branchGone: false });
+		}).pipe(Effect.provide(releaseHost(w)));
+	});
+
+	it.effect("fails when the pull request is still open at the deadline", () => {
+		const w = world();
+		return Effect.gen(function* () {
+			const fiber = yield* Effect.forkChild(Effect.flip(wait));
+			yield* TestClock.adjust("60 seconds");
+			expect((yield* Fiber.join(fiber))._tag).toBe("DeadlineExpired");
+		}).pipe(Effect.provide(releaseHost(w)));
+	});
+
+	it.effect("fails at once when the bot cancelled the commit that was to close it", () => {
+		const w = world({ checks: [botCheck("Savvy Web", "cancelled")] });
+		return Effect.gen(function* () {
+			const host = yield* ScenarioHost;
+			const error = yield* Effect.flip(
+				host.awaitNoRelease(REPO, { number: 12, mainSha: MAIN_SHA, deadline: "60 seconds" }),
+			);
+			expect(error.message).toContain("Savvy Web concluded cancelled");
+		}).pipe(Effect.provide(releaseHost(w)));
+	});
+});
+
+describe("ScenarioHost.findRelease", () => {
+	it.effect("names the open release pull request, or nothing", () => {
+		const w = world();
+		return Effect.gen(function* () {
+			const host = yield* ScenarioHost;
+			expect(yield* host.findRelease(REPO)).toBeUndefined();
+			w.open = HEAD_SHA;
+			expect(yield* host.findRelease(REPO)).toBe(12);
+		}).pipe(Effect.provide(releaseHost(w)));
 	});
 });

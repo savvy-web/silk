@@ -22,7 +22,7 @@ const loaded = (
 			trigger: { _tag: "open-pr", title: `docs: ${name}`, commitMessage: `docs: ${name}` },
 			phases: { checks, releasePr: PENDING, publish: PENDING, update: PENDING },
 		},
-		repository: { owner, name: repoName, fullName: repo },
+		repository: { owner, name: repoName, fullName: repo, mainWrites: false },
 		overlay: [{ path: "note.md", content: "x\n", mode: "100644" }],
 		overlayAgain: [],
 		directory: `/scenarios/${name}`,
@@ -39,6 +39,10 @@ const fakeHost = (log: Array<string>, over: Partial<ScenarioHostShape> = {}) =>
 	Layer.succeed(
 		ScenarioHost,
 		ScenarioHost.of({
+			commitToMain: () => Effect.die(new Error("no commit to main expected")),
+			findRelease: () => Effect.die(new Error("no release expected")),
+			awaitRelease: () => Effect.die(new Error("no release expected")),
+			awaitNoRelease: () => Effect.die(new Error("no release expected")),
 			pushAgain: (repo, input) =>
 				Effect.sync(() => {
 					log.push(`push ${repo.fullName} ${input.branch} ${input.message} signoff=${input.signoff}`);

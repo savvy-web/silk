@@ -14,12 +14,23 @@ export const TEST_REPOSITORIES: ReadonlyArray<string> = [
 	"savvy-web/silk-scenario-failures",
 ];
 
+/**
+ * The test repositories the runner may also commit to on `main`, for the release scenario. Each is in
+ * {@link TEST_REPOSITORIES} too.
+ */
+const MAIN_WRITE_REPOSITORIES: ReadonlyArray<string> = ["savvy-web/silk-scenario-single"];
+
 /** An allowlisted test repository. */
 export interface TestRepository {
 	readonly owner: string;
 	readonly name: string;
 	readonly fullName: string;
+	/** Whether the runner may commit to its `main`. */
+	readonly mainWrites: boolean;
 }
+
+/** The only files the runner adds to or removes from a test repository's `main`. */
+export const SCENARIO_CHANGESET = /^\.changeset\/scenario-[^/]*\.md$/;
 
 /** A scenario named a repository that is not a test repository. */
 export class RepositoryRefused extends Data.TaggedError("RepositoryRefused")<{ readonly input: string }> {
@@ -37,5 +48,5 @@ export const resolveTestRepository = (input: string): Effect.Effect<TestReposito
 		return Effect.fail(new RepositoryRefused({ input }));
 	}
 	const [owner = "", name = ""] = lower.split("/");
-	return Effect.succeed({ owner, name, fullName: lower });
+	return Effect.succeed({ owner, name, fullName: lower, mainWrites: MAIN_WRITE_REPOSITORIES.includes(lower) });
 };

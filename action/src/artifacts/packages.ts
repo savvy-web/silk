@@ -36,7 +36,7 @@ import {
 	releaseChannelOf,
 } from "@savvy-web/silk-core";
 import type { Scope } from "effect";
-import { Data, Effect, FileSystem, Option, Path, Result, Schedule, Schema } from "effect";
+import { Cache, Data, Effect, FileSystem, Option, Path, Result, Schedule, Schema } from "effect";
 import type { Digest } from "effect/crypto";
 import type { ChildProcessSpawner } from "effect/process";
 import { ChildProcess } from "effect/process";
@@ -57,6 +57,8 @@ import {
 	formatPublishConfigTag,
 } from "../format.js";
 import { pinnedPublish } from "../operations/npm-child.js";
+import type { Seen } from "../publish/decide.js";
+import { read } from "../publish/read.js";
 import type { Host } from "../setup/host.js";
 import { installPackageManager } from "../setup/package-manager.js";
 import type { InstalledRuntime } from "../setup/runtimes.js";
@@ -399,6 +401,29 @@ const refusedByRegistry = (entry: IndexedPackage) =>
 		return undefined;
 	});
 
+/** One version of one package on one registry. */
+interface Lookup {
+	readonly name: string;
+	readonly version: string;
+	readonly registry: string;
+}
+
+/**
+ * Why a dry run refuses a package for what it requires: each of its registries is asked for each required version, as a
+ * publish asks before it sends the package; `undefined` when all have them all. `seen` answers a version once a run.
+ */
+const unmetRequirement = (entry: IndexedPackage, seen: Cache.Cache<Lookup, Seen>) =>
+	Effect.gen(function* () {
+		for (const { registry } of entry.targets) {
+			for (const { name, version } of entry.requires) {
+				const found = yield* Cache.get(seen, { name, version, registry });
+				if (found._tag === "Absent") return "dependency-missing" as const;
+				if (found._tag === "Unreadable") return "registry-unreadable" as const;
+			}
+		}
+		return undefined;
+	});
+
 /**
  * Packs every package of `source`, and in a dry run also asks each registry and checks the size. See the module doc.
  */
@@ -474,12 +499,18 @@ export const packPackages = (
 			.reduce((total, file) => total + file.size, 0);
 		const tooLarge = source.dryRun === true && size > MAX_RELEASE_BYTES;
 
+		const seen = yield* Cache.make({
+			capacity: Number.POSITIVE_INFINITY,
+			lookup: ({ name, version, registry }: Lookup) => read(name, version, registry),
+		});
 		/** Why a package that packed is refused all the same, the first that applies. */
 		const refusal = (entry: IndexedPackage) =>
 			Effect.gen(function* () {
 				if (circle.has(entry.name)) return "cycle" as const;
-				const answered = source.dryRun === true ? yield* refusedByRegistry(entry) : undefined;
-				return answered ?? (tooLarge ? ("too-large" as const) : undefined);
+				if (source.dryRun !== true) return undefined;
+				const answered = yield* refusedByRegistry(entry);
+				if (answered !== undefined) return answered;
+				return tooLarge ? ("too-large" as const) : yield* unmetRequirement(entry, seen);
 			});
 		const judged = yield* Effect.forEach(
 			results,

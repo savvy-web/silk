@@ -84,7 +84,11 @@ export const PackReason = Schema.Literals([
 	"never-published",
 	"registry-unreadable",
 	"too-large",
-]).annotate({ description: "Why a package was not packed." });
+	"dependency-missing",
+]).annotate({
+	description:
+		"Why a package was not packed. dependency-missing: a version the package requires is not on the registry, found by a dry run only.",
+});
 
 /** Why a package was not packed. */
 export type PackReason = typeof PackReason.Type;

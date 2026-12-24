@@ -737,6 +737,7 @@ A dry run also refuses a release whose files are more than 40,000,000 bytes toge
 | `never-published` | npm's own registry does not know the name. A package's first version cannot be relied on to publish this way. | Dry run |
 | `registry-unreadable` | A registry gave no answer in three tries. It is never read as "not there". | Dry run |
 | `too-large` | The files of the release are over 40,000,000 bytes together. | Dry run |
+| `dependency-missing` | A version in `requires` is not on one of the package's registries, so publishing would hold the package back. It is looked up under the required package's own name. | Dry run |
 
 A dry run answers only with `result.packages` and the phase: there is no `artifacts` entry. Every registry is read without a token, so a package with a GitHub Packages target ends `registry-unreadable`: GitHub Packages cannot be read without one. Such a package cannot be released this way yet.
 

@@ -26,6 +26,8 @@ interface Arrangement {
 	readonly dryRun?: true;
 	/** Keyed by the package's name; absent is a registry that has the package without this version. */
 	readonly registry?: Readonly<Record<string, Answer>>;
+	/** The status a registry gives for one version, keyed `<name>@<version>`; absent is a registry that has it. */
+	readonly versions?: Readonly<Record<string, number>>;
 	readonly prepare?: (workspace: string) => Effect.Effect<void, unknown, FileSystem.FileSystem>;
 	readonly environment?: Readonly<Record<string, string>>;
 }
@@ -62,7 +64,15 @@ const packed = <A>(
 				HttpClient.make((request, url) =>
 					Effect.sync(() => {
 						requests.push(url.href);
-						const name = decodeURIComponent(url.pathname.slice(1));
+						const [name = "", version] = url.pathname.slice(1).split("/").map(decodeURIComponent);
+						// The route of one version, which a requirement is looked up on.
+						if (version !== undefined) {
+							const status = arrangement.versions?.[`${name}@${version}`] ?? 200;
+							return HttpClientResponse.fromWeb(
+								request,
+								status === 200 ? Response.json({ name, version }) : new Response("{}", { status }),
+							);
+						}
 						const answer = arrangement.registry?.[name] ?? ["0.0.1"];
 						return HttpClientResponse.fromWeb(
 							request,
@@ -117,6 +127,26 @@ const indexed = (result: Effect.Success<ReturnType<typeof packPackages>>) => {
 	assert.isDefined(result.document, `no index: ${reasons(result).join(" ")}`);
 	return result.document?.packages ?? [];
 };
+
+/** A package that requires `siblings` of the repository, which the release does not carry. */
+const needing = (name: string, siblings: ReadonlyArray<string>): BuiltPackage => ({
+	path: name,
+	name,
+	version: "1.0.0",
+	source: { dependencies: Object.fromEntries(siblings.map((sibling) => [sibling, "workspace:*"])) },
+	built: { dependencies: Object.fromEntries(siblings.map((sibling) => [sibling, "*"])) },
+});
+
+/** Links each sibling at the workspace's root, as an install does. */
+const installed = (siblings: Readonly<Record<string, string>>) => (workspace: string) =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		for (const [name, version] of Object.entries(siblings)) {
+			const directory = `${workspace}/node_modules/${name}`;
+			yield* fs.makeDirectory(directory, { recursive: true });
+			yield* fs.writeFileString(`${directory}/package.json`, JSON.stringify({ name, version }));
+		}
+	});
 
 describe("packPackages", () => {
 	it.live("makes a package's four files under today's names and indexes them", () =>
@@ -698,11 +728,86 @@ describe("packPackages", () => {
 		),
 	);
 
-	it.live("asks no registry outside a dry run", () =>
-		packed({ built: [CLI], registry: { "@okfit/cli": 500 } }, ({ result, requests }) => {
-			assert.deepStrictEqual(reasons(result), ["@okfit/cli:packed:"]);
-			assert.deepStrictEqual(requests, []);
-		}),
+	it.live("asks no registry outside a dry run, for a package or for what it requires", () =>
+		packed(
+			{
+				built: [needing("a", ["@okfit/engine"])],
+				prepare: installed({ "@okfit/engine": "0.32.0" }),
+				registry: { a: 500 },
+				versions: { "@okfit/engine@0.32.0": 404 },
+			},
+			({ result, requests }) => {
+				assert.deepStrictEqual(reasons(result), ["a:packed:"]);
+				assert.deepStrictEqual(indexed(result)[0]?.requires, [{ name: "@okfit/engine", version: "0.32.0" }]);
+				assert.deepStrictEqual(requests, []);
+			},
+		),
+	);
+
+	it.live("in a dry run, says dependency-missing for a required version a registry does not have", () =>
+		packed(
+			{
+				dryRun: true,
+				built: [needing("a", ["@okfit/engine"]), needing("b", ["@okfit/profiles"])],
+				prepare: installed({ "@okfit/engine": "0.32.0", "@okfit/profiles": "0.18.0" }),
+				versions: { "@okfit/engine@0.32.0": 404 },
+			},
+			({ result }) => {
+				assert.deepStrictEqual(reasons(result), ["a:failed:dependency-missing", "b:packed:"]);
+				assert.isUndefined(result.document);
+			},
+		),
+	);
+
+	it.live("in a dry run, says registry-unreadable for a requirement no registry answers for, after three tries", () =>
+		packed(
+			{
+				dryRun: true,
+				built: [needing("a", ["@okfit/engine"]), needing("b", ["@okfit/engine"])],
+				prepare: installed({ "@okfit/engine": "0.32.0" }),
+				versions: { "@okfit/engine@0.32.0": 500 },
+			},
+			({ result, requests }) => {
+				assert.deepStrictEqual(reasons(result), ["a:failed:registry-unreadable", "b:failed:registry-unreadable"]);
+				// One look-up, shared by both packages.
+				assert.strictEqual(requests.filter((url) => url.endsWith("/0.32.0")).length, 3);
+			},
+		),
+	);
+
+	it.live("in a dry run, asks each registry of a package for what it requires, once a run", () =>
+		packed(
+			{
+				dryRun: true,
+				built: ["a", "b"].map((name) => ({
+					...needing(name, ["@okfit/engine"]),
+					targets: [{ id: "npm" }, { id: "company", group: "npm", registry: "https://npm.example.test/" }],
+				})),
+				prepare: installed({ "@okfit/engine": "0.32.0" }),
+			},
+			({ result, requests }) => {
+				assert.deepStrictEqual(reasons(result), ["a:packed:", "b:packed:"]);
+				assert.deepStrictEqual(requests.filter((url) => url.endsWith("/0.32.0")).sort(), [
+					"https://npm.example.test/%40okfit%2Fengine/0.32.0",
+					"https://registry.npmjs.org/%40okfit%2Fengine/0.32.0",
+				]);
+			},
+		),
+	);
+
+	it.live("in a dry run, keeps the reason a package already failed for", () =>
+		packed(
+			{
+				dryRun: true,
+				built: [needing("a", ["@okfit/engine"])],
+				prepare: installed({ "@okfit/engine": "0.32.0" }),
+				registry: { a: ["1.0.0"] },
+				versions: { "@okfit/engine@0.32.0": 404 },
+			},
+			({ result }) => {
+				assert.deepStrictEqual(reasons(result), ["a:failed:already-published"]);
+			},
+		),
 	);
 
 	it.live("in a dry run, reads each registry and says what it answered", () =>

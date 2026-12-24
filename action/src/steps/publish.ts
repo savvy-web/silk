@@ -31,10 +31,11 @@
  */
 
 import type { ActionEnvironment, ActionOutputs, OidcTokenIssuer, ToolInstaller } from "@effected/github-actions";
-import { NpmRegistry, classifyRegistry } from "@effected/npm";
+import type { NpmRegistry } from "@effected/npm";
+import { classifyRegistry } from "@effected/npm";
 import { SemVer } from "@effected/semver";
 import type { FileSystem, Path, Redacted } from "effect";
-import { Clock, Duration, Effect, Option, Result, Schedule } from "effect";
+import { Clock, Duration, Effect, Option, Result } from "effect";
 import type { Digest } from "effect/crypto";
 import type { HttpClient } from "effect/http";
 import type { ChildProcessSpawner } from "effect/process";
@@ -49,7 +50,6 @@ import {
 	formatNpmPublishOutput,
 	formatPublishOutcome,
 	formatPublishUnwritable,
-	formatRegistryUnreadable,
 	formatVersionsNotCompared,
 } from "../format.js";
 import type { PinnedNpm } from "../operations/npm-child.js";
@@ -60,6 +60,7 @@ import { PublishStepError, differingPackages, downloadFiles } from "../publish/f
 import { publishWithIdentity } from "../publish/identity.js";
 import type { NpmAnswer } from "../publish/npm.js";
 import { publishTarball } from "../publish/npm.js";
+import { glance, lookUp, read } from "../publish/read.js";
 
 /** How long a registry is waited on to show a version, and how often it is asked. */
 const VISIBILITY_WAIT = Duration.minutes(5);
@@ -87,42 +88,6 @@ const failure = (reason: PublishReason): End => ({ conclusion: "failed", reason 
 /** Whether an end leaves the package not on its registry. */
 export const isLost = ({ conclusion }: Pick<End, "conclusion">): boolean =>
 	conclusion === "failed" || conclusion === "held-back";
-
-/**
- * One read of the version route, for a version or for `latest`. A registry that cannot be read is `undefined`, with a
- * warning, never an absence.
- */
-const lookUp = (name: string, version: string, registry: string, retries: number) =>
-	Effect.gen(function* () {
-		const registries = yield* NpmRegistry;
-		return yield* registries
-			.version(name, version, { registry })
-			.pipe(
-				Effect.timeout("30 seconds"),
-				Effect.retry({ times: retries, schedule: Schedule.exponential("500 millis") }),
-			);
-	}).pipe(
-		Effect.catch((error) =>
-			Effect.as(Effect.logWarning(formatRegistryUnreadable(name, version, registry, error.message)), undefined),
-		),
-	);
-
-/** One read of a version. A registry that cannot be read is `Unreadable`, never `Absent`. */
-const readWith =
-	(retries: number) =>
-	(name: string, version: string, registry: string): Effect.Effect<Seen, never, NpmRegistry> =>
-		Effect.map(lookUp(name, version, registry, retries), (found): Seen => {
-			if (found === undefined) return { _tag: "Unreadable" };
-			return Option.match(found, {
-				onNone: (): Seen => ({ _tag: "Absent" }),
-				onSome: ({ integrity }): Seen => ({ _tag: "Present", integrity }),
-			});
-		});
-
-/** Three tries, for a read something depends on. */
-const read = readWith(2);
-/** One try, for a read that is repeated anyway. */
-const glance = readWith(0);
 
 /**
  * Asks for each of `waiting`, round after round, until `ask` says it is done with or `until` has passed. There is at

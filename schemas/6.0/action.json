@@ -123,9 +123,10 @@
 						"already-published",
 						"never-published",
 						"registry-unreadable",
-						"too-large"
+						"too-large",
+						"dependency-missing"
 					],
-					"description": "Why a package was not packed."
+					"description": "Why a package was not packed. dependency-missing: a version the package requires is not on the registry, found by a dry run only."
 				}
 			},
 			"required": [

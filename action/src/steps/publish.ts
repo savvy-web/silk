@@ -12,7 +12,8 @@
  *
  * A registry the workflow lists in `identity-registries` gets the job's identity as its credential
  * (`publish/identity.ts`). npm's own registry gets the id-token request variables, for trusted publishing. Any other
- * gets neither. Every read is anonymous.
+ * gets neither. Every read is anonymous. On a listed registry the step also refuses a version lower than `latest`
+ * itself, since npm's own check is off there.
  *
  * A package that was not published is an answer, not a failure of this step: each target gets a `PublishOutcome` with a
  * closed reason, sent as `package-finished` before the next is started, so a run that dies loses at most the one it was
@@ -28,8 +29,9 @@
 
 import type { ActionEnvironment, ActionOutputs, OidcTokenIssuer, ToolInstaller } from "@effected/github-actions";
 import { NpmRegistry, classifyRegistry } from "@effected/npm";
+import { SemVer } from "@effected/semver";
 import type { FileSystem, Path, Redacted } from "effect";
-import { Clock, Duration, Effect, Option, Schedule } from "effect";
+import { Clock, Duration, Effect, Option, Result, Schedule } from "effect";
 import type { Digest } from "effect/crypto";
 import type { HttpClient } from "effect/http";
 import type { ChildProcessSpawner } from "effect/process";
@@ -40,6 +42,7 @@ import type { PlanPublish } from "../contract/plan.js";
 import type { PublishConclusion, PublishReason } from "../contract/result.js";
 import { PublishOutcome } from "../contract/result.js";
 import {
+	formatLatestIsHigher,
 	formatNpmPublishOutput,
 	formatPublishOutcome,
 	formatPublishUnwritable,
@@ -77,29 +80,36 @@ interface End {
 
 const failure = (reason: PublishReason): End => ({ conclusion: "failed", reason });
 
-/** One read of a version. A registry that cannot be read is `Unreadable`, with a warning, never `Absent`. */
+/**
+ * One read of the version route, for a version or for `latest`. A registry that cannot be read is `undefined`, with a
+ * warning, never an absence.
+ */
+const lookUp = (name: string, version: string, registry: string, retries: number) =>
+	Effect.gen(function* () {
+		const registries = yield* NpmRegistry;
+		return yield* registries
+			.version(name, version, { registry })
+			.pipe(
+				Effect.timeout("30 seconds"),
+				Effect.retry({ times: retries, schedule: Schedule.exponential("500 millis") }),
+			);
+	}).pipe(
+		Effect.catch((error) =>
+			Effect.as(Effect.logWarning(formatRegistryUnreadable(name, version, registry, error.message)), undefined),
+		),
+	);
+
+/** One read of a version. A registry that cannot be read is `Unreadable`, never `Absent`. */
 const readWith =
 	(retries: number) =>
 	(name: string, version: string, registry: string): Effect.Effect<Seen, never, NpmRegistry> =>
-		Effect.gen(function* () {
-			const registries = yield* NpmRegistry;
-			const found = yield* registries
-				.version(name, version, { registry })
-				.pipe(
-					Effect.timeout("30 seconds"),
-					Effect.retry({ times: retries, schedule: Schedule.exponential("500 millis") }),
-				);
+		Effect.map(lookUp(name, version, registry, retries), (found): Seen => {
+			if (found === undefined) return { _tag: "Unreadable" };
 			return Option.match(found, {
 				onNone: (): Seen => ({ _tag: "Absent" }),
 				onSome: ({ integrity }): Seen => ({ _tag: "Present", integrity }),
 			});
-		}).pipe(
-			Effect.catch((error) =>
-				Effect.as(Effect.logWarning(formatRegistryUnreadable(name, version, registry, error.message)), {
-					_tag: "Unreadable",
-				} as const),
-			),
-		);
+		});
 
 /** Three tries, for a read something depends on. */
 const read = readWith(2);
@@ -107,8 +117,9 @@ const read = readWith(2);
 const glance = readWith(0);
 
 /**
- * Asks for each of `waiting`, round after round, until `ask` says it is done with or `until` has passed: at least one
- * read, and none started after the deadline but the first.
+ * Asks for each of `waiting`, round after round, until `ask` says it is done with or `until` has passed. There is at
+ * least one read, and none follows one that ends past the deadline; a round that starts before it may therefore make
+ * its first read up to one poll after it.
  */
 const askAgain = <A, E, R>(waiting: ReadonlyArray<A>, until: number, ask: (each: A) => Effect.Effect<boolean, E, R>) =>
 	Effect.gen(function* () {
@@ -152,6 +163,25 @@ const there = (
 	ours: "present" | "published" = "present",
 ): End => (seen.integrity === target.integrity ? { conclusion: ours } : failure("digest-differs"));
 
+/**
+ * The end of a publish that would move `latest` back, or `undefined` when it would not. For a listed registry alone:
+ * npm reads the package with the credential before it publishes, the registry refuses that read, and npm takes the
+ * package to have no versions. Read before the credential is made, anonymously, as every read is.
+ */
+const behindLatest = (name: string, version: string, registry: string) =>
+	Effect.gen(function* () {
+		const found = yield* lookUp(name, "latest", registry, 2);
+		if (found === undefined) return failure("registry-unreadable");
+		if (Option.isNone(found)) return undefined;
+		const latest = found.value.version;
+		const compared = Result.all([SemVer.parseResult(latest), SemVer.parseResult(version)]);
+		if (Result.isFailure(compared)) return failure("registry-unreadable");
+		const [held, ours] = compared.success;
+		if (held.compare(ours) <= 0) return undefined;
+		yield* Effect.logWarning(formatLatestIsHigher(name, registry, latest, version));
+		return failure("refused");
+	});
+
 /** Publishes one tarball the registry did not have, and says how that ended. */
 const send = <E, R>(
 	publish: Npm<E, R>,
@@ -190,6 +220,7 @@ const publishTarget = <E, R>(
 	differing: ReadonlySet<string>,
 	lost: ReadonlySet<string>,
 	budget: Budget,
+	listed: boolean,
 ) =>
 	Effect.gen(function* () {
 		if (differing.has(pkg.name)) return failure("file-differs");
@@ -204,8 +235,10 @@ const publishTarget = <E, R>(
 		const seen = yield* read(target.name, pkg.version, target.registry);
 		const decided = decide(seen, target.integrity);
 		switch (decided) {
-			case "publish":
-				return yield* send(publish, directory, pkg, target, budget);
+			case "publish": {
+				const behind = listed ? yield* behindLatest(target.name, pkg.version, target.registry) : undefined;
+				return behind ?? (yield* send(publish, directory, pkg, target, budget));
+			}
 			case "present":
 				return { conclusion: decided } satisfies End;
 			case "digest-differs":
@@ -245,8 +278,10 @@ export const runPublish = (
 			// Two configurations of one npm: the id-token request variables go to npm's own registry alone.
 			const trusted = yield* pinned(true);
 			const plain = yield* pinned(false);
+			const audienceOf = (target: PackageTarget) =>
+				context.identityRegistries.get(parseApiUrl(target.registry) ?? target.registry);
 			const npm = (tarball: string, target: PackageTarget) => {
-				const audience = context.identityRegistries.get(parseApiUrl(target.registry) ?? target.registry);
+				const audience = audienceOf(target);
 				if (audience !== undefined) {
 					return publishWithIdentity(plain, tarball, target, audience, context.npmrc ?? "");
 				}
@@ -270,7 +305,16 @@ export const runPublish = (
 			const waiting: Array<{ readonly at: number; readonly pkg: ReleasePackage; readonly target: PackageTarget }> = [];
 			for (const pkg of spec.packages) {
 				for (const target of pkg.targets) {
-					const end = yield* publishTarget(npm, directory, pkg, target, differing, lost, budget);
+					const end = yield* publishTarget(
+						npm,
+						directory,
+						pkg,
+						target,
+						differing,
+						lost,
+						budget,
+						audienceOf(target) !== undefined,
+					);
 					const at = outcomes.length;
 					yield* report(at, outcomeOf(pkg, target, end));
 					if (end.conclusion === "failed" || end.conclusion === "held-back") lost.add(pkg.name);

@@ -152,9 +152,13 @@ export const startGitHub = (identity: string) =>
 		};
 	});
 
+/** A registry path, as our own registry has one. */
+export const IDENTITY_PATH = "/npm/~savvy";
+
 /**
  * A registry that takes `bearer` to publish and for nothing else, in front of `upstream`: a write that carries it goes
- * on with `token`, a read that carries it is refused, and everything else goes on as it came.
+ * on with `token`, a read that carries it is refused, and everything else goes on as it came. A path under
+ * {@link IDENTITY_PATH} goes on without it, so the registry can be addressed with a path.
  */
 export const startIdentityProxy = (upstream: string, token: string, bearer: string) =>
 	Effect.gen(function* () {
@@ -170,7 +174,8 @@ export const startIdentityProxy = (upstream: string, token: string, bearer: stri
 				headers.authorization = `Bearer ${token}`;
 			}
 			// The host header goes on as it came, so that the registry's tarball addresses lead back here.
-			const forwarded = httpRequest(`${upstream}${request.url}`, { method: request.method, headers }, (answer) => {
+			const path = (request.url ?? "").replace(IDENTITY_PATH, "");
+			const forwarded = httpRequest(`${upstream}${path}`, { method: request.method, headers }, (answer) => {
 				response.writeHead(answer.statusCode ?? 502, answer.headers);
 				answer.pipe(response);
 			});

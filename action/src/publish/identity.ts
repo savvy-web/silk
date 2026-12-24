@@ -12,9 +12,9 @@
 import { ActionsRegistryCredential } from "@effected/github-actions";
 import { Effect, FileSystem } from "effect";
 import type { PackageTarget } from "../contract/packages.js";
-import { formatNoIdentity } from "../format.js";
+import { formatCredentialUnwritable, formatNoIdentity } from "../format.js";
 import type { pinnedPublish } from "../operations/npm-child.js";
-import { publishTarball } from "./npm.js";
+import { publishTarball, registryFor } from "./npm.js";
 
 /** The registry's prefix for an identity token. */
 const PREFIX = "pnpr_workload_";
@@ -32,15 +32,18 @@ export const publishWithIdentity = (
 ) =>
 	Effect.gen(function* () {
 		const { publish, userconfig } = pinned;
-		const written = yield* ActionsRegistryCredential.workload({ audience, prefix: PREFIX }).pipe(
-			Effect.flatMap((credential) =>
-				publish.setupAuth({ registry: target.registry, credential, npmrcPath: userconfig }),
-			),
-			Effect.as(true),
-			Effect.catch((error) =>
-				Effect.as(Effect.logWarning(formatNoIdentity(target.name, target.registry, error.message)), false),
-			),
+		/** Logs why there is no credential and answers that there is none. */
+		const without = (why: string) => Effect.as(Effect.logWarning(why), undefined);
+		const credential = yield* ActionsRegistryCredential.workload({ audience, prefix: PREFIX }).pipe(
+			Effect.catch((error) => without(formatNoIdentity(target.name, target.registry, error.message))),
 		);
+		if (credential === undefined) return undefined;
+		const written = yield* publish
+			.setupAuth({ registry: registryFor(target.registry), credential, npmrcPath: userconfig })
+			.pipe(
+				Effect.as(true),
+				Effect.catch((error) => without(formatCredentialUnwritable(target.name, target.registry, error.message))),
+			);
 		if (!written) return undefined;
 		return yield* publishTarball(publish, tarball, target, true);
 	}).pipe(

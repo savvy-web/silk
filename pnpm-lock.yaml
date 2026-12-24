@@ -263,6 +263,9 @@ catalogs:
     '@effected/schemastore':
       specifier: ^0.38.4
       version: 0.38.4
+    '@effected/semver':
+      specifier: ^0.26.0
+      version: 0.26.0
     '@effected/templates':
       specifier: ^0.24.6
       version: 0.24.6
@@ -524,6 +527,9 @@ importers:
       '@effected/schemastore':
         specifier: catalog:effected
         version: 0.38.4(effect@4.2.2)
+      '@effected/semver':
+        specifier: catalog:effected
+        version: 0.26.0(effect@4.2.2)
       '@savvy-web/silk-core':
         specifier: workspace:*
         version: link:../packages/core

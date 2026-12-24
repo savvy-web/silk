@@ -139,12 +139,17 @@ export interface World {
 	readonly token?: null;
 	/** The `identity-registries` input, decoded. */
 	readonly identities?: Readonly<Record<string, string>>;
+	/** What `latest` is, by `key(name, "latest", registry)`; a registry has no `latest` otherwise. */
+	readonly latest?: Readonly<Record<string, string>>;
+	/** A write of a credential into npm's configuration fails. */
+	readonly credentialUnwritable?: boolean;
 	/** The runner refuses an identity token. */
 	readonly mintFails?: boolean;
 	readonly npmrc?: string;
 }
 
-export const key = (name: string, version = "1.0.0", registry = NPMJS): string => `${registry} ${name}@${version}`;
+export const key = (name: string, version = "1.0.0", registry = NPMJS): string =>
+	`${registry.replace(/\/+$/u, "")} ${name}@${version}`;
 
 export interface Recorded {
 	readonly events: Array<PlanEvent>;
@@ -158,7 +163,9 @@ export interface Recorded {
 	}>;
 	/** Every value registered as a mask. */
 	readonly masked: Array<string>;
-	/** Reads, mints and npm runs, in the order they happened. */
+	/** Everything written into an npm user configuration, in order. */
+	readonly configWrites: Array<string>;
+	/** Reads, mints, masks and npm runs, in the order they happened. */
 	readonly order: Array<string>;
 	/** Every registry read, with the time it was made. */
 	readonly reads: Array<{ readonly key: string; readonly at: number }>;
@@ -166,7 +173,16 @@ export interface Recorded {
 
 /** The step over the world, and what it did. */
 export const arrange = (plan: ReturnType<typeof release>, world: World = {}) => {
-	const recorded: Recorded = { events: [], lines: [], npm: [], requests: [], reads: [], masked: [], order: [] };
+	const recorded: Recorded = {
+		events: [],
+		lines: [],
+		npm: [],
+		requests: [],
+		reads: [],
+		masked: [],
+		order: [],
+		configWrites: [],
+	};
 	const held = new Map<string, { integrity?: string; visibleAt: number }>(
 		Object.entries(world.registry ?? {}).map(([name, entry]) => [name, { ...entry, visibleAt: 0 }]),
 	);
@@ -182,6 +198,11 @@ export const arrange = (plan: ReturnType<typeof release>, world: World = {}) => 
 				if (world.slow !== undefined && recorded.npm.length >= world.slow.runs) yield* Effect.sleep(world.slow.ms);
 				if (world.unreadable?.includes(id) === true) {
 					return yield* new RegistryReadError({ kind: "status", package: name, registry: NPMJS, status: 503 });
+				}
+				if (version === "latest") {
+					return Option.map(Option.fromUndefinedOr(world.latest?.[id]), (latest) =>
+						PublishedVersion.make({ name, version: latest }),
+					);
 				}
 				const entry = held.get(id);
 				if (entry === undefined || entry.visibleAt > at) return Option.none();
@@ -291,7 +312,26 @@ export const arrange = (plan: ReturnType<typeof release>, world: World = {}) => 
 		),
 	);
 
-	const platform = Layer.mergeAll(MemoryFileSystem.layerWith({ "/runner/temp/.keep": "" }), Path.layer);
+	// The memory filesystem, noting what goes into npm's user configuration.
+	const watched = Layer.effect(
+		FileSystem.FileSystem,
+		Effect.map(
+			FileSystem.FileSystem,
+			(fs): FileSystem.FileSystem => ({
+				...fs,
+				writeFileString: (path, data, options) => {
+					if (!path.endsWith("/userconfig")) return fs.writeFileString(path, data, options);
+					// A directory cannot be written as a file, so this fails as a real write does.
+					if (world.credentialUnwritable === true && data.includes("_authToken")) {
+						return fs.writeFileString("/runner/temp", data, options);
+					}
+					recorded.configWrites.push(data);
+					return fs.writeFileString(path, data, options);
+				},
+			}),
+		),
+	).pipe(Layer.provide(MemoryFileSystem.layerWith({ "/runner/temp/.keep": "" })));
+	const platform = Layer.mergeAll(watched, Path.layer);
 	const layer = Layer.mergeAll(registry, spawner, installer, http).pipe(
 		Layer.provideMerge(platform),
 		Layer.merge(
@@ -302,6 +342,7 @@ export const arrange = (plan: ReturnType<typeof release>, world: World = {}) => 
 					setSecret: (value) =>
 						Effect.sync(() => {
 							recorded.masked.push(value);
+							recorded.order.push(`mask ${value}`);
 						}),
 				}),
 				OidcTokenIssuer.layerTest({

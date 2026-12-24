@@ -2658,48 +2658,49 @@ const TARBALL = "packed bytes";
 const PUBLISHED = `sha512-${createHash("sha512").update(TARBALL).digest("base64")}`;
 
 describe("a publish plan", () => {
-	const publish = new Plan({
-		$schema: PlanIdentity.$id,
-		id: "pln_1",
-		setup: new PlanSetup({
-			runtimes: [new SetupRuntime({ name: "node", version: "22.11.0", sha256: DIGEST })],
-			packageManager: new SetupPackageManager({
-				name: "npm",
-				version: "11.6.2",
-				integrity: `sha512.${"a".repeat(128)}`,
+	const planFor = (registry: string) =>
+		new Plan({
+			$schema: PlanIdentity.$id,
+			id: "pln_1",
+			setup: new PlanSetup({
+				runtimes: [new SetupRuntime({ name: "node", version: "22.11.0", sha256: DIGEST })],
+				packageManager: new SetupPackageManager({
+					name: "npm",
+					version: "11.6.2",
+					integrity: `sha512.${"a".repeat(128)}`,
+				}),
 			}),
-		}),
-		publish: new PlanPublish({
-			artifactId: 42,
-			maxBytes: 1024,
-			packages: [
-				{
-					name: "okfit",
-					version: "1.0.0",
-					dependsOn: [],
-					requires: [],
-					targets: [
-						{
-							name: "okfit",
-							registry: "https://registry.npmjs.org/",
-							access: "public",
-							provenance: true,
-							file: "okfit-1.0.0.tgz",
-							sha256: createHash("sha256").update(TARBALL).digest("hex"),
-							integrity: PUBLISHED,
-						},
-					],
-				},
-			],
-		}),
-		operations: [],
-	});
+			publish: new PlanPublish({
+				artifactId: 42,
+				maxBytes: 1024,
+				packages: [
+					{
+						name: "okfit",
+						version: "1.0.0",
+						dependsOn: [],
+						requires: [],
+						targets: [
+							{
+								name: "okfit",
+								registry,
+								access: "public",
+								provenance: true,
+								file: "okfit-1.0.0.tgz",
+								sha256: createHash("sha256").update(TARBALL).digest("hex"),
+								integrity: PUBLISHED,
+							},
+						],
+					},
+				],
+			}),
+			operations: [],
+		});
 
 	/**
 	 * A run of the publish plan with a staged node and npm. The npm is a real program: `publish` succeeds, unless
 	 * `npmFails`, and leaves a mark the registry double reads.
 	 */
-	const publishing = (supplied: Record<string, string>, npmFails = false) =>
+	const publishing = (supplied: Record<string, string>, npmFails = false, registry = "https://registry.npmjs.org/") =>
 		Effect.scoped(
 			Effect.gen(function* () {
 				const fs = yield* FileSystem.FileSystem;
@@ -2724,7 +2725,7 @@ describe("a publish plan", () => {
 					})),
 				).pipe(Layer.provide(recordingInstaller([], () => node)));
 				const run = yield* runProgram({
-					plan: publish,
+					plan: planFor(registry),
 					supplied: { ...supplied, token: "ghs_marker" },
 					runner: { GITHUB_API_URL: "https://api.example.test", GITHUB_REPOSITORY: "okfit/okfit" },
 					installer,
@@ -2787,7 +2788,11 @@ describe("a publish plan", () => {
 
 	it.live("hands the identity-registries input to the publish, which mints for a listed registry", () =>
 		Effect.gen(function* () {
-			const run = yield* publishing({ ...DISPATCHED, "identity-registries": "https://registry.npmjs.org = aud" });
+			const run = yield* publishing(
+				{ ...DISPATCHED, "identity-registries": "https://pnpr.example.test = aud" },
+				false,
+				"https://pnpr.example.test/",
+			);
 			assert.deepStrictEqual(phaseSummary(run.outputs), ["plan:success", "setup:success", "publish:failure"]);
 			assert.isTrue(run.lines.some((entry) => entry.message.includes("id-token: write")));
 		}),

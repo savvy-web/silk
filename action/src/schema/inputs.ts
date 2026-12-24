@@ -1,4 +1,5 @@
 import { ActionInput } from "@effected/github-actions";
+import { classifyRegistry } from "@effected/npm";
 import type { Redacted } from "effect";
 import { Config, Data, Effect, Option } from "effect";
 import { parseApiUrl } from "../bot/api-url.js";
@@ -106,6 +107,11 @@ const readIdentityRegistries = (text: string) =>
 			if (url === undefined || !/^\S+$/u.test(audience)) {
 				return yield* refuse(
 					"is not `<registry URL> = <audience>`, with an https URL with no credentials, query or fragment (plain http only for localhost, 127.0.0.1 or [::1]) and an audience with no spaces",
+				);
+			}
+			if (classifyRegistry(url) === "npm") {
+				return yield* refuse(
+					"names npm's own registry, which has trusted publishing and takes no identity of this kind",
 				);
 			}
 			if (registries.has(url)) return yield* refuse("names a registry an earlier line names");

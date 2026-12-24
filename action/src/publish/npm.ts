@@ -29,6 +29,12 @@ export type NpmAnswer =
 const ALREADY_PUBLISHED = /cannot publish over|version already exists|already present|\bE409\b|EPUBLISHCONFLICT/iu;
 
 /**
+ * A registry's address with exactly one trailing slash, for npm and the credential it looks up: npm searches under
+ * `new URL(".", registry)`, so a path written without the slash would be looked up under its parent.
+ */
+export const registryFor = (registry: string): string => `${registry.replace(/\/+$/u, "")}/`;
+
+/**
  * Publishes `tarball` to the target's registry. Never fails.
  *
  * @remarks
@@ -44,7 +50,7 @@ export const publishTarball = (
 	const extra = [...(target.provenance ? [] : ["--provenance=false"]), ...(workload ? ["--fetch-retries=0"] : [])];
 	return publish
 		.publishTarball(tarball, {
-			registry: target.registry,
+			registry: registryFor(target.registry),
 			access: target.access,
 			provenance: target.provenance,
 			tokenAuth: workload,

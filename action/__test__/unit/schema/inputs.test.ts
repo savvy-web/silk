@@ -268,6 +268,19 @@ describe("identity-registries", () => {
 		}),
 	);
 
+	it.effect("refuses a line that names npm's own registry, which has trusted publishing", () =>
+		Effect.gen(function* () {
+			for (const url of ["https://registry.npmjs.org", "https://registry.npmjs.org/"]) {
+				const error = yield* Effect.flip(read(`https://a.example = a\n${url} = npm`));
+				assert.instanceOf(error, InputError);
+				if (!(error instanceof InputError)) return;
+				assert.strictEqual(error.reason, "bad-identity-registries");
+				assert.include(error.message, "line 2");
+				assert.include(error.message, "trusted publishing");
+			}
+		}),
+	);
+
 	for (const [value, lineNumber] of [
 		["https://a.example", 1],
 		["\nhttps://a.example =", 2],

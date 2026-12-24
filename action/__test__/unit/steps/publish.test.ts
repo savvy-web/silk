@@ -38,7 +38,7 @@ describe("one package on one registry", () => {
 			assert.match(npm?.argv[1] ?? "", new RegExp(`/${FILE.replaceAll(".", "\\.")}$`, "u"));
 			assert.deepStrictEqual(npm?.argv.slice(2), [
 				"--registry",
-				NPMJS,
+				`${NPMJS}/`,
 				"--access",
 				"public",
 				"--provenance",
@@ -413,9 +413,11 @@ describe("a registry that takes the job's identity", () => {
 				},
 			});
 			const first = done.order.findIndex((entry) => entry.startsWith("npm "));
-			assert.deepStrictEqual(done.order.slice(0, first + 1), [
+			const steps = done.order.slice(0, first + 1).filter((entry) => !entry.startsWith("mask "));
+			assert.deepStrictEqual(steps, [
 				`read ${key("core", "2.0.0", `${PNPR}/`)}`,
 				`read ${key("okfit", "1.0.0", `${PNPR}/`)}`,
+				`read ${key("okfit", "latest", PNPR)}`,
 				`mint ${AUDIENCE}`,
 				`npm ${FILE} ${PNPR}/`,
 			]);
@@ -441,6 +443,110 @@ describe("a registry that takes the job's identity", () => {
 			const done = yield* run(plan, { identities, registry: { [key("okfit", "1.0.0", PNPR)]: { integrity: OURS } } });
 			assert.deepStrictEqual(done.outcomes.map(line), [`okfit@${PNPR} present`]);
 			assert.deepStrictEqual(done.masked, []);
+		}),
+	);
+
+	it.effect("gives npm the registry with one trailing slash, however the plan writes it, and reports the plan's", () =>
+		Effect.gen(function* () {
+			for (const written of [`${PNPR}/npm/~savvy`, `${PNPR}/npm/~savvy/`, `${PNPR}/npm/~savvy//`]) {
+				const plan = release([{ name: "okfit", targets: [{ registry: written, provenance: false }] }]);
+				const done = yield* run(plan, { identities: { [`${PNPR}/npm/~savvy`]: AUDIENCE } });
+				assert.deepStrictEqual(done.outcomes.map(line), [`okfit@${written} published`]);
+				const argv = done.npm[0]?.argv ?? [];
+				assert.strictEqual(argv[argv.indexOf("--registry") + 1], `${PNPR}/npm/~savvy/`);
+				assert.strictEqual(done.npm[0]?.userconfig, `//pnpr.example.test/npm/~savvy/:_authToken=${CREDENTIAL}\n`);
+			}
+		}),
+	);
+
+	it.effect("masks the credential before npm starts, so that npm repeating it shows nothing", () =>
+		Effect.gen(function* () {
+			const done = yield* run(release([{ name: "okfit", targets: [{ registry: PNPR, provenance: false }] }]), {
+				identities,
+				npm: { [FILE]: { stderr: `npm error bad credential ${CREDENTIAL}\n` } },
+			});
+			const npm = done.order.findIndex((entry) => entry.startsWith("npm "));
+			for (const value of [IDENTITY_TOKEN, CREDENTIAL]) {
+				const mask = done.order.indexOf(`mask ${value}`);
+				assert.isAtLeast(mask, 0);
+				assert.isBelow(mask, npm);
+			}
+		}),
+	);
+
+	it.effect("takes the credential out again after npm refuses", () =>
+		Effect.gen(function* () {
+			const done = yield* run(listed(), { identities, npm: { [FILE]: { stderr: NPM_TEXT } } });
+			assert.strictEqual(done.outcomes.map(line)[0], `okfit@${PNPR} failed refused`);
+			assert.isTrue(done.configWrites.some((written) => written.includes(CREDENTIAL)));
+			assert.strictEqual(done.configWrites.at(-1), "");
+			assert.strictEqual(done.npm.at(-1)?.userconfig, "");
+		}),
+	);
+
+	it.effect("takes the credential out again when the run is interrupted during npm", () =>
+		Effect.gen(function* () {
+			const { effect, recorded } = arrange(release([{ name: "okfit", targets: [{ registry: PNPR }] }]), {
+				identities,
+				npm: { [FILE]: { hangs: true } },
+			});
+			const fiber = yield* Effect.forkChild(effect);
+			for (let turns = 0; turns < 100 && recorded.npm.length < 1; turns++) yield* TestClock.adjust("1 second");
+			assert.strictEqual(recorded.npm.length, 1, "npm has not started");
+			assert.include(recorded.configWrites.at(-1) ?? "", CREDENTIAL);
+			yield* Fiber.interrupt(fiber);
+			assert.strictEqual(recorded.configWrites.at(-1), "");
+		}),
+	);
+
+	it.effect("says a credential that cannot be written is that, and nothing about the job's permissions", () =>
+		Effect.gen(function* () {
+			const done = yield* run(release([{ name: "okfit", targets: [{ registry: PNPR }] }]), {
+				identities,
+				credentialUnwritable: true,
+			});
+			assert.deepStrictEqual(done.outcomes.map(line), [`okfit@${PNPR} failed refused`]);
+			assert.strictEqual(done.npm.length, 0);
+			const log = done.lines.map((entry) => entry.message).join("\n");
+			assert.include(log, "npm's configuration");
+			assert.notInclude(log, "id-token");
+		}),
+	);
+
+	it.effect("does npm's check on latest itself there: a lower version is refused and nothing is minted", () =>
+		Effect.gen(function* () {
+			for (const [version, latest] of [
+				["1.0.0", "1.0.1"],
+				["9.0.0", "10.0.0"],
+			] as const) {
+				const plan = release([{ name: "okfit", version, targets: [{ registry: PNPR }] }]);
+				const done = yield* run(plan, { identities, latest: { [key("okfit", "latest", PNPR)]: latest } });
+				assert.deepStrictEqual(done.outcomes.map(line), [`okfit@${PNPR} failed refused`]);
+				assert.deepStrictEqual(done.masked, []);
+				assert.strictEqual(done.npm.length, 0);
+				assert.isTrue(done.lines.some((entry) => entry.message.includes(latest) && entry.message.includes(version)));
+			}
+		}),
+	);
+
+	it.effect("publishes there when latest is lower, and fails when latest cannot be read", () =>
+		Effect.gen(function* () {
+			const plan = release([{ name: "okfit", targets: [{ registry: PNPR }] }]);
+			const latest = key("okfit", "latest", PNPR);
+			const higher = yield* run(plan, { identities, latest: { [latest]: "0.9.0" } });
+			assert.deepStrictEqual(higher.outcomes.map(line), [`okfit@${PNPR} published`]);
+			const unread = yield* run(plan, { identities, unreadable: [latest] });
+			assert.deepStrictEqual(unread.outcomes.map(line), [`okfit@${PNPR} failed registry-unreadable`]);
+			assert.strictEqual(unread.reads.filter((read) => read.key === latest).length, 3);
+			assert.deepStrictEqual(unread.masked, []);
+		}),
+	);
+
+	it.effect("leaves the check to npm on every other registry", () =>
+		Effect.gen(function* () {
+			const done = yield* run(one(), { latest: { [key("okfit", "latest")]: "2.0.0" } });
+			assert.deepStrictEqual(done.outcomes.map(line), ["okfit published"]);
+			assert.isFalse(done.reads.some((read) => read.key === key("okfit", "latest")));
 		}),
 	);
 

@@ -32,7 +32,7 @@ inputs:
     default: ${{ github.token }}
   identity-registries:
     description: >-
-      The registries a publish gives the job's own identity to, one `<registry URL> = <audience>` per line. For a listed registry the action mints the job's identity token for the audience and publishes with it (the job needs `id-token: write`). The URL is https; plain http is accepted only for localhost, 127.0.0.1 and [::1]. npm's own registry needs no line.
+      The registries a publish gives the job's own identity to, one `<registry URL> = <audience>` per line. For a listed registry the action mints the job's identity token for the audience and publishes with it (the job needs `id-token: write`). The URL is https; plain http is accepted only for localhost, 127.0.0.1 and [::1]. A line naming npm's own registry is refused: npm has trusted publishing.
     required: false
 outputs:
   conclusion:

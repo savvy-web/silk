@@ -361,6 +361,14 @@ export const formatNpmPublishOutput = (name: string, registry: string, output: s
 export const formatNoIdentity = (name: string, registry: string, message: string): string =>
 	`Cannot publish ${name} to ${registry}: the job's identity could not be used. ${message} The publishing job needs \`permissions: id-token: write\`.`;
 
+/** The credential was made and npm's user configuration could not be written, so npm was not run. */
+export const formatCredentialUnwritable = (name: string, registry: string, message: string): string =>
+	`Cannot publish ${name} to ${registry}: the credential could not be written to npm's configuration. ${message}`;
+
+/** What npm refuses on other registries, checked here because npm cannot read this one with its credential. */
+export const formatLatestIsHigher = (name: string, registry: string, latest: string, version: string): string =>
+	`Cannot publish ${name}@${version} to ${registry}: latest there is ${latest}, which is higher, and latest is never moved back.`;
+
 /** One package on one registry, as the log says it. */
 export const formatPublishOutcome = (outcome: PublishOutcome): string =>
 	`${outcome.name}@${outcome.version} on ${outcome.registry}: ${outcome.conclusion}${outcome.reason === undefined ? "" : ` (${outcome.reason})`}`;

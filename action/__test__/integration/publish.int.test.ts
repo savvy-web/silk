@@ -28,7 +28,7 @@ import { captureLogger } from "../utils/doubles.js";
 import { recordingManagerInstaller, stageManager } from "../utils/package-manager.js";
 import { NPM, writeBuild } from "../utils/packing.js";
 import { NPMJS, line } from "../utils/publishing.js";
-import { startGitHub, startIdentityProxy, startRegistry } from "../utils/registry.js";
+import { IDENTITY_PATH, startGitHub, startIdentityProxy, startRegistry } from "../utils/registry.js";
 
 const BIN = dirname(process.execPath);
 const VERSION = execFileSync(`${BIN}/npm`, ["--version"], { encoding: "utf8" }).trim();
@@ -313,48 +313,78 @@ describe("publishing to a real registry", () => {
 		TIMEOUT,
 	);
 
+	// npm looks a credential up under the registry's directory, so a path written without its slash would find none.
+	for (const ending of ["", "/"]) {
+		it.live(
+			`writes to a listed registry with a path ${ending === "" ? "without" : "with"} a trailing slash, with the job's identity, and takes it out of npm's configuration`,
+			() =>
+				Effect.scoped(
+					Effect.gen(function* () {
+						const fs = yield* FileSystem.FileSystem;
+						const world = yield* arrange;
+						const bearer = `pnpr_workload_${IDENTITY_TOKEN}`;
+						const proxy = yield* startIdentityProxy(world.registry.url, world.registry.token, bearer);
+						const registry = `${proxy.url}${IDENTITY_PATH}${ending}`;
+						const release = yield* pack(packages(registry).filter((each) => each.name === EXTRA));
+						// No credential of its own: only the minted one can authorize the write.
+						const npmrc = `registry=${proxy.url}/\n`;
+						let after: string | undefined;
+						const ran = yield* world.publish(release, {
+							npmrc,
+							identities: new Map([[`${proxy.url}${IDENTITY_PATH}`, "registry.example.test"]]),
+							// npm has ended and its directory is still there when the outcome is sent.
+							emit: () =>
+								Effect.gen(function* () {
+									const run = (yield* world.runs).at(-1);
+									after = yield* fs.readFileString(run?.path ?? "").pipe(Effect.orDie);
+								}),
+						});
+						assert.deepStrictEqual(ran.outcomes, [`${EXTRA} published`]);
+						yield* assertHeld(world.registry, release, [EXTRA]);
+
+						const asked = world.github.requests.filter((request) => request.path.startsWith("/id-token"));
+						assert.deepStrictEqual(asked, [
+							{
+								method: "GET",
+								path: "/id-token?api-version=2.0&audience=registry.example.test",
+								authorization: "Bearer request-token",
+							},
+						]);
+						const writes = proxy.requests.filter((request) => request.method === "PUT");
+						assert.deepStrictEqual(
+							writes.map((request) => request.authorization),
+							[`Bearer ${bearer}`],
+						);
+						assert.include((yield* world.runs).at(-1)?.userconfig ?? "", `:_authToken=${bearer}`);
+						assert.strictEqual(after, npmrc);
+						assert.include(ran.masked, IDENTITY_TOKEN);
+					}),
+				).pipe(Effect.provide(platform)),
+			TIMEOUT,
+		);
+	}
+
 	it.live(
-		"writes to a listed registry with the job's identity, and takes it out of npm's configuration",
+		"leaves latest where it is on a listed registry too, where npm's own check is off",
 		() =>
 			Effect.scoped(
 				Effect.gen(function* () {
-					const fs = yield* FileSystem.FileSystem;
 					const world = yield* arrange;
 					const bearer = `pnpr_workload_${IDENTITY_TOKEN}`;
 					const proxy = yield* startIdentityProxy(world.registry.url, world.registry.token, bearer);
-					const release = yield* pack(packages(proxy.url).filter((each) => each.name === EXTRA));
-					// No credential of its own: only the minted one can authorize the write.
-					const npmrc = `registry=${proxy.url}/\n`;
-					let after: string | undefined;
-					const ran = yield* world.publish(release, {
-						npmrc,
+					const only = (version: string) => pack(packages(proxy.url, version).filter((each) => each.name === EXTRA));
+					const options = {
+						npmrc: `registry=${proxy.url}/\n`,
 						identities: new Map([[proxy.url, "registry.example.test"]]),
-						// npm has ended and its directory is still there when the outcome is sent.
-						emit: () =>
-							Effect.gen(function* () {
-								const run = (yield* world.runs).at(-1);
-								after = yield* fs.readFileString(run?.path ?? "").pipe(Effect.orDie);
-							}),
-					});
-					assert.deepStrictEqual(ran.outcomes, [`${EXTRA} published`]);
-					yield* assertHeld(world.registry, release, [EXTRA]);
-
-					const asked = world.github.requests.filter((request) => request.path.startsWith("/id-token"));
-					assert.deepStrictEqual(asked, [
-						{
-							method: "GET",
-							path: "/id-token?api-version=2.0&audience=registry.example.test",
-							authorization: "Bearer request-token",
-						},
+					};
+					assert.deepStrictEqual((yield* world.publish(yield* only("1.1.0"), options)).outcomes, [
+						`${EXTRA} published`,
 					]);
-					const writes = proxy.requests.filter((request) => request.method === "PUT");
-					assert.deepStrictEqual(
-						writes.map((request) => request.authorization),
-						[`Bearer ${bearer}`],
-					);
-					assert.include((yield* world.runs).at(-1)?.userconfig ?? "", `:_authToken=${bearer}`);
-					assert.strictEqual(after, npmrc);
-					assert.include(ran.masked, IDENTITY_TOKEN);
+
+					const lower = yield* world.publish(yield* only("1.0.0"), options);
+					assert.deepStrictEqual(lower.outcomes, [`${EXTRA} failed refused`]);
+					assert.strictEqual((yield* world.runs).length, 1, "npm was run for the lower version");
+					assert.deepStrictEqual(yield* world.registry.listed(EXTRA), { versions: ["1.1.0"], latest: "1.1.0" });
 				}),
 			).pipe(Effect.provide(platform)),
 		TIMEOUT,

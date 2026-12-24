@@ -52,23 +52,71 @@ export const Phase = Schema.Union([
 ]);
 export type Phase = typeof Phase.Type;
 
-/** How a run starts. One member for now; later triggers join the union. */
+/**
+ * A release phase the runner judges. It takes no expectation: what a release pull request must be follows from the
+ * commits the runner made.
+ */
+const ReleasePhase = Schema.TaggedStruct("active", { deadlineSeconds: Schema.optionalKey(DeadlineSeconds) });
+
+/** A phase after the checks: the forms of {@link Phase}, or a release phase. */
+export const LaterPhase = Schema.Union([...Phase.members, ReleasePhase]);
+export type LaterPhase = typeof LaterPhase.Type;
+
+/** How a run starts: by opening a pull request, or by committing changesets to `main`. */
 export const Trigger = Schema.Union([
 	Schema.TaggedStruct("open-pr", {
 		title: Schema.String,
 		commitMessage: Schema.String,
 		signoff: Schema.optionalKey(Schema.Boolean),
 	}),
+	/**
+	 * The release scenario. `commitMessage` adds the changesets of `files/`, `againMessage` those of
+	 * `files-again/`, and `removeMessage` removes them all. Every commit is signed off.
+	 */
+	Schema.TaggedStruct("push-main", {
+		commitMessage: Schema.String,
+		againMessage: Schema.String,
+		removeMessage: Schema.String,
+	}),
 ]);
 export type Trigger = typeof Trigger.Type;
 
-/** One scenario file. */
-export const Scenario = Schema.Struct({
+const ScenarioFields = Schema.Struct({
 	name: Schema.String,
 	repo: Schema.String,
 	trigger: Trigger,
-	phases: Schema.Struct({ checks: Phase, releasePr: Phase, publish: Phase, update: Phase }),
+	phases: Schema.Struct({
+		checks: Phase,
+		releasePr: LaterPhase,
+		publish: LaterPhase,
+		update: LaterPhase,
+		/** The close of the release pull request, after the changesets are removed. */
+		close: Schema.optionalKey(LaterPhase),
+	}),
 });
+
+const isReleasePhase = (phase: LaterPhase): boolean =>
+	phase._tag === "active" && !("expect" in phase) && !("again" in phase);
+
+/** What the trigger cannot drive about the phases, or nothing. */
+const wrongPhases = ({ trigger, phases }: typeof ScenarioFields.Type): string | undefined => {
+	if (trigger._tag === "open-pr") {
+		if (phases.close !== undefined) return "the open-pr trigger has no close phase";
+		const release = [phases.releasePr, phases.publish, phases.update].some(isReleasePhase);
+		return release ? "the open-pr trigger drives no release phase" : undefined;
+	}
+	const { checks, releasePr, publish, update, close } = phases;
+	if (checks._tag !== "active" || !("expect" in checks) || checks.again !== undefined) {
+		return "the push-main trigger needs an active checks phase with expect and no again";
+	}
+	if (![releasePr, update, close ?? update].every(isReleasePhase)) {
+		return "the push-main trigger needs releasePr, update and any close active, with no expectation";
+	}
+	return publish._tag === "pending" ? undefined : "the push-main trigger cannot drive publish yet";
+};
+
+/** One scenario file. */
+export const Scenario = ScenarioFields.check(Schema.makeFilter(wrongPhases));
 export type Scenario = typeof Scenario.Type;
 
 /** Decodes a scenario file, rejecting unknown keys. */

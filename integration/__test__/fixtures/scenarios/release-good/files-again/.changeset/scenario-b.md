@@ -1,0 +1,7 @@
+---
+"x": minor
+---
+
+## Features
+
+* B.

@@ -234,3 +234,96 @@ describe("loadScenarios", () => {
 		}).pipe(Effect.provide(NodeFileSystem.layer)),
 	);
 });
+
+describe("decodeScenario push-main", () => {
+	const BARE = { _tag: "active" } as const;
+	const release = {
+		...scenario,
+		trigger: { _tag: "push-main", commitMessage: "fix: a", againMessage: "feat: b", removeMessage: "chore: c" },
+		phases: {
+			checks: scenario.phases.checks,
+			releasePr: { _tag: "active", deadlineSeconds: 120 },
+			publish: { _tag: "pending", reason: "later" },
+			update: BARE,
+			close: BARE,
+		},
+	};
+	const refused = (input: unknown) => Effect.map(Effect.exit(decodeScenario(input)), Exit.isFailure);
+	const withPhases = (base: typeof release | typeof scenario, over: Record<string, unknown>) => ({
+		...base,
+		phases: { ...base.phases, ...over },
+	});
+
+	it.effect("decodes the release phases, with close optional", () =>
+		Effect.gen(function* () {
+			const decoded = yield* decodeScenario(release);
+			expect(decoded).toEqual(release);
+			const { close: _, ...without } = release.phases;
+			expect((yield* decodeScenario({ ...release, phases: without })).phases.close).toBeUndefined();
+		}),
+	);
+
+	it.effect("refuses unknown keys in the trigger and in a release phase", () =>
+		Effect.gen(function* () {
+			expect(yield* refused({ ...release, trigger: { ...release.trigger, title: "x" } })).toBe(true);
+			expect(yield* refused({ ...release, trigger: { ...release.trigger, signoff: false } })).toBe(true);
+			expect(yield* refused(withPhases(release, { update: { ...BARE, extra: 1 } }))).toBe(true);
+		}),
+	);
+
+	it.effect("refuses phases the trigger cannot drive", () =>
+		Effect.gen(function* () {
+			const expectation = { checks: {} };
+			const again = { commitMessage: "x", expect: expectation };
+			for (const over of [
+				{ checks: { _tag: "pending", reason: "later" } },
+				{ checks: { ...scenario.phases.checks, again } },
+				{ checks: BARE },
+				{ releasePr: { _tag: "pending", reason: "later" } },
+				{ releasePr: { _tag: "active", expect: expectation } },
+				{ publish: BARE },
+				{ update: { _tag: "pending", reason: "later" } },
+				{ close: { _tag: "pending", reason: "later" } },
+			]) {
+				expect(yield* refused(withPhases(release, over)), JSON.stringify(over)).toBe(true);
+			}
+		}),
+	);
+
+	it.effect("refuses a release phase on a pull-request scenario", () =>
+		Effect.gen(function* () {
+			for (const over of [{ releasePr: BARE }, { update: BARE }, { publish: BARE }, { close: BARE }]) {
+				expect(yield* refused(withPhases(scenario, over)), JSON.stringify(over)).toBe(true);
+			}
+		}),
+	);
+});
+
+describe("loadScenarios push-main", () => {
+	const failure = (name: string) => Effect.flip(loadScenarios(FIXTURES, [name]));
+
+	it.effect("loads the two changesets", () =>
+		Effect.gen(function* () {
+			const [loaded] = yield* loadScenarios(FIXTURES, ["release-good"]);
+			expect(loaded?.overlay.map((file) => file.path)).toEqual([".changeset/scenario-a.md"]);
+			expect(loaded?.overlayAgain.map((file) => file.path)).toEqual([".changeset/scenario-b.md"]);
+		}).pipe(Effect.provide(NodeFileSystem.layer)),
+	);
+
+	it.effect("refuses a repository not marked for commits to main", () =>
+		Effect.gen(function* () {
+			expect((yield* failure("release-repo")).message).toContain(
+				"savvy-web/silk-integration is not marked for commits to main",
+			);
+		}).pipe(Effect.provide(NodeFileSystem.layer)),
+	);
+
+	it.effect("refuses a file that is not a scenario changeset, and a missing second changeset", () =>
+		Effect.gen(function* () {
+			expect((yield* failure("release-path")).message).toContain(
+				"files-again/note.md is not a .changeset/scenario-*.md file",
+			);
+			expect((yield* failure("release-one")).message).toContain("needs a changeset in files/ and in files-again/");
+		}).pipe(Effect.provide(NodeFileSystem.layer)),
+	);
+});

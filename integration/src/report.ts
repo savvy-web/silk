@@ -59,6 +59,13 @@ export const renderMarkdown = (report: RunReport): string => {
 			const done = `Cleanup: PR ${prClosed ? "closed" : "NOT closed"}, branch ${branchDeleted ? "deleted" : "NOT deleted"}`;
 			lines.push(`- ${error === undefined ? done : `${done} (${error})`}`);
 		}
+		if (scenario.main !== undefined) {
+			const { changesetsRemoved, releaseOpen, error } = scenario.main;
+			const main = `main ${changesetsRemoved ? "free" : "NOT free"} of scenario changesets`;
+			const release = releaseOpen ? "a release pull request is STILL open" : "no release pull request open";
+			const done = `Cleanup: ${main}, ${release}`;
+			lines.push(`- ${error === undefined ? done : `${done} (${error})`}`);
+		}
 	}
 	return `${lines.join("\n")}\n`;
 };

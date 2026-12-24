@@ -74,3 +74,40 @@ describe("renderMarkdown", () => {
 		expect(md).toContain("- checks (again): not run (the first commit failed)");
 	});
 });
+
+describe("renderMarkdown of a release scenario", () => {
+	const release = (main: NonNullable<RunReport["scenarios"][number]["main"]>): RunReport => ({
+		runId: "1",
+		failed: 1,
+		pending: 1,
+		scenarios: [
+			{
+				scenario: "single-release",
+				repo: "r",
+				phases: [
+					{
+						phase: "releasePr",
+						status: "fail",
+						expectations: [{ name: "title", expected: "a", observed: "b", ok: false }],
+					},
+					{ phase: "update", status: "not run", reason: "the releasePr phase failed", expectations: [] },
+				],
+				main,
+			},
+		],
+	});
+
+	it("shows a phase that was not run and a clean main", () => {
+		const md = renderMarkdown(release({ changesetsRemoved: true, releaseOpen: false }));
+		expect(md).toContain("| releasePr | title | a | b | ❌ |");
+		expect(md).toContain("- update: not run (the releasePr phase failed)");
+		expect(md).toContain("- Cleanup: main free of scenario changesets, no release pull request open\n");
+	});
+
+	it("says what cleanup left behind", () => {
+		const md = renderMarkdown(release({ changesetsRemoved: false, releaseOpen: true, error: "boom" }));
+		expect(md).toContain(
+			"- Cleanup: main NOT free of scenario changesets, a release pull request is STILL open (boom)",
+		);
+	});
+});

@@ -4,7 +4,7 @@
  */
 import { Data, Effect, FileSystem } from "effect";
 import type { TestRepository } from "./repos.js";
-import { RepositoryRefused, resolveTestRepository } from "./repos.js";
+import { RepositoryRefused, SCENARIO_CHANGESET, resolveTestRepository } from "./repos.js";
 import type { Scenario } from "./scenario.js";
 import { decodeScenario } from "./scenario.js";
 
@@ -57,6 +57,26 @@ const readOverlay = (
 		return files;
 	}).pipe(Effect.mapError((cause) => new ScenarioLoadError({ scenario: name, reason: String(cause) })));
 
+/** Why a push-main scenario cannot run: its commits go to `main`, so only changesets, and only where marked. */
+const refusedForMain = (
+	repository: TestRepository,
+	overlay: ReadonlyArray<OverlayFile>,
+	overlayAgain: ReadonlyArray<OverlayFile>,
+): string | undefined => {
+	if (!repository.mainWrites) return `${repository.fullName} is not marked for commits to main`;
+	if (overlay.length === 0 || overlayAgain.length === 0) {
+		return "the push-main trigger needs a changeset in files/ and in files-again/";
+	}
+	for (const [folder, files] of [
+		["files", overlay],
+		["files-again", overlayAgain],
+	] as const) {
+		const outside = files.find((file) => !SCENARIO_CHANGESET.test(file.path));
+		if (outside !== undefined) return `${folder}/${outside.path} is not a .changeset/scenario-*.md file`;
+	}
+	return undefined;
+};
+
 const hasRunMarker = (overlay: ReadonlyArray<OverlayFile>): boolean =>
 	overlay.some((file) => file.path === RUN_MARKER || file.path.startsWith(`${RUN_MARKER}/`));
 
@@ -99,7 +119,10 @@ export const loadScenarios = (
 					});
 				}
 				const checks = scenario.phases.checks;
-				if (overlayAgain.length > 0 && (checks._tag !== "active" || checks.again === undefined)) {
+				if (scenario.trigger._tag === "push-main") {
+					const reason = refusedForMain(repository, overlay, overlayAgain);
+					if (reason !== undefined) return yield* new ScenarioLoadError({ scenario: name, reason });
+				} else if (overlayAgain.length > 0 && (checks._tag !== "active" || checks.again === undefined)) {
 					return yield* new ScenarioLoadError({
 						scenario: name,
 						reason: "files-again/ needs a checks phase with again, or nothing would push it",

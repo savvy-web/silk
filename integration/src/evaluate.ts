@@ -2,10 +2,11 @@
  * Judges what the bot reported for a phase against what the scenario expects. Pure: no GitHub, no clock.
  */
 import type { CheckRunRef } from "@effected/github";
+import type { NoReleaseRead, ReleaseRead } from "./host.js";
 import type { FollowingExpectation } from "./scenario.js";
 
 /** The phases a scenario declares. */
-export type PhaseName = "checks" | "releasePr" | "publish" | "update";
+export type PhaseName = "checks" | "releasePr" | "publish" | "update" | "close";
 
 /** One expectation, with what was observed. `observed` is null when nothing was. */
 export interface ExpectationResult {
@@ -44,9 +45,12 @@ export interface AgainReport extends Omit<CommitReport, "status"> {
 /** The verdict on one phase. */
 export interface PhaseReport {
 	readonly phase: PhaseName;
-	/** `fail` when either commit failed; the second's alone when the first was superseded. */
-	readonly status: "pass" | "fail" | "pending";
-	/** Why the first commit failed or the phase is pending. */
+	/**
+	 * `fail` when either commit failed; the second's alone when the first was superseded. `not run` when an earlier
+	 * phase failed, so there was nothing to judge.
+	 */
+	readonly status: "pass" | "fail" | "pending" | "not run";
+	/** Why the first commit failed, or the phase is pending or was not run. */
 	readonly reason?: string;
 	/** The first commit's expectations; the second's are in `again`. */
 	readonly expectations: ReadonlyArray<ExpectationResult>;
@@ -170,3 +174,88 @@ export const pendingReport = (phase: PhaseName, reason: string): PhaseReport => 
 	reason,
 	expectations: [],
 });
+
+/** The App user the staging bot commits as. */
+export const STAGING_BOT_LOGIN = "savvy-web-staging[bot]";
+
+const row = (name: string, expected: string, observed: string | null, ok: boolean): ExpectationResult => ({
+	name,
+	expected,
+	observed,
+	ok,
+});
+
+const verdict = (expectations: ReadonlyArray<ExpectationResult>): CommitReport => ({
+	status: expectations.every((e) => e.ok) ? "pass" : "fail",
+	expectations,
+});
+
+const shas = (values: ReadonlyArray<string>): string => values.map((sha) => sha.slice(0, 7)).join(", ");
+
+/** The files a release always changes, with what may happen to each. */
+const RELEASE_FILES = {
+	"CHANGELOG.md": ["added", "modified"],
+	"package.json": ["modified"],
+} as const;
+
+/** What a release pull request is judged against. */
+export interface ReleaseExpectation {
+	readonly read: ReleaseRead;
+	/** The commit on `main` the release commit must sit on. */
+	readonly mainSha: string;
+	/** The changesets on `main`, which the release commit must remove. */
+	readonly changesets: ReadonlyArray<string>;
+	/** The pull request before a further push: it must be this one, on a new commit. */
+	readonly previous?: { readonly number: number; readonly headSha: string };
+}
+
+/**
+ * Judges the release pull request: its commit's signature, author and only parent, the title `release: <version>` for
+ * a version that differs from `main`'s, and files that are the removed changesets, the changelog and `package.json`,
+ * with nothing else but removed changesets.
+ */
+export const evaluateRelease = ({ read, mainSha, changesets, previous }: ReleaseExpectation): CommitReport => {
+	const identity =
+		previous === undefined
+			? [row("pull request", "open from changeset-release/main", `#${read.number}`, true)]
+			: [
+					row("pull request", `#${previous.number}`, `#${read.number}`, read.number === previous.number),
+					row("new commit", `not ${shas([previous.headSha])}`, shas([read.headSha]), read.headSha !== previous.headSha),
+				];
+	const title = `release: ${read.version}`;
+	const statusOf = new Map(read.files.map((file) => [file.path, file.status]));
+	const fileRow = (path: string, allowed: ReadonlyArray<string>) => {
+		const status = statusOf.get(path);
+		return row(path, allowed.join(" or "), status ?? null, status !== undefined && allowed.includes(status));
+	};
+	const other = read.files.filter(
+		(file) =>
+			!(file.path in RELEASE_FILES) &&
+			!changesets.includes(file.path) &&
+			!(file.status === "removed" && /^\.changeset\/[^/]+\.md$/.test(file.path)),
+	);
+	return verdict([
+		...identity,
+		row("title", titleText(title), titleText(read.title), read.title === title),
+		row("version", `not main's ${read.mainVersion}`, read.version, read.version !== read.mainVersion),
+		row("commit verified", "true", String(read.verified), read.verified),
+		row("commit author", STAGING_BOT_LOGIN, read.authorLogin, read.authorLogin === STAGING_BOT_LOGIN),
+		row(
+			"commit parents",
+			shas([mainSha]),
+			shas(read.parents),
+			read.parents.length === 1 && read.parents[0] === mainSha,
+		),
+		...Object.entries(RELEASE_FILES).map(([path, allowed]) => fileRow(path, allowed)),
+		...changesets.map((path) => fileRow(path, ["removed"])),
+		row("other files", "none", other.map((file) => file.path).join(", ") || "none", other.length === 0),
+	]);
+};
+
+/** Judges the release pull request after the changesets were removed: closed, not merged, its branch gone. */
+export const evaluateClose = ({ state, merged, branchGone }: NoReleaseRead): CommitReport =>
+	verdict([
+		row("state", "closed", state, state === "closed"),
+		row("merged", "false", String(merged), !merged),
+		row("branch", "gone", branchGone ? "gone" : "still there", branchGone),
+	]);

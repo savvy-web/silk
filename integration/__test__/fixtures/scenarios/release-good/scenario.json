@@ -1,0 +1,34 @@
+{
+	"name": "release-good",
+	"repo": "savvy-web/silk-scenario-single",
+	"trigger": {
+		"_tag": "push-main",
+		"commitMessage": "fix: a",
+		"againMessage": "feat: b",
+		"removeMessage": "chore: c"
+	},
+	"phases": {
+		"checks": {
+			"_tag": "active",
+			"expect": {
+				"checks": {
+					"Savvy Web": "success"
+				}
+			}
+		},
+		"releasePr": {
+			"_tag": "active",
+			"deadlineSeconds": 120
+		},
+		"publish": {
+			"_tag": "pending",
+			"reason": "later"
+		},
+		"update": {
+			"_tag": "active"
+		},
+		"close": {
+			"_tag": "active"
+		}
+	}
+}

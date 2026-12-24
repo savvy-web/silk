@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { CheckRunRef } from "@effected/github";
 import { Deferred, Effect, Exit, Fiber, Layer } from "effect";
-import type { CloseOutcome, ScenarioHostShape } from "../src/host.js";
+import type { CloseOutcome, ReleaseRead, ScenarioHostShape } from "../src/host.js";
 import { DeadlineExpired, HostError, ScenarioHost } from "../src/host.js";
 import type { LoadedScenario } from "../src/load.js";
 import { runIdFrom, runScenarios } from "../src/run.js";
@@ -342,5 +342,290 @@ describe("runIdFrom", () => {
 		expect(runIdFrom({ GITHUB_RUN_ID: "123", GITHUB_RUN_ATTEMPT: "2" }, 0)).toBe("123-2");
 		expect(runIdFrom({ GITHUB_RUN_ID: "123" }, 0)).toBe("123-1");
 		expect(runIdFrom({}, 1700000000000)).toBe("1700000000000");
+	});
+});
+
+describe("the release scenario", () => {
+	const FIRST = ".changeset/scenario-first.md";
+	const SECOND = ".changeset/scenario-second.md";
+	const release = (): LoadedScenario => ({
+		scenario: {
+			name: "r",
+			repo: "savvy-web/silk-scenario-single",
+			trigger: { _tag: "push-main", commitMessage: "fix: a", againMessage: "feat: b", removeMessage: "chore: c" },
+			phases: {
+				checks: { _tag: "active", expect: { checks: { "Savvy Web": "success" } } },
+				releasePr: { _tag: "active", deadlineSeconds: 120 },
+				publish: PENDING,
+				update: { _tag: "active" },
+				close: { _tag: "active" },
+			},
+		},
+		repository: {
+			owner: "savvy-web",
+			name: "silk-scenario-single",
+			fullName: "savvy-web/silk-scenario-single",
+			mainWrites: true,
+		},
+		overlay: [{ path: FIRST, content: "a\n", mode: "100644" }],
+		overlayAgain: [{ path: SECOND, content: "b\n", mode: "100644" }],
+		directory: "/scenarios/r",
+	});
+
+	const readFor = (mainSha: string): ReleaseRead => {
+		const second = mainSha === "sha-b";
+		const version = second ? "1.1.0" : "1.0.1";
+		return {
+			number: 12,
+			title: `release: ${version}`,
+			headSha: `head-of-${mainSha}`,
+			parents: [mainSha],
+			verified: true,
+			authorLogin: "savvy-web-staging[bot]",
+			version,
+			mainVersion: "1.0.0",
+			files: [
+				...(second ? [FIRST, SECOND] : [FIRST]).map((path) => ({ path, status: "removed" })),
+				{ path: "CHANGELOG.md", status: "modified" },
+				{ path: "package.json", status: "modified" },
+			],
+		};
+	};
+
+	/** A stand-in whose main holds the changesets committed and not yet removed; a removal closes the pull request. */
+	const releaseHost = (log: Array<string>, over: Partial<ScenarioHostShape> = {}, leftovers = false) => {
+		const main = new Set(leftovers ? [".changeset/scenario-old.md"] : []);
+		let open = leftovers;
+		const commitToMain: ScenarioHostShape["commitToMain"] = (_repo, input) =>
+			Effect.sync(() => {
+				const paths = input.add.map((file) => file.path);
+				const removing = input.removeScenarioChangesets && main.size > 0;
+				if (paths.length === 0 && !removing) {
+					log.push("nothing to remove");
+					return { headSha: "sha-now", changed: false };
+				}
+				if (removing) main.clear();
+				for (const path of paths) main.add(path);
+				log.push(`commit ${input.message}`);
+				return { headSha: `sha-${input.message.at(-1)}`, changed: true };
+			});
+		return fakeHost(log, {
+			commitToMain,
+			findRelease: () =>
+				Effect.sync(() => {
+					log.push("find");
+					return open ? 12 : undefined;
+				}),
+			awaitChecks: (_repo, headSha) =>
+				Effect.sync(() => {
+					log.push(`checks ${headSha}`);
+					const run = {
+						id: 1,
+						name: "Savvy Web",
+						url: "",
+						status: "completed",
+						headSha,
+						conclusion: "success",
+					} as const;
+					return { runs: [new CheckRunRef(run)], late: [] };
+				}),
+			awaitRelease: (_repo, input) =>
+				Effect.sync(() => {
+					log.push(`release ${input.mainSha} ${String(input.deadline)}`);
+					open = true;
+					return readFor(input.mainSha);
+				}),
+			awaitNoRelease: (_repo, input) =>
+				Effect.sync(() => {
+					log.push(`no release ${input.number}`);
+					open = false;
+					return { state: "closed", merged: false, branchGone: true } as const;
+				}),
+			...over,
+		});
+	};
+
+	const run = (log: Array<string>, over: Partial<ScenarioHostShape> = {}, leftovers = false) =>
+		runScenarios([release()], "1").pipe(Effect.provide(releaseHost(log, over, leftovers)));
+	const statuses = (report: Effect.Success<ReturnType<typeof run>>) =>
+		report.scenarios[0]?.phases.map((phase) => `${phase.phase} ${phase.status}`);
+	const reasons = (report: Effect.Success<ReturnType<typeof run>>) =>
+		report.scenarios[0]?.phases.map((phase) => phase.reason);
+
+	it.effect("opens, updates and closes the release pull request in order, and judges each", () => {
+		const log: Array<string> = [];
+		return Effect.gen(function* () {
+			const report = yield* run(log);
+			expect(log).toEqual([
+				"nothing to remove",
+				"commit fix: a",
+				"checks sha-a",
+				"release sha-a 120 seconds",
+				"commit feat: b",
+				"release sha-b 600 seconds",
+				"commit chore: c",
+				"no release 12",
+				"nothing to remove",
+				"find",
+			]);
+			expect(statuses(report)).toEqual([
+				"checks pass",
+				"releasePr pass",
+				"publish pending",
+				"update pass",
+				"close pass",
+			]);
+			expect(report.scenarios[0]?.main).toEqual({ changesetsRemoved: true, releaseOpen: false });
+			expect(report.scenarios[0]?.cleanup).toBeUndefined();
+			expect(report.failed).toBe(0);
+			expect(report.pending).toBe(1);
+		});
+	});
+
+	it.effect("removes what a killed run left, and waits for its pull request to close, before the first commit", () => {
+		const log: Array<string> = [];
+		return Effect.gen(function* () {
+			const report = yield* run(log, {}, true);
+			expect(log.slice(0, 4)).toEqual(["commit chore: c", "find", "no release 12", "commit fix: a"]);
+			expect(report.failed).toBe(0);
+		});
+	});
+
+	it.effect("says another commit landed when the checks were cancelled, and runs no later phase", () => {
+		const log: Array<string> = [];
+		return Effect.gen(function* () {
+			const report = yield* run(log, {
+				awaitChecks: (_repo, headSha) =>
+					Effect.succeed({
+						runs: [
+							new CheckRunRef({
+								id: 1,
+								name: "Savvy Web",
+								url: "",
+								status: "completed",
+								headSha,
+								conclusion: "cancelled",
+							}),
+						],
+						late: [],
+					}),
+			});
+			expect(statuses(report)).toEqual([
+				"checks fail",
+				"releasePr not run",
+				"publish pending",
+				"update not run",
+				"close not run",
+			]);
+			expect(reasons(report)?.[0]).toContain("another commit landed on main");
+			expect(reasons(report)?.[1]).toBe("the checks phase failed");
+			expect(log.filter((line) => line.startsWith("release"))).toEqual([]);
+			expect(log).toContain("commit chore: c");
+			expect(report.scenarios[0]?.main).toEqual({ changesetsRemoved: true, releaseOpen: false });
+			expect(report.failed).toBe(1);
+		});
+	});
+
+	it.effect("fails releasePr when no pull request comes, and runs neither update nor close", () => {
+		const log: Array<string> = [];
+		return Effect.gen(function* () {
+			const report = yield* run(log, {
+				awaitRelease: () => Effect.fail(new DeadlineExpired({ waitedSeconds: 120 })),
+			});
+			expect(statuses(report)).toEqual([
+				"checks pass",
+				"releasePr fail",
+				"publish pending",
+				"update not run",
+				"close not run",
+			]);
+			expect(reasons(report)?.[1]).toContain("120s");
+			expect(log).not.toContain("commit feat: b");
+			expect(log).toContain("commit chore: c");
+			expect(report.failed).toBe(1);
+		});
+	});
+
+	it.effect("fails update when a different pull request appears, and does not judge a close", () => {
+		const log: Array<string> = [];
+		return Effect.gen(function* () {
+			const report = yield* run(log, {
+				awaitRelease: (_repo, input) =>
+					Effect.succeed({ ...readFor(input.mainSha), number: input.mainSha === "sha-b" ? 13 : 12 }),
+			});
+			expect(statuses(report)).toEqual([
+				"checks pass",
+				"releasePr pass",
+				"publish pending",
+				"update fail",
+				"close not run",
+			]);
+			expect(reasons(report)?.[4]).toBe("the update phase failed");
+			expect(log).toContain("commit chore: c");
+		});
+	});
+
+	it.effect("fails close when the pull request stays open, and reports it", () => {
+		const log: Array<string> = [];
+		return Effect.gen(function* () {
+			const report = yield* run(log, {
+				awaitNoRelease: () => Effect.fail(new DeadlineExpired({ waitedSeconds: 600 })),
+				findRelease: () => Effect.succeed(12),
+			});
+			expect(statuses(report)?.[4]).toBe("close fail");
+			expect(report.scenarios[0]?.main?.changesetsRemoved).toBe(true);
+			expect(report.scenarios[0]?.main?.releaseOpen).toBe(true);
+			expect(report.scenarios[0]?.main?.error).toContain("DeadlineExpired");
+			expect(report.failed).toBe(1);
+		});
+	});
+
+	it.effect("fails a passing run whose cleanup cannot remove the changesets", () => {
+		const log: Array<string> = [];
+		let calls = 0;
+		return Effect.gen(function* () {
+			const report = yield* run(log, {
+				commitToMain: (_repo, input) =>
+					Effect.suspend(() => {
+						calls++;
+						// The fifth call is cleanup's: the sweep, two changesets and the close came first.
+						return calls === 5
+							? Effect.fail(new HostError({ step: "move main", reason: "422" }))
+							: Effect.succeed({ headSha: `sha-${input.message.at(-1)}`, changed: input.add.length > 0 || calls > 1 });
+					}),
+			});
+			expect(statuses(report)?.[4]).toBe("close pass");
+			expect(report.scenarios[0]?.main).toEqual({
+				changesetsRemoved: false,
+				releaseOpen: false,
+				error: "remove the changesets: HostError: move main: 422",
+			});
+			expect(report.failed).toBe(1);
+		});
+	});
+
+	it.effect("removes the changesets when a phase dies", () => {
+		const log: Array<string> = [];
+		return Effect.gen(function* () {
+			const exit = yield* Effect.exit(run(log, { awaitRelease: () => Effect.die(new Error("bug")) }));
+			expect(Exit.hasDies(exit)).toBe(true);
+			expect(log.filter((line) => line === "commit chore: c")).toHaveLength(1);
+		});
+	});
+
+	it.effect("removes the changesets when interrupted", () => {
+		const log: Array<string> = [];
+		return Effect.gen(function* () {
+			const reached = yield* Deferred.make<void>();
+			const fiber = yield* Effect.forkChild(
+				run(log, {
+					awaitRelease: () => Deferred.succeed(reached, undefined).pipe(Effect.andThen(Effect.never)),
+				}),
+			);
+			yield* Deferred.await(reached);
+			expect(log).not.toContain("commit chore: c");
+			yield* Fiber.interrupt(fiber);
+			expect(log.filter((line) => line === "commit chore: c")).toHaveLength(1);
+		});
 	});
 });

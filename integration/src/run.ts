@@ -1,17 +1,17 @@
 /**
  * Runs scenarios against their test repositories: one at a time per repository, repositories in parallel, cleanup
- * always.
+ * always. A scenario drives a pull request, or, for the release scenario, commits changesets to `main`.
  */
 import type { CheckRunRef } from "@effected/github";
-import { Effect } from "effect";
+import { Effect, Exit } from "effect";
 import type { AgainReport, CommitReport, PhaseName, PhaseReport } from "./evaluate.js";
-import { evaluateChecks, onlyUnfinished, pendingReport } from "./evaluate.js";
-import type { CloseOutcome } from "./host.js";
+import { evaluateChecks, evaluateClose, evaluateRelease, onlyUnfinished, pendingReport } from "./evaluate.js";
+import type { CloseOutcome, DeadlineExpired, HostError, ReleaseRead } from "./host.js";
 import { ScenarioHost } from "./host.js";
 import type { LoadedScenario, OverlayFile } from "./load.js";
 import { RUN_MARKER } from "./load.js";
 import type { TestRepository } from "./repos.js";
-import type { Expectation, FollowingExpectation } from "./scenario.js";
+import type { Expectation, FollowingExpectation, LaterPhase, Trigger } from "./scenario.js";
 
 /**
  * The run id in branch names: the Actions run id and attempt, so a re-run never reuses an earlier attempt's branch, or
@@ -25,12 +25,25 @@ export const runIdFrom = (env: Readonly<Record<string, string | undefined>>, now
 /** How long a phase waits for the bot unless its scenario says otherwise. */
 export const DEFAULT_DEADLINE_SECONDS = 600;
 
-/** One scenario's verdicts, and what its cleanup managed when it opened a PR. */
+/** How long to wait for a release pull request to close when the wait is not itself being judged. */
+const CLOSE_WAIT = "180 seconds";
+
+/** What the release scenario's cleanup left on the repository. */
+export interface MainCleanup {
+	/** No `.changeset/scenario-*.md` is left on `main`. */
+	readonly changesetsRemoved: boolean;
+	/** A release pull request is still open, or whether one is could not be read. */
+	readonly releaseOpen: boolean;
+	readonly error?: string;
+}
+
+/** One scenario's verdicts, and what its cleanup managed when it opened a PR or committed to `main`. */
 export interface ScenarioReport {
 	readonly scenario: string;
 	readonly repo: string;
 	readonly phases: ReadonlyArray<PhaseReport>;
 	readonly cleanup?: CloseOutcome;
+	readonly main?: MainCleanup;
 }
 
 /** A whole run. `failed` counts scenarios with a failed phase or an unfinished cleanup; `pending` counts phases. */
@@ -41,7 +54,7 @@ export interface RunReport {
 	readonly pending: number;
 }
 
-const LATER: ReadonlyArray<PhaseName> = ["releasePr", "publish", "update"];
+const LATER: ReadonlyArray<"releasePr" | "publish" | "update"> = ["releasePr", "publish", "update"];
 
 const laterPhases = (loaded: LoadedScenario): Array<PhaseReport> =>
 	LATER.map((name) => {
@@ -82,9 +95,168 @@ const judgeCommit = (
 		);
 	});
 
+const failureMessage = (result: { readonly failure: { readonly message: string } }): string => result.failure.message;
+
+/**
+ * Removes every scenario changeset from `main`, then makes sure the release pull request is gone too. Never fails: it
+ * reports.
+ */
+const cleanMain = (repository: TestRepository, message: string): Effect.Effect<MainCleanup, never, ScenarioHost> =>
+	Effect.gen(function* () {
+		const host = yield* ScenarioHost;
+		const removed = yield* Effect.result(
+			host.commitToMain(repository, { message, add: [], removeScenarioChangesets: true }),
+		);
+		const open = yield* Effect.result(
+			Effect.gen(function* () {
+				const number = yield* host.findRelease(repository);
+				if (number === undefined) return false;
+				// With the changesets still there the bot keeps the pull request: nothing to wait for.
+				if (removed._tag === "Failure") return true;
+				const read = yield* host.awaitNoRelease(repository, { number, deadline: CLOSE_WAIT });
+				return read.state === "open";
+			}),
+		);
+		const releaseOpen = open._tag === "Failure" || open.success;
+		const errors = [
+			removed._tag === "Failure" ? `remove the changesets: ${failureMessage(removed)}` : undefined,
+			open._tag === "Failure" ? `the release pull request: ${failureMessage(open)}` : undefined,
+			open._tag === "Success" && open.success ? "a release pull request is still open" : undefined,
+		].filter((e): e is string => e !== undefined);
+		const outcome = { changesetsRemoved: removed._tag === "Success", releaseOpen };
+		return errors.length === 0 ? outcome : { ...outcome, error: errors.join("; ") };
+	});
+
+/** A killed run can leave changesets on `main` and a release pull request open: both go before the run starts. */
+const removeLeftovers = (repository: TestRepository, message: string) =>
+	Effect.gen(function* () {
+		const host = yield* ScenarioHost;
+		const left = yield* host.commitToMain(repository, { message, add: [], removeScenarioChangesets: true });
+		if (!left.changed) return;
+		const number = yield* host.findRelease(repository);
+		// Best effort: the phases judge the pull request themselves.
+		if (number !== undefined) {
+			yield* Effect.ignore(host.awaitNoRelease(repository, { number, deadline: CLOSE_WAIT }));
+		}
+	});
+
+const deadlineOf = (phase: LaterPhase | undefined): `${number} seconds` =>
+	`${phase?._tag === "active" ? (phase.deadlineSeconds ?? DEFAULT_DEADLINE_SECONDS) : DEFAULT_DEADLINE_SECONDS} seconds`;
+
+/** A superseded commit's checks end cancelled; say so, so it is not read as the commit's own failure. */
+const noteSuperseded = (report: CommitReport): CommitReport =>
+	report.expectations.some((e) => e.observed === "cancelled")
+		? { ...report, reason: "the bot cancelled checks on the commit: another commit landed on main" }
+		: report;
+
+/**
+ * The release scenario: a changeset to `main`, then a second, then their removal, judging the release pull request
+ * after each. A phase that fails leaves the later ones not run; the changesets are removed whatever happens. It merges
+ * nothing.
+ */
+const runRelease = (
+	loaded: LoadedScenario,
+	trigger: Extract<Trigger, { readonly _tag: "push-main" }>,
+): Effect.Effect<ScenarioReport, never, ScenarioHost> =>
+	Effect.gen(function* () {
+		const host = yield* ScenarioHost;
+		const { scenario, repository } = loaded;
+		const { checks, releasePr, publish, update, close } = scenario.phases;
+		const paths = (files: ReadonlyArray<OverlayFile>) => files.map((file) => file.path);
+
+		let blocked: PhaseName | undefined;
+		const phase = (name: PhaseName, judge: Effect.Effect<CommitReport, HostError | DeadlineExpired, ScenarioHost>) =>
+			Effect.gen(function* () {
+				if (blocked !== undefined) {
+					const reason = `the ${blocked} phase failed`;
+					return { phase: name, status: "not run", reason, expectations: [] } satisfies PhaseReport;
+				}
+				const report = yield* judge.pipe(Effect.catch((error) => Effect.succeed(failedCommit(error.message))));
+				if (report.status === "fail") blocked = name;
+				return { phase: name, ...report } satisfies PhaseReport;
+			});
+
+		// What each phase leaves for the next; a phase that did not set them blocks every later one.
+		let mainSha = "";
+		let release: ReleaseRead | undefined;
+		const commit = (message: string, add: ReadonlyArray<OverlayFile>) =>
+			host.commitToMain(repository, { message, add, removeScenarioChangesets: add.length === 0 });
+
+		const judgeAll = Effect.gen(function* () {
+			const first = yield* phase(
+				"checks",
+				Effect.gen(function* () {
+					// The scenario's decoding allows no other form here.
+					if (checks._tag !== "active" || !("expect" in checks)) return failedCommit("no checks to expect");
+					yield* removeLeftovers(repository, trigger.removeMessage);
+					mainSha = (yield* commit(trigger.commitMessage, loaded.overlay)).headSha;
+					const deadline = checks.deadlineSeconds ?? DEFAULT_DEADLINE_SECONDS;
+					return noteSuperseded(yield* judgeCommit(repository, mainSha, checks.expect, deadline));
+				}),
+			);
+			const opened = yield* phase(
+				"releasePr",
+				Effect.gen(function* () {
+					release = yield* host.awaitRelease(repository, { mainSha, deadline: deadlineOf(releasePr) });
+					return evaluateRelease({ read: release, mainSha, changesets: paths(loaded.overlay) });
+				}),
+			);
+			const updated = yield* phase(
+				"update",
+				Effect.gen(function* () {
+					const previous = release;
+					mainSha = (yield* commit(trigger.againMessage, loaded.overlayAgain)).headSha;
+					release = yield* host.awaitRelease(repository, { mainSha, deadline: deadlineOf(update) });
+					const changesets = [...new Set([...paths(loaded.overlay), ...paths(loaded.overlayAgain)])];
+					return evaluateRelease({
+						read: release,
+						mainSha,
+						changesets,
+						...(previous === undefined ? {} : { previous }),
+					});
+				}),
+			);
+			const phases: Array<PhaseReport> = [
+				first,
+				opened,
+				publish._tag === "pending"
+					? pendingReport("publish", publish.reason)
+					: { phase: "publish", status: "fail", reason: "the runner cannot drive this phase yet", expectations: [] },
+				updated,
+			];
+			if (close === undefined) return phases;
+			const closed = yield* phase(
+				"close",
+				Effect.gen(function* () {
+					const removal = yield* commit(trigger.removeMessage, []);
+					if (!removal.changed) return failedCommit("main had no scenario changesets left to remove");
+					const read = yield* host.awaitNoRelease(repository, {
+						number: release?.number ?? 0,
+						mainSha: removal.headSha,
+						deadline: deadlineOf(close),
+					});
+					return evaluateClose(read);
+				}),
+			);
+			return [...phases, closed];
+		});
+
+		// Cleanup cannot be interrupted, and runs once whether judging ends, dies or is interrupted.
+		return yield* Effect.uninterruptibleMask((restore) =>
+			Effect.gen(function* () {
+				const judged = yield* Effect.exit(restore(judgeAll));
+				const main = yield* cleanMain(repository, trigger.removeMessage);
+				if (Exit.isFailure(judged)) return yield* Effect.failCause(judged.cause);
+				return { scenario: scenario.name, repo: repository.fullName, phases: judged.value, main };
+			}),
+		);
+	});
+
 const runOne = (loaded: LoadedScenario, runId: string): Effect.Effect<ScenarioReport, never, ScenarioHost> =>
 	Effect.gen(function* () {
 		const { scenario, repository } = loaded;
+		const { trigger } = scenario;
+		if (trigger._tag === "push-main") return yield* runRelease(loaded, trigger);
 		const base = { scenario: scenario.name, repo: repository.fullName };
 		const checks = scenario.phases.checks;
 		if (checks._tag === "pending") {
@@ -92,12 +264,12 @@ const runOne = (loaded: LoadedScenario, runId: string): Effect.Effect<ScenarioRe
 		}
 		const host = yield* ScenarioHost;
 		const branch = `scenario/${scenario.name}/${runId}`;
-		const signoff = scenario.trigger.signoff ?? true;
+		const signoff = trigger.signoff ?? true;
 		const opened = yield* Effect.result(
 			host.openRun(repository, {
 				branch,
-				title: scenario.trigger.title,
-				message: scenario.trigger.commitMessage,
+				title: trigger.title,
+				message: trigger.commitMessage,
 				overlay: [...loaded.overlay, runMarker(runId, scenario.name)],
 				signoff,
 			}),
@@ -167,8 +339,9 @@ const runOne = (loaded: LoadedScenario, runId: string): Effect.Effect<ScenarioRe
 	});
 
 const failedScenario = (report: ScenarioReport): boolean =>
-	report.phases.some((phase) => phase.status === "fail") ||
-	(report.cleanup !== undefined && report.cleanup.error !== undefined);
+	report.phases.some((phase) => phase.status === "fail" || phase.status === "not run") ||
+	report.cleanup?.error !== undefined ||
+	report.main?.error !== undefined;
 
 /** Runs every scenario and reports each phase; never fails, so every scenario's verdict reaches the report. */
 export const runScenarios = (

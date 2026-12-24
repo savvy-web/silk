@@ -46,6 +46,7 @@ import {
 	formatPackingError,
 	formatPackingUnwritable,
 	formatPinnedNpmUnavailable,
+	formatPublishConfigTag,
 } from "../format.js";
 import { pinnedPublish } from "../operations/npm-child.js";
 import type { Host } from "../setup/host.js";
@@ -146,6 +147,11 @@ const boundTargets = (directory: string, source: Manifest, version: string) =>
 			const built = yield* readManifest(path.join(groupDirectory, "package.json")).pipe(unbuilt);
 			// A private build is not published, whatever the binding says.
 			if (built.manifest.private === true) continue;
+			// Any tag named there turns off npm's refusal to move `latest` to a lower version, `latest` itself included.
+			if (field(built.manifest.publishConfig, "tag") !== undefined) {
+				yield* Effect.logWarning(formatPublishConfigTag(source.name));
+				return yield* Effect.fail(notPacked("not-packed"));
+			}
 			bound.push({ target, directory: groupDirectory, built });
 		}
 		if (bound.length === 0) return yield* Effect.fail(notPacked("no-target"));

@@ -24,7 +24,7 @@ const CONFLICT =
 const NPM_TEXT = "npm error code E-distinctive-9a2f";
 
 describe("one package on one registry", () => {
-	it.effect("publishes what the registry does not have, as latest", () =>
+	it.effect("publishes what the registry does not have, naming no tag, so npm keeps latest from moving back", () =>
 		Effect.gen(function* () {
 			const done = yield* run(one());
 			assert.deepStrictEqual(done.outcomes.map(line), ["okfit published"]);
@@ -36,8 +36,6 @@ describe("one package on one registry", () => {
 			assert.deepStrictEqual(npm?.argv.slice(2), [
 				"--registry",
 				NPMJS,
-				"--tag",
-				"latest",
 				"--access",
 				"public",
 				"--provenance",
@@ -134,6 +132,58 @@ describe("one package on one registry", () => {
 			assert.deepStrictEqual(done.outcomes.map(line), ["okfit failed not-visible"]);
 			assert.isAtLeast(done.reads.at(-1)?.at ?? 0, 300_000);
 			assert.isBelow(done.reads.at(-1)?.at ?? 0, 320_000);
+		}),
+	);
+
+	it.effect("takes a registry's 409 for a version that already exists as already published", () =>
+		Effect.gen(function* () {
+			const exists =
+				"npm error code E409\nnpm error 409 Conflict - PUT https://registry.example.test/okfit - version already exists\n";
+			for (const stderr of [exists, "npm error code E409\n", "npm error publish failed: version already exists\n"]) {
+				const done = yield* run(one(), { npm: { [FILE]: { stderr, lands: "same", after: 60_000 } } });
+				assert.deepStrictEqual(done.outcomes.map(line), ["okfit present"], stderr);
+			}
+		}),
+	);
+
+	it.effect("is refused at once when npm will not move latest to a lower version", () =>
+		Effect.gen(function* () {
+			// npm's own words (`lib/commands/publish.js`, 11).
+			const stderr =
+				'npm error Cannot implicitly apply the "latest" tag because previously published version 2.0.0 is higher than the new version 1.0.0. You must specify a tag using --tag.\n';
+			const done = yield* run(one(), { npm: { [FILE]: { stderr } } });
+			assert.deepStrictEqual(done.outcomes.map(line), ["okfit failed refused"]);
+			assert.strictEqual(done.reads.length, 2);
+			assert.isBelow(done.reads.at(-1)?.at ?? 0, 5_000);
+		}),
+	);
+
+	it.effect("shares one 5-minute wait among the versions refused as already published, then reads once", () =>
+		Effect.gen(function* () {
+			const done = yield* run(release([{ name: "a" }, { name: "b" }, { name: "c" }]), {
+				npm: {
+					"a-1.0.0.a.tgz": { stderr: CONFLICT },
+					"b-1.0.0.a.tgz": { stderr: CONFLICT },
+					"c-1.0.0.a.tgz": { stderr: CONFLICT, lands: "same" },
+				},
+			});
+			assert.deepStrictEqual(done.outcomes.map(line), ["a failed not-visible", "b failed not-visible", "c present"]);
+			assert.isBelow(done.reads.at(-1)?.at ?? 0, 320_000);
+			// Before npm, after it, and the one that decides.
+			assert.strictEqual(done.reads.filter((read) => read.key === key("b")).length, 3);
+		}),
+	);
+
+	it.effect("lets slow reads stretch the wait for accepted versions by no more than one read", () =>
+		Effect.gen(function* () {
+			const nothing = { lands: "nothing" } as const;
+			const done = yield* run(release([{ name: "a" }, { name: "b" }, { name: "c" }]), {
+				npm: { "a-1.0.0.a.tgz": nothing, "b-1.0.0.a.tgz": nothing, "c-1.0.0.a.tgz": nothing },
+				slow: { runs: 3, ms: 25_000 },
+			});
+			assert.deepStrictEqual(done.outcomes.map(line), ["a accepted", "b accepted", "c accepted"]);
+			// The wait starts when the last publish has been read once, at 25 s.
+			assert.isBelow(done.reads.at(-1)?.at ?? 0, 325_000);
 		}),
 	);
 

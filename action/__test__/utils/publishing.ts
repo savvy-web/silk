@@ -124,6 +124,8 @@ export interface World {
 	/** Answers the download instead of the artifact. */
 	readonly http?: (url: string) => Response | undefined;
 	readonly unzipFails?: boolean;
+	/** Every read takes `ms`, once npm has run `runs` times. */
+	readonly slow?: { readonly runs: number; readonly ms: number };
 	readonly token?: null;
 	readonly npmrc?: string;
 }
@@ -158,6 +160,7 @@ export const arrange = (plan: ReturnType<typeof release>, world: World = {}) => 
 				const at = yield* Clock.currentTimeMillis;
 				const id = key(name, version, target?.registry ?? NPMJS);
 				recorded.reads.push({ key: id, at });
+				if (world.slow !== undefined && recorded.npm.length >= world.slow.runs) yield* Effect.sleep(world.slow.ms);
 				if (world.unreadable?.includes(id) === true) {
 					return yield* new RegistryReadError({ kind: "status", package: name, registry: NPMJS, status: 503 });
 				}

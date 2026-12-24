@@ -441,6 +441,16 @@ describe("packPackages", () => {
 		),
 	);
 
+	// `latest` too: npm's guard against moving `latest` back is off whenever the manifest names a tag at all.
+	for (const tag of ["next", "latest"]) {
+		it.live(`says not-packed for a built manifest whose publishConfig sets the tag ${tag}, and why in the log`, () =>
+			packed({ built: [{ ...CLI, built: { publishConfig: { tag } } }] }, ({ result, log }) => {
+				assert.deepStrictEqual(reasons(result), ["@okfit/cli:failed:not-packed"]);
+				assert.include(log, "publishConfig.tag");
+			}),
+		);
+	}
+
 	it.live("says not-packed for two byte groups going to one registry, which the index cannot hold", () =>
 		packed({ built: [{ ...CLI, targets: [{ id: "npm" }, { id: "github" }] }] }, ({ result }) => {
 			assert.deepStrictEqual(reasons(result), ["@okfit/cli:failed:not-packed"]);

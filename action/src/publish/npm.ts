@@ -2,8 +2,9 @@
  * One `npm publish` of one tarball to one registry, by the npm `operations/npm-child.ts` pinned.
  *
  * @remarks
- * Always as `latest`, on the command line, so that nothing in the built manifest's `publishConfig` can pick another
- * tag. Provenance is what the plan's target says: the kit passes `--provenance` for npm's own registry alone, and a
+ * No `--tag` is passed, so the version goes to `latest` and npm keeps refusing to move `latest` to a lower version,
+ * which any tag named on the command line turns off. A built manifest's `publishConfig.tag` does the same, so packing
+ * refuses one. Provenance is what the plan's target says: the kit passes `--provenance` for npm's own registry alone, and a
  * target without it gets `--provenance=false`, because trusted publishing otherwise turns it on by itself.
  *
  * A failure is an answer: npm's text is for the log, and whether it said the version is already there is the one thing
@@ -23,8 +24,9 @@ export type NpmAnswer =
 	| { readonly _tag: "Published" }
 	| { readonly _tag: "Refused"; readonly alreadyPublished: boolean; readonly output: string };
 
-// npm's own check before it sends, the public registry's refusal, and the one a private registry answers with.
-const ALREADY_PUBLISHED = /cannot publish over|previously published|already present|EPUBLISHCONFLICT/iu;
+// npm's own check before it sends and the public registry's refusal ("cannot publish over"), and a conflict as a
+// private registry answers it. Not "previously published" alone: npm's refusal to move `latest` says that too.
+const ALREADY_PUBLISHED = /cannot publish over|version already exists|already present|\bE409\b|EPUBLISHCONFLICT/iu;
 
 /** Publishes `tarball` to the target's registry. Never fails. */
 export const publishTarball = (
@@ -35,7 +37,6 @@ export const publishTarball = (
 	publish
 		.publishTarball(tarball, {
 			registry: target.registry,
-			tag: "latest",
 			access: target.access,
 			provenance: target.provenance,
 			...(target.provenance ? {} : { executor: NpmExecutor.ambient.withExtraArgs(["--provenance=false"]) }),

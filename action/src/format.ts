@@ -307,6 +307,10 @@ export const formatNpmOutput = (name: string, output: string): string => `npm co
 /** What stopped one package from being packed, beyond its closed reason. */
 export const formatPackingError = (name: string, detail: string): string => `Cannot pack ${name}: ${detail}`;
 
+/** A built manifest that names a tag to publish as. */
+export const formatPublishConfigTag = (name: string): string =>
+	`Cannot pack ${name}: the built manifest sets publishConfig.tag. Remove it: a release is published as latest, and npm stops refusing to move latest to a lower version when a tag is named.`;
+
 /** A documentation bundle whose manifest is not a JSON object, so it gets no pointer to the SBOM. */
 export const formatDocumentationUnpointed = (name: string): string =>
 	`The documentation bundle's manifest of ${name} could not be read, so it does not point at the SBOM.`;

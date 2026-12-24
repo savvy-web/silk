@@ -7,6 +7,9 @@
  * what to do, and `publish/npm.ts` does it, with the npm setup installed and the id-token request variables that
  * trusted publishing needs. The action runs no command of the plan or the repository here.
  *
+ * The waits for versions refused as already published share five minutes for the whole run; once they are spent, one
+ * more read decides.
+ *
  * A package that was not published is an answer, not a failure of this step: each target gets a `PublishOutcome` with a
  * closed reason, sent as `package-finished` before the next is started, so a run that dies loses at most the one it was
  * busy with. Nothing is ever unpublished, overwritten or tagged but `latest`.
@@ -91,21 +94,51 @@ const read = readWith(2);
 /** One try, for a read that is repeated anyway. */
 const glance = readWith(0);
 
-/** Asks until the version is there or the wait is over; answers what was seen last. */
-const awaitVersion = (name: string, version: string, registry: string) =>
+/**
+ * Asks for each of `waiting`, round after round, until `ask` says it is done with or `until` has passed: at least one
+ * read, and none started after the deadline but the first.
+ */
+const askAgain = <A, E, R>(waiting: ReadonlyArray<A>, until: number, ask: (each: A) => Effect.Effect<boolean, E, R>) =>
 	Effect.gen(function* () {
-		const until = (yield* Clock.currentTimeMillis) + Duration.toMillis(VISIBILITY_WAIT);
-		let seen = yield* glance(name, version, registry);
-		while (seen._tag !== "Present" && (yield* Clock.currentTimeMillis) < until) {
+		let left = waiting;
+		while (true) {
+			const still: Array<A> = [];
+			for (const each of left) {
+				if (!(yield* ask(each))) still.push(each);
+				if ((yield* Clock.currentTimeMillis) >= until) return;
+			}
+			if (still.length === 0) return;
+			left = still;
 			yield* Effect.sleep(VISIBILITY_POLL);
-			seen = yield* glance(name, version, registry);
 		}
-		return seen;
 	});
 
-/** How a version that is there ended: ours, or another's. */
-const there = (seen: Extract<Seen, { readonly _tag: "Present" }>, target: PackageTarget): End =>
-	seen.integrity === target.integrity ? { conclusion: "present" } : failure("digest-differs");
+/** What is left of the run's one wait for versions refused as already published. */
+interface Budget {
+	left: number;
+}
+
+/** Waits for the version out of `budget`; answers what was seen last. */
+const awaitVersion = (name: string, version: string, registry: string, budget: Budget) =>
+	Effect.gen(function* () {
+		const started = yield* Clock.currentTimeMillis;
+		let seen: Seen = { _tag: "Unreadable" };
+		yield* askAgain([name], started + budget.left, () =>
+			Effect.map(glance(name, version, registry), (found) => {
+				seen = found;
+				return found._tag === "Present";
+			}),
+		);
+		budget.left = Math.max(0, budget.left - ((yield* Clock.currentTimeMillis) - started));
+		return seen as Seen;
+	});
+
+/** How a version that is there ended: ours, as `ours`, or another's. */
+const there = (
+	seen: Extract<Seen, { readonly _tag: "Present" }>,
+	target: PackageTarget,
+	ours: "present" | "published" = "present",
+): End => (seen.integrity === target.integrity ? { conclusion: ours } : failure("digest-differs"));
 
 /** Publishes one tarball the registry did not have, and says how that ended. */
 const send = (
@@ -113,6 +146,7 @@ const send = (
 	directory: string,
 	pkg: ReleasePackage,
 	target: PackageTarget,
+	budget: Budget,
 ) =>
 	Effect.gen(function* () {
 		const { name, registry } = target;
@@ -120,15 +154,14 @@ const send = (
 		if (answer._tag === "Published") {
 			const seen = yield* glance(name, pkg.version, registry);
 			if (seen._tag !== "Present") return { conclusion: "accepted" } satisfies End;
-			const end = there(seen, target);
-			return end.conclusion === "present" ? ({ conclusion: "published" } satisfies End) : end;
+			return there(seen, target, "published");
 		}
 		yield* Effect.logWarning(formatNpmPublishOutput(name, registry, answer.output));
 		// The answer may be what was lost: the registry says what happened.
 		const after = yield* read(name, pkg.version, registry);
 		if (after._tag === "Present") return there(after, target);
 		if (answer.alreadyPublished) {
-			const shown = yield* awaitVersion(name, pkg.version, registry);
+			const shown = yield* awaitVersion(name, pkg.version, registry, budget);
 			if (shown._tag === "Present") return there(shown, target);
 			return failure(shown._tag === "Absent" ? "not-visible" : "registry-unreadable");
 		}
@@ -143,6 +176,7 @@ const publishTarget = (
 	target: PackageTarget,
 	differing: ReadonlySet<string>,
 	lost: ReadonlySet<string>,
+	budget: Budget,
 ) =>
 	Effect.gen(function* () {
 		if (differing.has(pkg.name)) return failure("file-differs");
@@ -158,7 +192,7 @@ const publishTarget = (
 		const decided = decide(seen, target.integrity);
 		switch (decided) {
 			case "publish":
-				return yield* send(publish, directory, pkg, target);
+				return yield* send(publish, directory, pkg, target, budget);
 			case "present":
 				return { conclusion: decided } satisfies End;
 			case "digest-differs":
@@ -205,10 +239,11 @@ export const runPublish = (
 				new PublishOutcome({ name: pkg.name, version: pkg.version, registry: target.registry, ...end });
 
 			const lost = new Set<string>();
-			let waiting: Array<{ readonly at: number; readonly pkg: ReleasePackage; readonly target: PackageTarget }> = [];
+			const budget: Budget = { left: Duration.toMillis(VISIBILITY_WAIT) };
+			const waiting: Array<{ readonly at: number; readonly pkg: ReleasePackage; readonly target: PackageTarget }> = [];
 			for (const pkg of spec.packages) {
 				for (const target of pkg.targets) {
-					const end = yield* publishTarget(publish, directory, pkg, target, differing, lost);
+					const end = yield* publishTarget(publish, directory, pkg, target, differing, lost, budget);
 					const at = outcomes.length;
 					yield* report(at, outcomeOf(pkg, target, end));
 					if (end.conclusion === "failed" || end.conclusion === "held-back") lost.add(pkg.name);
@@ -217,21 +252,16 @@ export const runPublish = (
 			}
 
 			// One wait for all of them.
-			const until = (yield* Clock.currentTimeMillis) + Duration.toMillis(VISIBILITY_WAIT);
-			while (waiting.length > 0 && (yield* Clock.currentTimeMillis) < until) {
-				yield* Effect.sleep(VISIBILITY_POLL);
-				const still: typeof waiting = [];
-				for (const each of waiting) {
-					const { at, pkg, target } = each;
-					const seen = yield* glance(target.name, pkg.version, target.registry);
-					if (seen._tag !== "Present") {
-						still.push(each);
-						continue;
-					}
-					const end = there(seen, target);
-					yield* report(at, outcomeOf(pkg, target, end.conclusion === "present" ? { conclusion: "published" } : end));
-				}
-				waiting = still;
+			if (waiting.length > 0) {
+				const until = (yield* Clock.currentTimeMillis) + Duration.toMillis(VISIBILITY_WAIT);
+				yield* askAgain(waiting, until, ({ at, pkg, target }) =>
+					Effect.gen(function* () {
+						const seen = yield* glance(target.name, pkg.version, target.registry);
+						if (seen._tag !== "Present") return false;
+						yield* report(at, outcomeOf(pkg, target, there(seen, target, "published")));
+						return true;
+					}),
+				);
 			}
 			return outcomes;
 		}),

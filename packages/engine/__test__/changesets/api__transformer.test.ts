@@ -230,4 +230,36 @@ describe("ChangelogTransformer.transformFile", () => {
 		// Features should be reordered before Bug Fixes
 		expect(result.indexOf("### Features")).toBeLessThan(result.indexOf("### Bug Fixes"));
 	});
+
+	describe("bullet lists that meet", () => {
+		const transform = (body: string) => ChangelogTransformer.transformContent(`## 1.0.0\n\n### Bug Fixes\n\n${body}`);
+
+		it("writes one list for changesets that share a section", () => {
+			expect(transform("- A\n\n### Bug Fixes\n\n* B\n\n### Bug Fixes\n\n- C\n")).toBe(
+				"## 1.0.0\n\n### Bug Fixes\n\n- A\n- B\n- C\n",
+			);
+		});
+
+		it("joins lists that meet once an attribution between them is moved to the footnote", () => {
+			const out = transform("- A\n\nThanks @bob!\n\n### Bug Fixes\n\n- B\n");
+			expect(out).toContain("### Bug Fixes\n\n- A\n- B\n");
+		});
+
+		it("still collects a contributor from a duplicated section", () => {
+			const out = ChangelogTransformer.transformContent(
+				"## 1.0.0\n\n### Features\n\n- A\n\n### Thanks\n\n* Thanks @alice!\n\n### Thanks\n\n* A hand-written note.\n",
+			);
+			expect(out).toContain("Thanks to @alice");
+		});
+
+		it("keeps lists apart that prose separates", () => {
+			expect(transform("- A\n\nIntro.\n\n- B\n")).toBe("## 1.0.0\n\n### Bug Fixes\n\n- A\n\nIntro.\n\n- B\n");
+		});
+
+		it("does not renumber: numbered lists stay apart", () => {
+			expect(transform("1. A\n2. B\n\n### Bug Fixes\n\n1. C\n")).toBe(
+				"## 1.0.0\n\n### Bug Fixes\n\n1. A\n2. B\n\n1) C\n",
+			);
+		});
+	});
 });

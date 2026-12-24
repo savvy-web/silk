@@ -1,17 +1,41 @@
-// Changelog transform: remove empty sections and empty lists.
+// Changelog transform: remove empty sections and empty lists, and join bullet lists that meet.
 //
 // Kit transform. Within each version block, drops empty
 // lists and h3 sections with no content before the next h2/h3 (or the end of
-// the block), along with whitespace-only paragraphs that trail them.
+// the block), along with whitespace-only paragraphs that trail them. Runs after
+// every transform that moves or drops blocks, so it sees which lists meet.
 
-import { Mdast, Root } from "@effected/markdown";
+import { List, Mdast, Root } from "@effected/markdown";
 
 import type { RootChild } from "../utils/blocks.js";
 import { getVersionBlocks, isHeadingOfDepth } from "../utils/blocks.js";
 import type { ChangelogTransform } from "./types.js";
 
 /**
- * Remove empty h3 sections and empty lists from each version block.
+ * Join bullet lists that stand side by side into one.
+ *
+ * @remarks
+ * Changesets that share a section each bring a list. Markdown keeps two lists in a row apart only by their markers, so
+ * the emitter would write the second with `*`. Numbered lists stay apart: joining them would renumber the second.
+ *
+ * @internal
+ */
+function joinBulletLists(children: readonly RootChild[]): RootChild[] {
+	const joined: RootChild[] = [];
+	for (const node of children) {
+		const last = joined.at(-1);
+		if (last?.type === "list" && node.type === "list" && !last.ordered && !node.ordered) {
+			const spread = last.spread === true || node.spread === true;
+			joined[joined.length - 1] = new List({ ...last, spread, children: [...last.children, ...node.children] });
+		} else {
+			joined.push(node);
+		}
+	}
+	return joined;
+}
+
+/**
+ * Remove empty h3 sections and empty lists from each version block, then join the bullet lists that meet.
  *
  * @param root - The changelog tree
  * @returns The normalized tree
@@ -58,5 +82,5 @@ export const normalizeFormat: ChangelogTransform = (root) => {
 		}
 	}
 
-	return new Root({ ...root, children: children.filter((_, i) => !indicesToRemove.has(i)) });
+	return new Root({ ...root, children: joinBulletLists(children.filter((_, i) => !indicesToRemove.has(i))) });
 };

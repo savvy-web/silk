@@ -16,8 +16,7 @@
 #      validate-message.sh's own subprocess does not carry over).
 #
 # Like the validate-message.sh suite, commitlint is stubbed via `npx` rather
-# than installed for real, to stay compatible with
-# .github/workflows/hook-tests.yml (bats/shellcheck/jq only, no Node/pnpm).
+# than installed for real.
 
 load common
 

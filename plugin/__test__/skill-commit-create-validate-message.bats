@@ -9,9 +9,7 @@
 # matching the "stub the CLI, never invoke the real toolchain in tests"
 # convention this suite already uses for the savvy CLI shell-outs — every
 # test here stubs `npx` to stand in for commitlint rather than requiring a
-# real pnpm install. This also keeps the suite compatible with
-# .github/workflows/hook-tests.yml, which runs bats/shellcheck/jq only and
-# deliberately does not install Node.js/pnpm.
+# real pnpm install.
 
 load common
 

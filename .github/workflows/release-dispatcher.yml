@@ -14,6 +14,7 @@
 # - `link` reads the tree for a link (`lib/scripts/kit-link.sh`).
 # - While a link is in place, branch management, validation, publishing and a snapshot are withheld (skipped, with a
 #   notice and a job summary that name the linked packages), since none of them can install.
+# - Validation runs on the release pull request alone: the Savvy Web bot checks the others (`silk.yml`).
 # - `integration` runs `act-test.yml` on a pull request, linked or not. That workflow withholds the one job of its own
 #   that installs this repository.
 #
@@ -159,6 +160,7 @@ jobs:
     name: Validation
     # LOCAL: needs `link`, and is withheld while a link is in place. The whole phase goes, the pull request title and
     # commit checks and the review with it: they are steps of one shared job that installs before any of them.
+    # LOCAL: only on the release pull request. The Savvy Web bot checks every other one (`silk.yml`).
     needs: [control, link]
     # One validation per pull request. A newer run in the same group cancels the
     # older one; the group must NOT match the caller's workflow-level group, or
@@ -166,7 +168,7 @@ jobs:
     concurrency:
       group: silk-validation-${{ github.event.pull_request.number || github.ref }}
       cancel-in-progress: true
-    if: ${{ !inputs.snapshot && needs.link.outputs.linked != 'true' && needs.control.outputs.is_pr_event == 'true' && github.event.action != 'closed' }}
+    if: ${{ !inputs.snapshot && needs.link.outputs.linked != 'true' && needs.control.outputs.is_pr_event == 'true' && github.event.pull_request.head.ref == 'changeset-release/main' && github.event.action != 'closed' }}
     uses: savvy-web/.github/.github/workflows/release-validate.yml@main
     with:
       phase: ${{ needs.control.outputs.phase }}

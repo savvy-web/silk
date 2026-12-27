@@ -54,15 +54,15 @@
  * the call fails `timedOut`, which is one problem like any other. A problem is a closed set (an operation and a reason,
  * and the HTTP status when the backend gave one): nothing the backend said is carried.
  *
- * Imports only from `src/setup/` and `src/contract/`.
+ * Imports only from `src/setup/` and packages.
  *
  * @module setup/build-cache
  */
 
 import type { ActionCacheError } from "@effected/github-actions";
 import { ActionCache, CacheKey } from "@effected/github-actions";
+import type { PlanCache, SetupBuild } from "@savvy-web/sdk/plan";
 import { Clock, Context, Effect, Layer, Option, Result } from "effect";
-import type { PlanCache, SetupBuild } from "../contract/setup.js";
 import type { CacheProblem } from "./dependency-cache.js";
 import { RESTORE_DEADLINE, SAVE_DEADLINE } from "./dependency-cache.js";
 import type { Host } from "./host.js";

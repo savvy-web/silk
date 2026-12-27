@@ -1,9 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
 import { CommandFailedError } from "@effected/commands";
 import { PackagePublish, PublishError } from "@effected/npm";
+import { PackageTarget } from "@savvy-web/sdk/plan";
 import { Effect } from "effect";
 import { ChildProcess } from "effect/process";
-import { PackageTarget } from "../../../src/contract/packages.js";
 import { publishTarball } from "../../../src/publish/npm.js";
 
 const target = new PackageTarget({

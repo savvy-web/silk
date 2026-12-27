@@ -3,7 +3,7 @@
 // Plain Effect Schema with no Node import, so the bot (a Worker) and the CLI
 // decode the same file the same way. The published JSON Schema document,
 // `schemas/<version>/config.json`, is generated from `SilkConfig`; its
-// hosted identity lives beside the action's in `action/src/contract/identity.ts`.
+// hosted identity is declared in `action/schemastore.config.ts`.
 //
 // Objects are closed: an unknown key is a decode error, so a typo in the file
 // fails loudly instead of falling back to a default.

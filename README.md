@@ -225,7 +225,7 @@ Running a plan means trusting the plan and the repository it runs in.
 
 ### The contract
 
-The plan, the events and the run result are published as JSON Schema documents under [`schemas/`](./schemas), generated from the Effect Schemas in `action/src/contract/`. Every payload names its document in `$schema`. [docs/04-contract.md](./docs/04-contract.md) covers the documents, the routes and headers the bot serves, and the versioning rule.
+The plan, the events and the run result are published as JSON Schema documents under [`schemas/`](./schemas), generated from the Effect Schemas of [`@savvy-web/sdk/plan`](https://www.npmjs.com/package/@savvy-web/sdk). Every payload names its document in `$schema`. [docs/04-contract.md](./docs/04-contract.md) covers the documents, the routes and headers the bot serves, and the versioning rule.
 
 ## Development
 

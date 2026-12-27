@@ -48,13 +48,20 @@
 import type { PackageManagerInstaller, ToolInstaller } from "@effected/github-actions";
 import { ActionEnvironment, ActionState } from "@effected/github-actions";
 import { PackageManagerCache } from "@effected/npm";
+import type {
+	PlanCache,
+	PlanSetup,
+	RunResult,
+	SetupBats,
+	SetupBuild,
+	SetupDownload,
+	SetupInstall,
+} from "@savvy-web/sdk/plan";
+import { namesNamespace } from "@savvy-web/sdk/plan";
 import type { FileSystem, Path } from "effect";
 import { Data, Effect, Option, Result } from "effect";
 import type { HttpClient } from "effect/http";
 import type { ChildProcessSpawner } from "effect/process";
-import type { RunResult } from "../contract/result.js";
-import type { PlanCache, PlanSetup, SetupBats, SetupBuild, SetupDownload, SetupInstall } from "../contract/setup.js";
-import { namesNamespace } from "../contract/setup.js";
 import { formatCacheProblem, formatCacheRestored, formatCacheStateUnsaved, formatCacheUnlocated } from "../format.js";
 import type { InstalledBats } from "../setup/bats.js";
 import { installBats, libraryRoot, namedLibraries } from "../setup/bats.js";

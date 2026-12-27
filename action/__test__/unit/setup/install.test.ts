@@ -1,10 +1,10 @@
 import { chmodSync, existsSync, readdirSync } from "node:fs";
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
+import { SetupInstall } from "@savvy-web/sdk/plan";
 import type { Layer, Scope } from "effect";
 import { Cause, Duration, Effect, Exit, Fiber, FileSystem, Option } from "effect";
 import type { ChildProcess } from "effect/process";
-import { SetupInstall } from "../../../src/contract/setup.js";
 import { formatCommandLine } from "../../../src/format.js";
 import { SetupError } from "../../../src/setup/error.js";
 import { installCommand, installDependencies } from "../../../src/setup/install.js";

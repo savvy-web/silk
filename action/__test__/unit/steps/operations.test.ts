@@ -1,10 +1,9 @@
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import { ActionLogger } from "@effected/github-actions";
+import type { PlanEvent } from "@savvy-web/sdk/plan";
+import { Plan, PlanIdentity, RunOperation } from "@savvy-web/sdk/plan";
 import { Effect, FileSystem, Layer, Logger, Option, References } from "effect";
-import type { PlanEvent } from "../../../src/contract/event.js";
-import { PlanIdentity } from "../../../src/contract/identity.js";
-import { Plan, RunOperation } from "../../../src/contract/plan.js";
 import type { OperationContext } from "../../../src/operations/run.js";
 import {
 	UnsupportedRunnerError,

@@ -15,5 +15,6 @@
 | @effected/npm | dependency | updated | ^0.42.0 | ^0.42.1 |
 | @effected/runtimes | dependency | updated | ^0.26.0 | ^0.26.1 |
 | @effected/sbom | dependency | updated | ^0.25.0 | ^0.25.1 |
-| @effected/schemastore | dependency | updated | ^0.39.0 | ^0.39.1 |
+| @effected/schemastore | dependency | removed | ^0.39.0 | — |
 | @effected/semver | dependency | updated | ^0.27.0 | ^0.27.1 |
+| @savvy-web/sdk | dependency | added | — | ^0.26.1 |

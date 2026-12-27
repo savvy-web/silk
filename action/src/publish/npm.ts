@@ -17,10 +17,10 @@
 
 import type { PackagePublish } from "@effected/npm";
 import { NpmExecutor } from "@effected/npm";
+import type { PackageTarget } from "@savvy-web/sdk/plan";
+import { sameRegistryAs } from "@savvy-web/sdk/plan";
 import type { Context } from "effect";
 import { Effect } from "effect";
-import type { PackageTarget } from "../contract/packages.js";
-import { sameRegistryAs } from "../contract/packages.js";
 
 /** How one publish ended. */
 export type NpmAnswer =

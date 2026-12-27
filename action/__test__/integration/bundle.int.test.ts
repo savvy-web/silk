@@ -6,8 +6,8 @@ import { fileURLToPath } from "node:url";
 import { assert, describe, it } from "@effect/vitest";
 import { ToolInstaller } from "@effected/github-actions";
 import { AjvInstanceValidator, InstanceValidator } from "@effected/plugin/testing/schema";
+import { ActionIdentity, PlanIdentity } from "@savvy-web/sdk/plan";
 import { Effect, Schema } from "effect";
-import { ActionIdentity, PlanIdentity } from "../../src/contract/identity.js";
 import { manifest, runnerInputs } from "../utils/action-manifest.js";
 import { startFakeBot } from "../utils/fake-bot.js";
 import { startFakeCache } from "../utils/fake-cache.js";
@@ -50,7 +50,9 @@ const bundles = ["main.js", "post.js"].map((file) => ({
 }));
 
 /** The committed JSON Schema document the payload names: a union of an event and a run result. */
-const committedDocument = JSON.parse(readFileSync(`${workspaceRoot}schemas/${ActionIdentity.fileName}`, "utf8")) as {
+const committedDocument = JSON.parse(
+	readFileSync(`${workspaceRoot}schemas/${ActionIdentity.label}/${ActionIdentity.name}.json`, "utf8"),
+) as {
 	readonly $id: string;
 	readonly anyOf: ReadonlyArray<{ readonly $ref: string }>;
 	readonly $defs: Record<string, { readonly required: ReadonlyArray<string> }>;

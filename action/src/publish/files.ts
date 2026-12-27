@@ -16,11 +16,10 @@
 import { Hash } from "@effected/crypto";
 import { ActionEnvironment, ToolInstaller } from "@effected/github-actions";
 import { HttpTracing, ResponseBody } from "@effected/http";
+import type { PlanPublish, ReleasePackage } from "@savvy-web/sdk/plan";
 import type { Redacted } from "effect";
 import { Data, Effect, FileSystem, Option } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
-import type { ReleasePackage } from "../contract/packages.js";
-import type { PlanPublish } from "../contract/plan.js";
 import { formatDownloadFailed, formatFileDiffers } from "../format.js";
 
 /** Raised when the step could not start publishing: nothing has been published. */

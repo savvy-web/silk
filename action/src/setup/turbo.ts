@@ -9,7 +9,7 @@
  * @module setup/turbo
  */
 
-import type { PlanTurboCache } from "../contract/setup.js";
+import type { PlanTurboCache } from "@savvy-web/sdk/plan";
 
 /** `TURBO_API`, `TURBO_TOKEN` and `TURBO_TEAM` for the plan's Turbo access; empty when it gave none. */
 export const turboEnvironment = (turbo: PlanTurboCache | undefined): Readonly<Record<string, string>> =>

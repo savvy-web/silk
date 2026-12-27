@@ -14,12 +14,11 @@
  */
 
 import { OidcTokenError, OidcTokenIssuer } from "@effected/github-actions";
+import type { PlanEvent } from "@savvy-web/sdk/plan";
+import { ActionIdentity, EventEnvelope } from "@savvy-web/sdk/plan";
 import type { Duration } from "effect";
 import { Clock, Context, Data, Effect, Layer, Ref, Schedule } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
-import type { PlanEvent } from "../contract/event.js";
-import { EventEnvelope } from "../contract/event.js";
-import { ActionIdentity } from "../contract/identity.js";
 import { planRoute, sendWithToken } from "./request.js";
 
 /** The shape of the {@link Reporter} service. */

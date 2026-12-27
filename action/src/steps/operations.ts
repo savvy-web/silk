@@ -22,13 +22,12 @@
  */
 
 import { ActionLogger } from "@effected/github-actions";
+import type { Plan, PlanEvent } from "@savvy-web/sdk/plan";
+import { OperationResult } from "@savvy-web/sdk/plan";
 import type { FileSystem, Path } from "effect";
 import { Data, Effect } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import { Reporter } from "../bot/reporter.js";
-import type { PlanEvent } from "../contract/event.js";
-import type { Plan } from "../contract/plan.js";
-import { OperationResult } from "../contract/result.js";
 import { operationLine } from "../format.js";
 import type { OperationContext } from "../operations/run.js";
 import { runOperation } from "../operations/run.js";

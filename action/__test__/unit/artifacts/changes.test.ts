@@ -1,8 +1,8 @@
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
+import { MAX_CHANGES_BYTES } from "@savvy-web/sdk/plan";
 import { Effect, FileSystem, Result } from "effect";
 import { collectChanges, encodeChanges } from "../../../src/artifacts/changes.js";
-import { MAX_CHANGES_BYTES } from "../../../src/contract/changes.js";
 import { makeRepository, repositoryEnvironment, shell } from "../../utils/repository.js";
 
 /**

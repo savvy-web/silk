@@ -62,9 +62,9 @@
 import type { PackageManagerInstallerError } from "@effected/github-actions";
 import { PackageManagerInstaller } from "@effected/github-actions";
 import { PackageManagerPin } from "@effected/npm";
+import type { PackageManagerName, SetupPackageManager } from "@savvy-web/sdk/plan";
 import { Effect, Option, Result } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
-import type { PackageManagerName, SetupPackageManager } from "../contract/setup.js";
 import { SetupError } from "./error.js";
 import type { Host } from "./host.js";
 import type { ProbeLimits } from "./probe.js";

@@ -1,10 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import { ActionOutputs, RunnerFileWriteError } from "@effected/github-actions";
+import type { PlanEvent } from "@savvy-web/sdk/plan";
+import { ActionIdentity, OperationResult, Plan, PlanIdentity, RunOperation, RunResult } from "@savvy-web/sdk/plan";
 import { Effect, Layer } from "effect";
-import type { PlanEvent } from "../../../src/contract/event.js";
-import { ActionIdentity, PlanIdentity } from "../../../src/contract/identity.js";
-import { Plan, RunOperation } from "../../../src/contract/plan.js";
-import { OperationResult, RunResult } from "../../../src/contract/result.js";
 import { report } from "../../../src/steps/report.js";
 import type { ActionOutputsRecording, LogLine } from "../../utils/doubles.js";
 import { actionOutputsTestLayer, captureLogger, reporterRecordingLayer } from "../../utils/doubles.js";

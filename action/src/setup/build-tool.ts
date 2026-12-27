@@ -64,7 +64,7 @@
  * prefix could not be made, moved or recorded) is `installerFailed`'s sentence with the kit's `show` line. The prefix is
  * the runner's own path and is printed in one `Info` line only.
  *
- * Imports from `src/setup/`, `src/contract/` and `operations/child-env.ts` only (a structure test enforces the
+ * Imports from `src/setup/`, packages and `operations/child-env.ts` only (a structure test enforces the
  * allowlist).
  *
  * @module setup/build-tool
@@ -72,10 +72,10 @@
 
 import type { ToolInstallerError } from "@effected/github-actions";
 import { ToolInstaller, VerifyInconclusive } from "@effected/github-actions";
+import type { PlanCache, SetupBuild } from "@savvy-web/sdk/plan";
+import { TOOL_PREFIX_VARIABLE } from "@savvy-web/sdk/plan";
 import { Duration, Effect, FileSystem, Option, Path, Ref, Result } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import type { PlanCache, SetupBuild } from "../contract/setup.js";
-import { TOOL_PREFIX_VARIABLE } from "../contract/setup.js";
 import { isolatedChild } from "../operations/child-env.js";
 import type { BuildCacheOutcome } from "./build-cache.js";
 import { BuildCache } from "./build-cache.js";

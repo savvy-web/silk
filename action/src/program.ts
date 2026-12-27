@@ -29,6 +29,8 @@ import type {
 } from "@effected/github-actions";
 import { ActionEnvironment, ActionLogger, ActionOutputs, ActionState } from "@effected/github-actions";
 import type { NpmRegistry } from "@effected/npm";
+import type { PhaseResult, RunResult } from "@savvy-web/sdk/plan";
+import { emptyResult } from "@savvy-web/sdk/plan";
 import type { Config, FileSystem, Layer, Path } from "effect";
 import { Clock, Data, Effect, Option, Redacted, Result } from "effect";
 import type { Digest } from "effect/crypto";
@@ -38,8 +40,6 @@ import type { ArtifactStepError } from "./artifacts/changes.js";
 import type { PlanSourceError } from "./bot/plan-source.js";
 import { PlanSource } from "./bot/plan-source.js";
 import type { Reporter } from "./bot/reporter.js";
-import type { PhaseResult, RunResult } from "./contract/result.js";
-import { emptyResult } from "./contract/result.js";
 import {
 	formatCheckedOut,
 	formatDecodedInputs,

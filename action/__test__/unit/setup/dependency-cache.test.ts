@@ -9,9 +9,9 @@ import {
 	CacheKey,
 	TestActionCacheService,
 } from "@effected/github-actions";
+import { MAX_READ_NAMESPACES, PlanCache } from "@savvy-web/sdk/plan";
 import type { Context, Scope } from "effect";
 import { Duration, Effect, FileSystem, Layer, Option } from "effect";
-import { MAX_READ_NAMESPACES, PlanCache } from "../../../src/contract/setup.js";
 import type { CacheRequest } from "../../../src/setup/dependency-cache.js";
 import {
 	DependencyCache,

@@ -8,20 +8,14 @@ Five JSON documents cross this action's boundary:
 - the **changes** document, which holds what the run changed and is uploaded as an artifact when the plan asks for one,
 - the **packages** index, which names the packed files of a release and is uploaded as an artifact of its own.
 
-Each is an Effect Schema in `src/contract/`, published as a JSON Schema document under `schemas/`. This page says what is in them, where the documents live, what the bot must serve, and how the contract changes. The contract is not versioned yet: every document is labelled `6.0` and changes in place (see [Versioning](#versioning)).
+Each is an Effect Schema in the npm package [`@savvy-web/sdk`](https://www.npmjs.com/package/@savvy-web/sdk), entry `@savvy-web/sdk/plan`, which owns the contract. This repository generates and hosts the JSON Schema documents under `schemas/` from it. This page says what is in them, where the documents live, what the bot must serve, and how the contract changes. The contract is not versioned yet: every document is labelled `6.0` and changes in place (see [Versioning](#versioning)).
 
 ## The pieces
 
 | Path | Role |
 | --- | --- |
-| `src/contract/identity.ts` | `PlanIdentity`, `ActionIdentity`, `ChangesIdentity`, `ConfigIdentity` and `PackagesIdentity` (each a `HostedSchema`: where the document lives and its label), and `PLAN_VERSION`. |
-| `src/contract/plan.ts` | `Plan`, and `decodePlan`, the strict decoder. |
-| `src/contract/setup.ts` | The `setup` and `cache` sections of a plan, and the patterns the result reuses. |
-| `src/contract/event.ts` | `EventEnvelope`. |
-| `src/contract/result.ts` | `RunResult`, and `emptyResult`, the baseline that says nothing ran. |
-| `src/contract/changes.ts` | `ChangesDocument`, the file name `changes.json` and the limits on the document. |
-| `src/contract/packages.ts` | `PackagesDocument`, the file name `packages.json`, and the package and target shapes a publish plan shares with it. |
-| `schemastore.config.ts` | The config `effected schema` reads: one entry per document, each `hosted` by its identity. The action document is the union of `EventEnvelope` and `RunResult`; the config document is `SilkConfig` from `@savvy-web/silk-core`. |
+| `@savvy-web/sdk/plan` | The contract, from npm. The action imports it directly: `Plan` and `decodePlan` (the strict decoder), the `setup` and `cache` sections of a plan, `EventEnvelope`, `RunResult` and `emptyResult` (the baseline that says nothing ran), `ActionPayload` (an event or the run result), `ChangesDocument`, `PackagesDocument` and the limits and file names that go with them, `PlanIdentity`, `ActionIdentity`, `ChangesIdentity` and `PackagesIdentity` (each a `name`, a `label` and an `$id`), and `PLAN_VERSION`. |
+| `action/schemastore.config.ts` | The config `effected schema` reads: one entry per document, each `hosted` by a `HostedSchema` made from its identity's `name` and `label`. The config document is Silk's own and not part of the contract: its identity is declared here and its schema is `SilkConfig` from `@savvy-web/silk-core`. |
 | `schemas/6.0/` | The committed documents: `plan.json`, `action.json`, `changes.json`, `packages.json` and `config.json`. Generated; never hand-edited. |
 
 ## Where a payload names its document
@@ -38,7 +32,7 @@ https://raw.githubusercontent.com/savvy-web/silk/main/schemas/6.0/config.json
 
 `plan.json` validates a plan. `action.json` validates what the action sends: an event, or the run result (both stamp the same `$schema`, and the `run-finished` event carries the result inside it). `config.json` validates a repository's `.config/silk.toml`. `changes.json` and `packages.json` validate the documents in artifacts of a run. The action reads a plan that names the plan document above and no other, and everything it sends names the action document above.
 
-Each identity is declared once and read twice. The payload asserts the identity's `$id` as `$schema`, as a literal, so a payload can only name the document that validates it. `schemastore.config.ts` hands the same value to the schema command as `hosted`. The document's `$id`, its path (`schemas/<version>/<name>.json`) and the URL in every payload derive from that one value.
+Each identity is declared once and read twice. The payload asserts the identity's `$id` as `$schema`, as a literal, so a payload can only name the document that validates it. `schemastore.config.ts` makes the `hosted` value it hands the schema command from the identity's `name` and `label`, which give the document its `$id` and its path (`schemas/<version>/<name>.json`), and a test (`__test__/unit/schemastore-config.test.ts`) holds that `$id` to the one the payloads name.
 
 The documents are hosted from this repository, `savvy-web/silk`.
 
@@ -1010,7 +1004,7 @@ The bot reads the run id and the attempt from the token, not from a body. Every 
 
 Until then:
 
-- The action sends `silk-plan-version: 1.0` with every plan request. The version is `PLAN_VERSION` in `src/contract/identity.ts`. It is the two-part version the two sides negotiate over HTTP, and it is separate from the document label.
+- The action sends `silk-plan-version: 1.0` with every plan request. The version is `PLAN_VERSION` in `@savvy-web/sdk/plan`. It is the two-part version the two sides negotiate over HTTP, and it is separate from the document label.
 - The bot answers with a plan the action can read, or refuses with `409` when it cannot express the work. The action then fails with a message that says to update the action.
 - The action reads one plan document, `6.0`. A `$schema` naming any other document is refused.
 - While the contract is one line, the version header does not tell builds apart: `6.0.x` sends `1.0` as well and refuses the new keys, and the job then fails at the plan without a `run-finished`. A bot treats a failed run without one as "the action is too old, or it refused the plan".
@@ -1020,7 +1014,7 @@ Until then:
 At the public announcement:
 
 - `drift: "open"` is removed from every entry of `schemastore.config.ts`, so a published label can no longer change its contract (see [`drift`](#drift-the-lifecycle-switch)).
-- A contract change then adds a label in `src/contract/identity.ts`, and the earlier document stays as published. An added optional section is a minor version. A removed or changed field is a major version.
+- A contract change then adds a label in `@savvy-web/sdk/plan`, and the earlier document stays as published. An added optional section is a minor version. A removed or changed field is a major version.
 - `PLAN_VERSION` then moves with the plan contract. A build that sends a newer version must also read every earlier plan label of the same major.
 
 ## The commands
@@ -1034,7 +1028,7 @@ Both are the `effected schema` command from [`@effected/plugin`](https://github.
 
 `pnpm build` runs `schema:build` first. The `Test` workflow's schema-freshness job runs `pnpm schema:check`, which exits `1` whenever a build would write anything. The `Local Test` workflow validates the action's real `result` payloads against the committed document each names.
 
-`@effected/schemastore` is a runtime `dependency`, because the action reads the identities from it. `@effected/plugin`, which carries the ajv engine, is a `devDependency`. The two must carry the same `@effected/schemastore` version (the identity is version-stamped and the tool refuses a mismatch with exit `2`), which is why `package.json` takes `@effected/plugin` from the `catalog:effected:exact` catalog. The bundle test asserts no engine reaches `dist/`.
+The action reads its identities from the contract package as plain values, so only `schemastore.config.ts` uses `@effected/schemastore`: it is a `devDependency`, as is `@effected/plugin`, which carries the ajv engine. The two must carry the same `@effected/schemastore` version (the hosted identity is version-stamped and the tool refuses a mismatch with exit `2`), which is why `package.json` takes `@effected/plugin` from the `catalog:effected:exact` catalog. The bundle test asserts no engine reaches `dist/`.
 
 ## `drift`: the lifecycle switch
 
@@ -1042,8 +1036,8 @@ Both are the `effected schema` command from [`@effected/plugin`](https://github.
 
 An entry without the key falls under the default `"semantic"` rules. A published label then never changes its contract in place. A contract change (anything a validator asserts, including `default`, `examples`, `readOnly` and `writeOnly`) makes `build` and `check` exit `1` and write nothing, naming the label to bump to (`needs a version bump`). An annotation-only change, such as a `description` edit, still rewrites the file in place. The response to drift is then a version bump, never `--force`:
 
-1. Append the suggested label to the document's labels in `src/contract/identity.ts`. The plan and the action document move together. The newest label is current. The previous one becomes a **frozen** file the command verifies on every run (it exists and declares its derived `$id`) and never regenerates.
-2. When the plan contract changed, raise `PLAN_VERSION` in the same file, add the new plan `$schema` to `PLAN_SCHEMA_IDS`, and update `__test__/unit/contract/identity.test.ts`, which pins the label and the version.
+1. Append the suggested label to the document's identity in the contract package, release it, take that release here and list the label in `schemastore.config.ts`. The plan and the action document move together. The newest label is current. The previous one becomes a **frozen** file the command verifies on every run (it exists and declares its derived `$id`) and never regenerates.
+2. When the plan contract changed, the same release raises `PLAN_VERSION` and adds the new plan `$schema` to `PLAN_SCHEMA_IDS`. Update `__test__/unit/schemastore-config.test.ts`, which pins the documents' addresses.
 3. Run `pnpm schema:build` and commit the new documents beside the old ones. Payloads now carry the new `$id`.
 
 ## When the check goes red

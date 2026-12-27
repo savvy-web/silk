@@ -1,9 +1,15 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Option, Redacted } from "effect";
-import { ActionIdentity } from "../../src/contract/identity.js";
-import type { IssuePath } from "../../src/contract/plan.js";
-import { boundKey } from "../../src/contract/plan.js";
-import { OperationResult, PackageOutcome, RunResult } from "../../src/contract/result.js";
+import type { IssuePath } from "@savvy-web/sdk/plan";
+import {
+	ActionIdentity,
+	OperationResult,
+	PackageOutcome,
+	PlanIdentity,
+	RunResult,
+	decodePlan,
+	issuePaths,
+} from "@savvy-web/sdk/plan";
+import { Effect, Option, Redacted } from "effect";
 import {
 	buildPlanFailedSummary,
 	buildRunSummary,
@@ -345,15 +351,26 @@ describe("buildRunSummary", () => {
 	});
 });
 
-/**
- * Where a plan failed, with this text as an `env` key the contract does not
- * define. The segment is built as `issuePaths` builds it: bounded.
- */
+/** A plan that decodes, to add a key the contract does not define to. */
+const PLAN = {
+	$schema: PlanIdentity.$id,
+	id: "pln_1",
+	operations: [{ kind: "run", id: "build", name: "Build", command: "true" }],
+};
+
+/** The segment `issuePaths` makes of a key the contract does not define: bounded as the package bounds it. */
+const unknownKey = (name: string) => {
+	const segment = issuePaths(Effect.runSync(Effect.flip(decodePlan({ ...PLAN, [name]: 1 }))))[0]?.[0];
+	if (segment?._tag !== "Other") return assert.fail(`expected an unknown key for ${JSON.stringify(name)}`);
+	return segment;
+};
+
+/** Where a plan failed, with this text as an `env` key the contract does not define. */
 const envKeyPath = (name: string): IssuePath => [
 	{ _tag: "Key", name: "operations" },
 	{ _tag: "Index", index: 0 },
 	{ _tag: "Key", name: "env" },
-	{ _tag: "Other", name: boundKey(name) },
+	unknownKey(name),
 ];
 
 /** What a plan author can write as a key, to test every sink with. */
@@ -408,7 +425,7 @@ describe("formatPlanPath", () => {
 			// The key is shown, quoted: it is the offending text, so the author must see it. Read back as
 			// JSON it is the key the plan wrote (bounded), whatever was spelled as an escape.
 			const shown = text.slice("operations.0.env.".length);
-			assert.strictEqual(JSON.parse(shown), boundKey(key));
+			assert.strictEqual(JSON.parse(shown), unknownKey(key).name);
 			// No `##[` (the runner's legacy command syntax, read anywhere in a line) comes from a plan.
 			assert.notInclude(text, "##[");
 		});

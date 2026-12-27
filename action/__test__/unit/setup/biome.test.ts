@@ -6,8 +6,8 @@ import { assert, describe, it } from "@effect/vitest";
 import { ToolInstaller, ToolInstallerError } from "@effected/github-actions";
 import type { MemoryFileSystemFaultsFactory, MemoryFileSystemOptions, MemoryFileSystemSeed } from "@effected/memfs";
 import { MemoryFileSystem } from "@effected/memfs";
+import { SetupBiomeConfig, SetupBiomeVersion } from "@savvy-web/sdk/plan";
 import { Cause, Effect, Exit, FileSystem, Option, PlatformError } from "effect";
-import { SetupBiomeConfig, SetupBiomeVersion } from "../../../src/contract/setup.js";
 import {
 	BIOME_CONFIG_FILES,
 	BIOME_CONFIG_MAX_BYTES,

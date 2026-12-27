@@ -3,10 +3,10 @@ import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import type { ActionCacheHit, ActionCacheOptions } from "@effected/github-actions";
 import { ActionCache, ActionCacheError, ActionEnvironment, TestActionCacheService } from "@effected/github-actions";
+import { PlanCache, SetupBuild } from "@savvy-web/sdk/plan";
 import type { Context, Scope } from "effect";
 import { Cause, Effect, Exit, FileSystem, Layer, Option } from "effect";
 import { TestClock } from "effect/testing";
-import { PlanCache, SetupBuild } from "../../../src/contract/setup.js";
 import type { BuildIdentity, BuildRequest } from "../../../src/setup/build-cache.js";
 import {
 	BuildCache,

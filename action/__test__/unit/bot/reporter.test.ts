@@ -1,12 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import { OidcTokenError, OidcTokenIssuer } from "@effected/github-actions";
+import type { PlanEvent } from "@savvy-web/sdk/plan";
+import { ActionIdentity, EventEnvelope, emptyResult } from "@savvy-web/sdk/plan";
 import { Effect, Fiber, Layer, Schema } from "effect";
 import { TestClock } from "effect/testing";
 import { Reporter } from "../../../src/bot/reporter.js";
-import type { PlanEvent } from "../../../src/contract/event.js";
-import { EventEnvelope } from "../../../src/contract/event.js";
-import { ActionIdentity } from "../../../src/contract/identity.js";
-import { emptyResult } from "../../../src/contract/result.js";
 import type { Answer, SentRequest } from "../../utils/bot.js";
 import { ISSUED, fakeBot, recordingIssuer, status } from "../../utils/bot.js";
 import type { LogLine } from "../../utils/doubles.js";

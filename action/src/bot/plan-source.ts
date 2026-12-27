@@ -9,11 +9,10 @@
  */
 
 import { OidcTokenError, OidcTokenIssuer } from "@effected/github-actions";
+import type { IssuePath, Plan } from "@savvy-web/sdk/plan";
+import { PLAN_SCHEMA_IDS, PLAN_VERSION, decodePlan, issuePaths } from "@savvy-web/sdk/plan";
 import { Context, Data, Effect, Layer, Predicate, Schedule } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
-import { PLAN_SCHEMA_IDS, PLAN_VERSION } from "../contract/identity.js";
-import type { IssuePath, Plan } from "../contract/plan.js";
-import { decodePlan, issuePaths } from "../contract/plan.js";
 import { formatPlanInvalid } from "../format.js";
 import type { BotRequestError } from "./request.js";
 import { OIDC_UNAVAILABLE, planRoute, sendWithToken } from "./request.js";

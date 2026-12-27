@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { PlanTurboCache } from "../../../src/contract/setup.js";
+import { PlanTurboCache } from "@savvy-web/sdk/plan";
 import { turboEnvironment } from "../../../src/setup/turbo.js";
 
 describe("turboEnvironment", () => {

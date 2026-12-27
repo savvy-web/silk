@@ -7,8 +7,8 @@ import {
 	PackageManagerInstaller,
 	PackageManagerInstallerError,
 } from "@effected/github-actions";
+import { SetupPackageManager } from "@savvy-web/sdk/plan";
 import { Cause, Duration, Effect, Exit, FileSystem, Option } from "effect";
-import { SetupPackageManager } from "../../../src/contract/setup.js";
 import { SetupError } from "../../../src/setup/error.js";
 import type { Host } from "../../../src/setup/host.js";
 import { installPackageManager } from "../../../src/setup/package-manager.js";

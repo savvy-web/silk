@@ -23,9 +23,9 @@ import type {
 } from "@effected/github-actions";
 import { ToolInstaller, ToolInstallerError } from "@effected/github-actions";
 import type { RuntimeDistribution } from "@effected/runtimes/distribution";
+import type { RuntimeName } from "@savvy-web/sdk/plan";
 import { Effect, FileSystem, Layer } from "effect";
 import type { HttpClient } from "effect/http";
-import type { RuntimeName } from "../../src/contract/setup.js";
 import type { Answer, SentRequest } from "./bot.js";
 import { fakeBot } from "./bot.js";
 

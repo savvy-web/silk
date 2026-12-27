@@ -10,8 +10,8 @@
  */
 
 import { ActionsRegistryCredential } from "@effected/github-actions";
+import type { PackageTarget } from "@savvy-web/sdk/plan";
 import { Effect, FileSystem } from "effect";
-import type { PackageTarget } from "../contract/packages.js";
 import { formatCredentialUnwritable, formatNoIdentity, formatNoProvenance } from "../format.js";
 import type { pinnedPublish } from "../operations/npm-child.js";
 import { publishTarball, registryFor } from "./npm.js";

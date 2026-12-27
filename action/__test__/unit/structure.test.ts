@@ -245,64 +245,40 @@ describe("test placement", () => {
 });
 
 /**
- * Whether a specifier written in `src/contract/` reaches anything the contract may not import.
+ * Whether a specifier reaches `@savvy-web/sdk` other than through `/plan`, the contract.
  *
  * @remarks
- * The contract is meant to move to its own package unchanged, so it may import `effect` (and its subpaths),
- * `@effected/schemastore` and files inside `src/contract/`. A relative specifier is resolved against
- * `src/contract/` and must stay inside it: `./../operations/run.js` starts with `./` and leaves. Anything else
- * that is not relative is a package outside the two, and `node:` builtins are refused.
+ * The root entry holds the API client and the sign-in, which the action must not bundle.
  */
-const leavesContract = (specifier: string): boolean => {
-	if (specifier.startsWith(".")) {
-		return !posix.normalize(posix.join("src/contract", specifier)).startsWith("src/contract/");
-	}
-	return !(
-		specifier === "effect" ||
-		specifier.startsWith("effect/") ||
-		specifier === "@effected/schemastore" ||
-		specifier.startsWith("@effected/schemastore/") ||
-		specifier === "@effected/crypto"
-	);
-};
+const reachesSdkRoot = (specifier: string): boolean =>
+	specifier === "@savvy-web/sdk" || (specifier.startsWith("@savvy-web/sdk/") && specifier !== "@savvy-web/sdk/plan");
 
-describe("contract purity", () => {
-	it("refuses every import that leaves src/contract, in every import form, and allows the rest (the control)", () => {
+describe("contract confinement", () => {
+	it("recognises the root and every other subpath, and not the plan subpath (the control)", () => {
 		for (const form of [
-			'import { run } from "./../operations/run.js";',
-			'import { x } from "../format.js";',
-			'import { y } from "../contract/../setup/host.js";',
-			'import "node:fs";',
-			'import { readFileSync } from "node:fs";',
-			'const lazy = await import("@effected/github-actions");',
-			'export { z } from "../state.js";',
-			"import 'node:path';",
+			'import { SilkClient } from "@savvy-web/sdk";',
+			'const lazy = await import("@savvy-web/sdk");',
+			'import { x } from "@savvy-web/sdk/plan/plan.js";',
 		]) {
-			assert.isTrue(specifiersOf(form).some(leavesContract), `missed: ${form}`);
+			assert.isTrue(specifiersOf(form).some(reachesSdkRoot), `missed: ${form}`);
 		}
-		for (const form of [
-			'import { Schema } from "effect";',
-			'import { Result } from "effect/Result";',
-			'import { HostedSchema } from "@effected/schemastore";',
-			'import { Sha256Hex } from "@effected/crypto";',
-			'import { NAMESPACE } from "./setup.js";',
-			'import type { Json } from "./nested/shape.js";',
-		]) {
-			assert.isFalse(specifiersOf(form).some(leavesContract), `false positive: ${form}`);
+		for (const form of ['import { Plan } from "@savvy-web/sdk/plan";', 'import { x } from "@savvy-web/silk-core";']) {
+			assert.isFalse(specifiersOf(form).some(reachesSdkRoot), `false positive: ${form}`);
 		}
 	});
 
-	it("src/contract imports only effect, @effected/schemastore, @effected/crypto and files inside src/contract", () => {
-		const sources = walk(join(repoRoot, "src", "contract"), (name) => name.endsWith(".ts"));
-		assert.isAbove(sources.length, 0, "found no contract sources to check");
-		const found = sources.flatMap((file) =>
+	it("src/ imports @savvy-web/sdk only through its plan subpath", () => {
+		const sources = walk(join(repoRoot, "src"), (name) => name.endsWith(".ts"));
+		const all = sources.flatMap((file) =>
 			specifiersOf(readFileSync(file, "utf8")).map((specifier) => ({ file, specifier })),
 		);
-		// Control: the scan reads real imports of both kinds.
-		assert.isTrue(found.some(({ specifier }) => specifier === "effect"));
-		assert.isTrue(found.some(({ specifier }) => specifier.startsWith("./")));
-		const offenders = found
-			.filter(({ specifier }) => leavesContract(specifier))
+		// Control: the scan finds the import this rule is about.
+		assert.isTrue(
+			all.some(({ specifier }) => specifier === "@savvy-web/sdk/plan"),
+			"the scan found no plan import in src/",
+		);
+		const offenders = all
+			.filter(({ specifier }) => reachesSdkRoot(specifier))
 			.map(({ file, specifier }) => `${file.slice(repoRoot.length)}: ${specifier}`);
 		assert.deepStrictEqual(offenders, []);
 	});
@@ -314,15 +290,15 @@ describe("contract purity", () => {
  * @remarks
  * Setup is meant to move to a shared package, and what it imports from the action goes with it. So the rule is
  * an allowlist over the RESOLVED path, not the spelling: the specifier is resolved against `src/setup/` and the
- * result must be inside `src/setup/` or `src/contract/`, or be exactly `operations/child-env` (the one module
+ * result must be inside `src/setup/`, or be exactly `operations/child-env` (the one module
  * setup shares with the operations). `./../bot/reporter.js` and
- * `../contract/../steps/setup.js` resolve to `src/bot/` and `src/steps/` and are refused. A specifier that is
+ * `./host/../../steps/setup.js` resolve to `src/bot/` and `src/steps/` and are refused. A specifier that is
  * not relative is a package, which the dependency-honesty test covers.
  */
 const leavesSetup = (specifier: string): boolean => {
 	if (!specifier.startsWith(".")) return false;
 	const resolved = posix.normalize(posix.join("src/setup", specifier)).replace(/\.(?:js|ts)$/u, "");
-	const inside = resolved.startsWith("src/setup/") || resolved.startsWith("src/contract/");
+	const inside = resolved.startsWith("src/setup/");
 	return !(inside || resolved === "src/operations/child-env");
 };
 
@@ -339,7 +315,9 @@ describe("setup confinement", () => {
 			// The module that held the spawn options before the kit's `ChildSpawn` did: gone, so no longer shared.
 			"../operations/spawn.js",
 			"./../bot/reporter.js",
-			"../contract/../steps/setup.js",
+			"./host/../../steps/setup.js",
+			// The contract is the package `@savvy-web/sdk/plan`, no longer a directory here.
+			"../contract/setup.js",
 			"./../../src/steps/setup.js",
 			"../state.js",
 			"../schema/inputs.js",
@@ -352,14 +330,14 @@ describe("setup confinement", () => {
 			"./error.js",
 			"effect",
 			"@effected/github-actions",
-			"../contract/setup.js",
+			"@savvy-web/sdk/plan",
 			"../operations/child-env.js",
 		]) {
 			assert.isFalse(leavesSetup(fine), fine);
 		}
 	});
 
-	it("src/setup imports only src/setup, src/contract and the one shared operations module", () => {
+	it("src/setup imports only src/setup and the one shared operations module", () => {
 		const sources = walk(join(repoRoot, "src", "setup"), (name) => name.endsWith(".ts"));
 		assert.isAbove(sources.length, 0, "found no setup sources to check");
 		const offenders: Array<string> = [];

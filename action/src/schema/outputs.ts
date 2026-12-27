@@ -1,7 +1,7 @@
 import type { ActionOutputError } from "@effected/github-actions";
 import { ActionOutputs } from "@effected/github-actions";
+import { RunResult } from "@savvy-web/sdk/plan";
 import { Effect } from "effect";
-import { RunResult } from "../contract/result.js";
 
 /**
  * The `action.yml` output names, verbatim, as a const tuple.

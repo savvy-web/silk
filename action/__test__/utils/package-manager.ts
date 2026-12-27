@@ -21,9 +21,9 @@ import {
 	ToolInstaller,
 } from "@effected/github-actions";
 import type { PackageManagerPin } from "@effected/npm";
+import type { PackageManagerName } from "@savvy-web/sdk/plan";
 import type { Layer } from "effect";
 import { Effect, FileSystem } from "effect";
-import type { PackageManagerName } from "../../src/contract/setup.js";
 
 /** A manager the kit would have installed: where it is and how to run it. */
 export interface StagedManager {

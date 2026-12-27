@@ -70,7 +70,7 @@
  * something else or nothing. The state keeps the plain directory (the empty-store check reads it); `restore` and
  * `save` both escape it, because the entry's version is a digest of the path list and the two must agree.
  *
- * Imports only from `src/setup/` and `src/contract/`.
+ * Imports only from `src/setup/` and packages.
  *
  * @module setup/dependency-cache
  */
@@ -78,8 +78,8 @@
 import type { ActionCacheError } from "@effected/github-actions";
 import { ActionCache, CacheKey } from "@effected/github-actions";
 import { PackageManagerCache, PackageManagerLockfile } from "@effected/npm";
+import type { PackageManagerName, PlanCache } from "@savvy-web/sdk/plan";
 import { Context, Duration, Effect, FileSystem, Layer, Option, Path, Result, Schema } from "effect";
-import type { PackageManagerName, PlanCache } from "../contract/setup.js";
 import type { Host } from "./host.js";
 import type { InstalledPackageManager } from "./package-manager.js";
 

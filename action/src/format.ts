@@ -15,10 +15,9 @@
  */
 
 import { CommandNeutralizer, GitHubMarkdown } from "@effected/github-actions";
+import type { IssuePath, OperationResult, PathSegment, PublishOutcome, RunResult } from "@savvy-web/sdk/plan";
+import { MAX_CHANGED_PATHS, MAX_CHANGES_BYTES } from "@savvy-web/sdk/plan";
 import { Duration, Option } from "effect";
-import { MAX_CHANGED_PATHS, MAX_CHANGES_BYTES } from "./contract/changes.js";
-import type { IssuePath, PathSegment } from "./contract/plan.js";
-import type { OperationResult, PublishOutcome, RunResult } from "./contract/result.js";
 import type { Inputs } from "./schema/inputs.js";
 import type { CacheProblem, CacheRestored, CacheSaved } from "./setup/dependency-cache.js";
 import { RESTORE_DEADLINE, SAVE_DEADLINE } from "./setup/dependency-cache.js";

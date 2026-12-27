@@ -54,11 +54,11 @@
 
 import type { ToolInstallerError } from "@effected/github-actions";
 import { ToolInstaller } from "@effected/github-actions";
+import type { BatsLibraryName, SetupBats } from "@savvy-web/sdk/plan";
+import { BATS_LIBRARIES } from "@savvy-web/sdk/plan";
 import type { Option } from "effect";
 import { Effect, FileSystem, Path } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
-import type { BatsLibraryName, SetupBats } from "../contract/setup.js";
-import { BATS_LIBRARIES } from "../contract/setup.js";
 import type { SetupError } from "./error.js";
 import { toolsFailed as failed } from "./error.js";
 import type { Host } from "./host.js";

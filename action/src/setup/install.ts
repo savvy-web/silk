@@ -35,17 +35,17 @@
  * **What a failure says.** Fixed text, the command line from the table and the exit code or signal, or that it could not be run. Never
  * the child's output, and no path.
  *
- * Imports from `src/setup/`, `src/contract/` and `operations/child-env.ts` only (a structure
+ * Imports from `src/setup/`, packages and `operations/child-env.ts` only (a structure
  * test enforces the allowlist), so these move together.
  *
  * @module setup/install
  */
 
 import { PackageManagerCache, PackageManagerPin } from "@effected/npm";
+import type { PackageManagerName, SetupInstall } from "@savvy-web/sdk/plan";
 import type { Duration, FileSystem } from "effect";
 import { Effect, Option, Path, Result } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import type { PackageManagerName, SetupInstall } from "../contract/setup.js";
 import { isolatedChild } from "../operations/child-env.js";
 import { SetupError } from "./error.js";
 import type { InstalledPackageManager } from "./package-manager.js";

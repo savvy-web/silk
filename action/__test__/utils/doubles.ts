@@ -13,11 +13,10 @@
  */
 
 import { ActionOutputs, ActionState } from "@effected/github-actions";
+import type { Plan, PlanEvent } from "@savvy-web/sdk/plan";
 import { Effect, Layer, Logger, Option, References, Schema } from "effect";
 import { PlanSource, PlanSourceError } from "../../src/bot/plan-source.js";
 import { Reporter } from "../../src/bot/reporter.js";
-import type { PlanEvent } from "../../src/contract/event.js";
-import type { Plan } from "../../src/contract/plan.js";
 
 /**
  * One captured log line.

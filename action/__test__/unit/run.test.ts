@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
+import { OperationResult, PhaseResult } from "@savvy-web/sdk/plan";
 import { Cause, Duration, Effect, Exit, Fiber, Result } from "effect";
 import { TestClock } from "effect/testing";
-import { OperationResult, PhaseResult } from "../../src/contract/result.js";
 import type { RunState } from "../../src/run.js";
 import { emptyRun, timedPhase, toResult, withPhase } from "../../src/run.js";
 

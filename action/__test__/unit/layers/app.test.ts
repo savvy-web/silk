@@ -12,13 +12,13 @@ import type {
 } from "@effected/github-actions";
 import { ActionEnvironment, ActionInput, ActionLogger, PackageManagerInstaller } from "@effected/github-actions";
 import type { NpmRegistry } from "@effected/npm";
+import { PlanIdentity } from "@savvy-web/sdk/plan";
 import type { Effect } from "effect";
 import { Cause, Exit, FileSystem, Effect as Fx, Layer, Option } from "effect";
 import type { HttpClient } from "effect/http";
 import type { PlanSource } from "../../../src/bot/plan-source.js";
 import { PlanSourceError } from "../../../src/bot/plan-source.js";
 import type { Reporter } from "../../../src/bot/reporter.js";
-import { PlanIdentity } from "../../../src/contract/identity.js";
 import { makeAppLayer } from "../../../src/layers/app.js";
 import type { checkoutLayer } from "../../../src/layers/checkout.js";
 import type { dependencyCacheLayer } from "../../../src/layers/dependency-cache.js";

@@ -16,11 +16,10 @@
  * @module run
  */
 
+import type { OperationResult } from "@savvy-web/sdk/plan";
+import { ActionIdentity, PhaseResult, RunResult } from "@savvy-web/sdk/plan";
 import type { Result } from "effect";
 import { Duration, Effect } from "effect";
-import { ActionIdentity } from "./contract/identity.js";
-import type { OperationResult } from "./contract/result.js";
-import { PhaseResult, RunResult } from "./contract/result.js";
 
 /** What a run has done so far. */
 export interface RunState {

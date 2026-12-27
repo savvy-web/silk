@@ -47,8 +47,8 @@
  */
 
 import { ToolInstaller } from "@effected/github-actions";
+import type { SetupDownload } from "@savvy-web/sdk/plan";
 import { Effect } from "effect";
-import type { SetupDownload } from "../contract/setup.js";
 import type { SetupError } from "./error.js";
 import { toolsFailed as failed } from "./error.js";
 import type { Host } from "./host.js";

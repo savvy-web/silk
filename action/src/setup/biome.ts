@@ -43,10 +43,10 @@
 
 import { ToolInstaller } from "@effected/github-actions";
 import { Jsonc } from "@effected/jsonc";
+import type { SetupBiome } from "@savvy-web/sdk/plan";
+import { BIOME_MAJOR_FLOOR, EXACT_VERSION } from "@savvy-web/sdk/plan";
 import { Effect, FileSystem, Option, Path, Predicate, Stream } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
-import type { SetupBiome } from "../contract/setup.js";
-import { BIOME_MAJOR_FLOOR, EXACT_VERSION } from "../contract/setup.js";
 import type { SetupError } from "./error.js";
 import { toolsFailed as failed } from "./error.js";
 import type { Host } from "./host.js";

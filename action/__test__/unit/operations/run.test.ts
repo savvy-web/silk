@@ -2,9 +2,9 @@ import { chmodSync, closeSync, existsSync, openSync, readdirSync } from "node:fs
 import { fileURLToPath } from "node:url";
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
+import { RunOperation } from "@savvy-web/sdk/plan";
 import { Clock, Effect, FileSystem, Logger, Option, References } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { RunOperation } from "../../../src/contract/plan.js";
 import type { OperationContext } from "../../../src/operations/run.js";
 import { runOperation } from "../../../src/operations/run.js";
 import { expectShared, recording } from "../../utils/spawner.js";
@@ -573,7 +573,7 @@ registerHooks({
 const { writeFileSync } = await import("node:fs");
 const { NodeServices } = await import("@effect/platform-node");
 const { Effect, Logger } = await import("effect");
-const { RunOperation } = await import("./src/contract/plan.js");
+const { RunOperation } = await import("@savvy-web/sdk/plan");
 const { runOperation } = await import("./src/operations/run.js");
 const input = JSON.parse(process.env.SILK_DRIVER_INPUT);
 const result = await Effect.runPromise(

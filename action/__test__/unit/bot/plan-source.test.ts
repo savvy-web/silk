@@ -1,13 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
 import { ActionsOidc } from "@effected/github";
 import { ActionEnvironment, OidcTokenError, OidcTokenIssuer, TestOidcRunner } from "@effected/github-actions";
+import { PLAN_SCHEMA_IDS, Plan, PlanIdentity, decodePlan } from "@savvy-web/sdk/plan";
 import type { Duration } from "effect";
 import { Effect, Fiber, Layer, Redacted } from "effect";
 import { SecureRandom, Signature } from "effect/crypto";
 import { TestClock } from "effect/testing";
 import { PlanSource, PlanSourceError } from "../../../src/bot/plan-source.js";
-import { PLAN_SCHEMA_IDS, PlanIdentity } from "../../../src/contract/identity.js";
-import { Plan, decodePlan } from "../../../src/contract/plan.js";
 import type { Answer, SentRequest } from "../../utils/bot.js";
 import { ISSUED, fakeBot, okJson, recordingIssuer, status } from "../../utils/bot.js";
 import { planSourceLayer } from "../../utils/doubles.js";

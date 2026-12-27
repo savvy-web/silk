@@ -1,11 +1,11 @@
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import { ActionCache, ActionEnvironment, TestActionCacheService, ToolInstaller } from "@effected/github-actions";
+import { PlanCache, SetupBuild } from "@savvy-web/sdk/plan";
 import type { Context, Scope } from "effect";
 import { Cause, Duration, Effect, Exit, Fiber, FileSystem, Layer, Option, Result } from "effect";
 import { FetchHttpClient } from "effect/http";
 import type { ChildProcess } from "effect/process";
-import { PlanCache, SetupBuild } from "../../../src/contract/setup.js";
 import { BuildCache } from "../../../src/setup/build-cache.js";
 import type { BuiltTool } from "../../../src/setup/build-tool.js";
 import { buildEnvironment, buildRoot, buildToolName, installBuild } from "../../../src/setup/build-tool.js";

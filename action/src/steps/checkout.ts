@@ -50,10 +50,10 @@
 
 import type { CheckoutFailure, CheckoutFailureKind, CheckoutOptions } from "@effected/github-actions";
 import { Checkout, CheckoutAuth, CheckoutRef } from "@effected/github-actions";
+import type { PlanCheckout } from "@savvy-web/sdk/plan";
+import { DEFAULT_CHECKOUT_DEPTH } from "@savvy-web/sdk/plan";
 import type { Redacted } from "effect";
 import { Data, Effect, Option } from "effect";
-import type { PlanCheckout } from "../contract/plan.js";
-import { DEFAULT_CHECKOUT_DEPTH } from "../contract/plan.js";
 
 /**
  * Raised when the checkout cannot land on the plan's commit.

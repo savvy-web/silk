@@ -18,8 +18,8 @@ import {
 	CheckoutUnqualifiedRefPinError,
 	CheckoutUnsafePullRequestError,
 } from "@effected/github-actions";
+import { PlanCheckout } from "@savvy-web/sdk/plan";
 import { Effect, Option, PlatformError, Redacted } from "effect";
-import { PlanCheckout } from "../../../src/contract/plan.js";
 import type { CheckoutStepError } from "../../../src/steps/checkout.js";
 import { runCheckout, toCheckoutOptions } from "../../../src/steps/checkout.js";
 

@@ -40,12 +40,10 @@
  */
 
 import { ChildEnv } from "@effected/github-actions";
+import type { ChangedFile, PackageOutcome, RunResult } from "@savvy-web/sdk/plan";
+import { ChangesDocument, ChangesIdentity, MAX_CHANGED_PATHS, MAX_CHANGES_BYTES } from "@savvy-web/sdk/plan";
 import { Array as Arr, Data, Effect, FileSystem, Path, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import type { ChangedFile } from "../contract/changes.js";
-import { ChangesDocument, MAX_CHANGED_PATHS, MAX_CHANGES_BYTES } from "../contract/changes.js";
-import { ChangesIdentity } from "../contract/identity.js";
-import type { PackageOutcome, RunResult } from "../contract/result.js";
 import type { ArtifactRefusal } from "../format.js";
 import { formatArtifactRefusal, formatGitFailed } from "../format.js";
 import { platformOf } from "../operations/child-env.js";

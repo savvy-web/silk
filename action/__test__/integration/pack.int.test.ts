@@ -9,9 +9,9 @@ import { NodeServices } from "@effect/platform-node";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
 import { NpmRegistry } from "@effected/npm";
+import { PackagesSource } from "@savvy-web/sdk/plan";
 import { Effect, FileSystem, Layer } from "effect";
 import { packPackages } from "../../src/artifacts/packages.js";
-import { PackagesSource } from "../../src/contract/plan.js";
 import { recordingManagerInstaller } from "../utils/package-manager.js";
 import { HOST, NPM, RUNNER_OS, writeBuild } from "../utils/packing.js";
 

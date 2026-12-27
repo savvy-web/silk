@@ -12,9 +12,7 @@ import {
 	ToolInstallerError,
 } from "@effected/github-actions";
 import { RuntimeDistribution } from "@effected/runtimes/distribution";
-import { Cause, Effect, Exit, FileSystem, Layer, Option, Result, Schema } from "effect";
-import type { RunResult } from "../../../src/contract/result.js";
-import type { SetupTool } from "../../../src/contract/setup.js";
+import type { RunResult, SetupTool } from "@savvy-web/sdk/plan";
 import {
 	PlanCache,
 	PlanSetup,
@@ -28,7 +26,8 @@ import {
 	SetupInstall,
 	SetupPackageManager,
 	SetupRuntime,
-} from "../../../src/contract/setup.js";
+} from "@savvy-web/sdk/plan";
+import { Cause, Effect, Exit, FileSystem, Layer, Option, Result, Schema } from "effect";
 import type { BuildRequest, BuildRestored } from "../../../src/setup/build-cache.js";
 import { BuildCache } from "../../../src/setup/build-cache.js";
 import type { CacheRequest, CacheRestored } from "../../../src/setup/dependency-cache.js";

@@ -70,10 +70,10 @@
 import type { RunCollectError } from "@effected/commands";
 import { OutputVeil, Run } from "@effected/commands";
 import { ChildEnv } from "@effected/github-actions";
+import { EXACT_VERSION } from "@savvy-web/sdk/plan";
 import { Duration, Effect, Option } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import { ChildProcess } from "effect/process";
-import { EXACT_VERSION } from "../contract/setup.js";
 import type { Host } from "./host.js";
 
 /** The most a version probe's stdout may hold, in bytes. The longest real report (Deno's) is about 120. */

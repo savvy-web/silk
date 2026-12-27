@@ -40,11 +40,11 @@
  * @module operations/run
  */
 
+import type { RunOperation } from "@savvy-web/sdk/plan";
+import { OperationResult } from "@savvy-web/sdk/plan";
 import type { FileSystem, Redacted } from "effect";
 import { Cause, Duration, Effect, Option, Path } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import type { RunOperation } from "../contract/plan.js";
-import { OperationResult } from "../contract/result.js";
 import { formatCommandLine, formatTokenMissing } from "../format.js";
 import { isolatedChild, mergeCommandEnvironment, platformOf, withJobToken } from "./child-env.js";
 

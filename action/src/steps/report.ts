@@ -15,10 +15,9 @@
  */
 
 import { ActionOutputs } from "@effected/github-actions";
+import type { Plan, RunResult } from "@savvy-web/sdk/plan";
 import { Data, Effect } from "effect";
 import { Reporter } from "../bot/reporter.js";
-import type { Plan } from "../contract/plan.js";
-import type { RunResult } from "../contract/result.js";
 import type { PlanFailure } from "../format.js";
 import { buildPlanFailedSummary, buildRunSummary, formatSummaryDegraded } from "../format.js";
 

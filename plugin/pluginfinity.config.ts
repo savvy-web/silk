@@ -6,7 +6,7 @@ import { defineConfig } from "pluginfinity";
  * The plugin name, the `savvy-mcp` MCP server key and the `biome` LSP key are
  * load-bearing: Claude Code names this plugin's MCP tools
  * `mcp__plugin_silk_savvy-mcp__<tool>`, and skills, agents and hooks spell
- * them that way.
+ * them that way. Users' permission rules name the `savvy-api` key the same way.
  */
 /**
  * The GitKraken and GitHub MCP servers, as the user configured them
@@ -16,6 +16,13 @@ import { defineConfig } from "pluginfinity";
  * must stay a superset of.
  */
 const MCP_GIT_HOSTS = "mcp__(plugin_.+_)?(gk|gitkraken|GitKraken)__.*|mcp__(plugin_.+_)?github(-[^_].*)?__.*";
+
+/** The MCP server of the Savvy Web API: on production, on staging, and on a gateway run on this machine. */
+const SAVVY_API_MCP = {
+	production: "https://api.savvyweb.systems/v1/mcp",
+	staging: "https://staging-api.savvyweb.systems/v1/mcp",
+	local: "http://localhost:8787/v1/mcp",
+};
 
 interface ToolHook {
 	matcher: string;
@@ -225,7 +232,25 @@ export default defineConfig({
 			command: 'node "${PLUGIN_ROOT}/monitors/gitmodules-drift.mjs"',
 		},
 	},
-	claude: true,
+	// The Savvy Web API's MCP server, for Claude Code only: its sign-in has not been tried in Copilot. The setting's
+	// value is the whole address, because a setting can supply an address but not choose between two. A list of choices
+	// needs Claude Code 2.1.271 or newer: an older one cannot load the plugin.
+	claude: {
+		userConfig: {
+			api: {
+				type: "string",
+				title: "Savvy Web API",
+				description:
+					"Which Savvy Web API the savvy-api MCP server uses: production, staging, or a gateway on this machine. Each has its own sign-in.",
+				default: SAVVY_API_MCP.production,
+				options: [SAVVY_API_MCP.production, SAVVY_API_MCP.staging, SAVVY_API_MCP.local],
+			},
+		},
+		mcpServers: {
+			// biome-ignore lint/suspicious/noTemplateCurlyInString: Claude Code placeholder
+			"savvy-api": { type: "http", url: "${user_config.api}" },
+		},
+	},
 	// Copilot's hooks file has no `if`. Built from the base entries it would get
 	// one entry per rule and run each prefiltered script once per rule on every
 	// matcher hit, so these two events are listed for it unsplit.

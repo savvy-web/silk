@@ -1,5 +1,26 @@
 # @savvy-web/silk-core
 
+## 6.3.0
+
+### Bug Fixes
+
+- A long link in the last paragraph of a commit message no longer fails the commit rules. A line that holds a URL is not measured against the footer's length limit, and a link on a line of its own is no longer read as a footer.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/git | dependency | updated | 0.50.1 | 0.51.0 |
+| @effected/github-references | dependency | updated | 0.16.0 | 0.17.0 |
+| @effected/package-json | dependency | updated | 0.37.0 | 0.38.0 |
+| @effected/yaml | dependency | updated | 0.35.0 | 0.36.0 |
+| @effected/templates | peerDependency | updated | ^0.24.0 | ^0.25.0 |
+| @effected/workspaces | peerDependency | updated | ^0.53.0 | ^0.54.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
 ## 6.2.0
 
 ### Features

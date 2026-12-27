@@ -39,6 +39,7 @@
 		"prepare": "husky",
 		"schema:check": "pnpm --filter @savvy-web/silk-action run schema:check",
 		"test": "vitest run",
+		"test:bats": "pnpm run test:hooks",
 		"test:coverage": "vitest run --coverage",
 		"test:hooks": "NODE_OPTIONS= bash plugin/__test__/run-tests.sh",
 		"test:watch": "vitest --watch",

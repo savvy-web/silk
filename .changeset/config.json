@@ -7,7 +7,7 @@
 		{
 			"packages": {
 				"@savvy-web/ai-plugins": {
-					"additionalScopes": [".github/workflows/hook-tests.yml", ".github/plugin/**"],
+					"additionalScopes": [".github/plugin/**"],
 					"versionFiles": [
 						{
 							"glob": "plugin/builds/claude/.claude-plugin/plugin.json",

@@ -54,7 +54,12 @@ echo "==> bats"
 # No stdin redirect: hooks get their fixture from run_hook, scripts get
 # /dev/null from run_script, and no stub drains stdin, so the suite also passes
 # with an inherited terminal or an open pipe on stdin.
-bats "${TESTS_DIR}"/*.bats
+# bats runs tests side by side through GNU parallel (moreutils has another `parallel`); without it, one at a time.
+if parallel --version 2>/dev/null | grep -q '^GNU parallel'; then
+	bats --jobs "$(getconf _NPROCESSORS_ONLN)" "${TESTS_DIR}"/*.bats
+else
+	bats "${TESTS_DIR}"/*.bats
+fi
 
 echo "==> pluginfinity build --check"
 $PF build --check >/dev/null

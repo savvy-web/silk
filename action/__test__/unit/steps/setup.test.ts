@@ -698,6 +698,7 @@ describe("runSetup", () => {
 								new DependencyCacheState({
 									paths: [store],
 									key,
+									restoreKeys: [],
 									exact: outcome === "exact",
 									installed: false,
 								}),
@@ -2182,7 +2183,9 @@ describe("runSetup", () => {
 						buildCache: cache.layer,
 						restore: () => ({
 							outcome: "miss",
-							state: Option.some(new DependencyCacheState({ paths: [store], key, exact: false, installed: false })),
+							state: Option.some(
+								new DependencyCacheState({ paths: [store], key, restoreKeys: [], exact: false, installed: false }),
+							),
 							matched: Option.none(),
 							problem: Option.none(),
 						}),

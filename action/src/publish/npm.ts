@@ -7,8 +7,10 @@
  * refuses one. Provenance is what the plan's target says: the kit passes `--provenance` for npm's own registry alone, and a
  * target without it gets `--provenance=false`, because trusted publishing otherwise turns it on by itself.
  *
- * A failure is an answer: npm's text is for the log, and whether it said the version is already there is the one thing
- * read from it.
+ * A failure is an answer: npm's text is for a person, and whether it said the version is already there is the one thing
+ * read from it. The text is what npm printed (`PublishError.output`); when npm was killed or never ran there is none,
+ * and `messageWithOutput()` answers the failure with what the command error caught. It is not redacted beyond the
+ * runner's masks, so a caller prints it and never logs it through Effect, whose entries a span records.
  *
  * @module publish/npm
  */
@@ -64,7 +66,7 @@ export const publishTarball = (
 			Effect.match({
 				onSuccess: (): NpmAnswer => ({ _tag: "Published" }),
 				onFailure: (error): NpmAnswer => {
-					const output = error.output ?? error.message;
+					const output = error.output ?? error.messageWithOutput();
 					return { _tag: "Refused", alreadyPublished: ALREADY_PUBLISHED.test(output), output };
 				},
 			}),

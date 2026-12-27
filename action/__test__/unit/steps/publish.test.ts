@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, Fiber, Result } from "effect";
-import { TestClock } from "effect/testing";
+import { TestClock, TestConsole } from "effect/testing";
 import {
 	AUDIENCE,
 	IDENTITY_TOKEN,
@@ -321,10 +321,14 @@ describe("several packages", () => {
 		}),
 	);
 
-	it.effect("puts npm's error text in the log and in no event and no outcome", () =>
+	// One warning annotation for a person. Effect's logger never sees the text, so no span records it.
+	it.effect("prints npm's error text past the logger, and puts it in no event and no outcome", () =>
 		Effect.gen(function* () {
 			const done = yield* run(one(), { npm: { [FILE]: { stderr: `${NPM_TEXT}\n` } } });
-			assert.isTrue(done.lines.some((entry) => entry.message.includes(NPM_TEXT)));
+			const printed = (yield* TestConsole.logLines).map(String).filter((text) => text.includes(NPM_TEXT));
+			assert.strictEqual(printed.length, 1);
+			assert.match(printed[0] ?? "", /^::warning::npm could not publish okfit to /u);
+			assert.isFalse(done.lines.some((entry) => entry.message.includes(NPM_TEXT)));
 			assert.notInclude(JSON.stringify(done.events), "distinctive");
 			assert.notInclude(JSON.stringify(done.outcomes), "distinctive");
 		}),

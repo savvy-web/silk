@@ -22,9 +22,17 @@
  * the write namespace's first, then each other read namespace's, in the plan's order. With `nolock` an exact
  * hit never saves again, which is accepted: a workspace with no lockfile has nothing stable to cache.
  *
- * **Save without restoring.** A plan's `cache.restore: false` answers `off` once the key is made: the backend is
- * asked for nothing, not even a lookup, and the state is the one a miss leaves, so `post` saves the store the install
- * filled. A lockfile that cannot be read is the same problem as on any restore.
+ * **Save without restoring.** A plan's `cache.restore: false` answers `off` once the key is made: the restore asks
+ * the backend for nothing, not even a lookup, and the state is the one a miss leaves, so `post` saves the store the
+ * install filled. A lockfile that cannot be read is the same problem as on any restore.
+ *
+ * **The save is given the restore's ladder.** The kit's `save` looks the key up first and answers `exists` without
+ * packing, and that lookup reaches the default branch's entries (on a pull request, the base branch's too). A scope is
+ * searched with every key before the next scope, so with the restore keys a ref that holds an older store of its own
+ * is answered by that store and saves the newer one, though another scope already holds the same key; with the key
+ * alone it would be told `exists` there, save nothing and restore its older store for ever. So the state carries the
+ * restore keys beside the key. What may be written where is the service's ref scoping and the plan's `write`, and
+ * the lookup changes neither.
  *
  * A restore key is a prefix match, so no part of the identity may be a prefix of another's: the key's
  * separator is `-`, so a segment that holds one is written with the kit's `CacheKey.encodeSegment` (`-` is `%2D`,
@@ -55,10 +63,12 @@
  * names the key is local file reading and runs outside the bound. A problem is a closed set (an operation and a
  * reason, and the HTTP status when the backend gave one): nothing the backend said is carried.
  *
- * **Paths.** The store directory is handed to the kit through `ActionCache.literalPath`: the kit reads every
- * path as a glob, an absolute one too, so a home directory with `[` or `*` in its name would match something else
- * or nothing. The state keeps the plain directory (the empty-store check reads it); `restore` and `save` both
- * escape it, because the entry's version is a digest of the path list and the two must agree.
+ * **Paths.** The store directory is under `HOME`, outside the workspace, and the kit records an entry's files
+ * relative to the workspace (as `actions/cache` does), so an entry lands where it was saved from on a runner whose
+ * workspace is at the same depth. The directory is handed to the kit through `ActionCache.literalPath`: the kit
+ * reads every path as a glob, an absolute one too, so a home directory with `[` or `*` in its name would match
+ * something else or nothing. The state keeps the plain directory (the empty-store check reads it); `restore` and
+ * `save` both escape it, because the entry's version is a digest of the path list and the two must agree.
  *
  * Imports only from `src/setup/` and `src/contract/`.
  *
@@ -180,7 +190,8 @@ export const isOwnState = (saved: DependencyCacheState, host: Host, home: string
  *
  * @remarks
  * Only a plan with a `write` namespace has one. Its encoded form is plain JSON, because it crosses `GITHUB_STATE`
- * as text. `paths` are plain directories (the kit is given them escaped, at the call). `exact` is the kit's own
+ * as text. `paths` are plain directories (the kit is given them escaped, at the call). `restoreKeys` is the restore's
+ * ladder, which `save` hands the kit for its lookup (see the module doc). `exact` is the kit's own
  * word that the restore found the primary key itself, and is all `save` needs to know about how it went.
  * `installed` is false until the install has succeeded, so a run that
  * failed or was cancelled before it saves nothing.
@@ -188,6 +199,7 @@ export const isOwnState = (saved: DependencyCacheState, host: Host, home: string
 export class DependencyCacheState extends Schema.Class<DependencyCacheState>("DependencyCacheState")({
 	paths: Schema.Array(Schema.String),
 	key: Schema.String,
+	restoreKeys: Schema.Array(Schema.String),
 	exact: Schema.Boolean,
 	installed: Schema.Boolean,
 }) {}
@@ -339,15 +351,18 @@ export class DependencyCache extends Context.Service<DependencyCache, Dependency
 							});
 							const primary = storeKey(identityOf(primaryNamespace), generation);
 							const paths = [request.store];
+							const restoreKeys = namespaces.map((namespace) => storeRung(identityOf(namespace)));
 							const stateFor = (exact: boolean): Option.Option<DependencyCacheState> =>
 								write === undefined
 									? Option.none()
-									: Option.some(new DependencyCacheState({ paths, key: primary, exact, installed: false }));
+									: Option.some(
+											new DependencyCacheState({ paths, key: primary, restoreKeys, exact, installed: false }),
+										);
 							// Save only: the backend is asked for nothing, and `post` still has what it saves from.
 							if (request.cache.restore === false) return { ...OFF, state: stateFor(false) };
 							const answer = yield* Effect.result(
 								cache.restore(paths.map(ActionCache.literalPath), primary, {
-									restoreKeys: namespaces.map((namespace) => storeRung(identityOf(namespace))),
+									restoreKeys,
 									timeout: RESTORE_DEADLINE,
 								}),
 							);
@@ -378,7 +393,10 @@ export class DependencyCache extends Context.Service<DependencyCache, Dependency
 							if (holdings.every((names) => names.length === 0))
 								return { _tag: "Skipped", reason: "emptyStore" } as const;
 							return yield* cache
-								.save(saved.paths.map(ActionCache.literalPath), saved.key, { timeout: SAVE_DEADLINE })
+								.save(saved.paths.map(ActionCache.literalPath), saved.key, {
+									restoreKeys: saved.restoreKeys,
+									timeout: SAVE_DEADLINE,
+								})
 								.pipe(
 									Effect.map((result) => ({ _tag: "Saved", key: saved.key, result }) as const),
 									Effect.catch((error) =>

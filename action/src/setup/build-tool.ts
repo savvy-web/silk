@@ -227,6 +227,7 @@ const restoreProblem = (label: string, problem: CacheProblem): string => {
 		case "keyTooLong":
 			return `Build tool ${label}: could not make its cache key (${problem.reason}), so the cache is not used for it. It is built instead.`;
 		case "lockfile":
+		case "invalidKey":
 		case "unreachable":
 		case "refused":
 		case "archiveFailed":
@@ -245,6 +246,7 @@ const saveProblem = (label: string, problem: CacheProblem): string => {
 		case "keyTooLong":
 		case "lockfile":
 		case "misconfigured":
+		case "invalidKey":
 		case "unreachable":
 		case "refused":
 		case "archiveFailed":

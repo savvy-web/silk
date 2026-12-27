@@ -13,6 +13,7 @@ import { SetupError } from "../../../src/setup/error.js";
 import type { Host } from "../../../src/setup/host.js";
 import type { LogLine } from "../../utils/doubles.js";
 import { captureLogger } from "../../utils/doubles.js";
+import { runnerPath } from "../../utils/runner-path.js";
 import { capturingOutput, expectShared, optionsOf, recording } from "../../utils/spawner.js";
 
 /**
@@ -883,7 +884,12 @@ const kitCache = (a: Arranged) =>
 			Layer.provide(
 				ActionCache.layer.pipe(
 					Layer.provide(
-						Layer.mergeAll(ActionEnvironment.layerTest(service.env), service.httpClient, NodeServices.layer),
+						// `tar` runs with the workspace as its root, so it has to exist; the tool cache is outside it, as on a runner.
+						Layer.mergeAll(
+							ActionEnvironment.layerTest({ ...service.env, ...runnerPath, GITHUB_WORKSPACE: a.workspace }),
+							service.httpClient,
+							NodeServices.layer,
+						),
 					),
 				),
 			),

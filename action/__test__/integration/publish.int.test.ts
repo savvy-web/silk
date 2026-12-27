@@ -16,6 +16,7 @@ import { ActionEnvironment, ActionOutputs, OidcTokenIssuer, ToolInstaller } from
 import { NpmRegistry } from "@effected/npm";
 import { Effect, FileSystem, Layer, Option, Redacted } from "effect";
 import { FetchHttpClient } from "effect/http";
+import { TestConsole } from "effect/testing";
 import { packPackages } from "../../src/artifacts/packages.js";
 import { Reporter } from "../../src/bot/reporter.js";
 import type { PlanEvent } from "../../src/contract/event.js";
@@ -156,7 +157,7 @@ exec '${BIN}/npm' "$@"
 			github.artifact(release.zip);
 			const lines: Array<LogLine> = [];
 			const masked: Array<string> = [];
-			const outcomes = yield* runPublish(release.publish, {
+			const { outcomes, printed } = yield* runPublish(release.publish, {
 				tempDirectory: root,
 				environment: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: root },
 				os: RUNNER_OS,
@@ -165,6 +166,10 @@ exec '${BIN}/npm' "$@"
 				identityRegistries: options.identities ?? new Map(),
 				npmrc: options.npmrc ?? credentials,
 			}).pipe(
+				// What npm said is written to the console, past the logger.
+				Effect.flatMap((outcomes) =>
+					Effect.map(TestConsole.logLines, (written) => ({ outcomes, printed: written.map(String) })),
+				),
 				Effect.provide(
 					Layer.mergeAll(
 						ToolInstaller.layer,
@@ -172,6 +177,7 @@ exec '${BIN}/npm' "$@"
 						OidcTokenIssuer.layerUnmasked,
 						Layer.succeed(Reporter, { emit: options.emit ?? (() => Effect.void) }),
 						captureLogger(lines),
+						TestConsole.layer,
 					).pipe(
 						Layer.provideMerge(
 							ActionOutputs.layerTest({
@@ -197,6 +203,7 @@ exec '${BIN}/npm' "$@"
 			return {
 				outcomes: outcomes.map((outcome) => line({ ...outcome, registry: NPMJS })),
 				lines,
+				printed,
 				masked,
 			};
 		});
@@ -305,7 +312,7 @@ describe("publishing to a real registry", () => {
 
 					const lower = yield* world.publish(yield* only("1.0.0"));
 					assert.deepStrictEqual(lower.outcomes, [`${EXTRA} failed refused`]);
-					assert.include(lower.lines.map((each) => each.message).join("\n"), 'Cannot implicitly apply the "latest"');
+					assert.include(lower.printed.join("\n"), 'Cannot implicitly apply the "latest"');
 					assert.deepStrictEqual(yield* world.registry.listed(EXTRA), { versions: ["1.1.0"], latest: "1.1.0" });
 				}),
 			).pipe(Effect.provide(platform)),

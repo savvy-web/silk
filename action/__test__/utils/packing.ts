@@ -8,7 +8,8 @@
  * The fake `npm` answers `--version` with the version asked for and `pack --json <dir> --pack-destination <out>` with a
  * tarball whose bytes are the manifest's, and records what it was run with: its arguments, its directory and what that
  * held, the user and global configuration it was given, and a few variables. A file named `PACK-FAILS` in the packed
- * directory makes it fail, and a `PACK-SIZE` file sets the tarball's size.
+ * directory makes it fail, a `PACK-KILLED` file has it killed after it printed the same, and a `PACK-SIZE` file sets the
+ * tarball's size.
  */
 
 import { dirname } from "node:path";
@@ -56,6 +57,10 @@ fs.appendFileSync(${JSON.stringify(record)}, JSON.stringify({
 }) + "\\n");
 const directory = argv[2], out = argv[argv.indexOf("--pack-destination") + 1];
 if (fs.existsSync(path.join(directory, "PACK-FAILS"))) { console.error(${JSON.stringify(NPM_ERROR)}); process.exit(1); }
+if (fs.existsSync(path.join(directory, "PACK-KILLED"))) {
+	fs.writeSync(2, ${JSON.stringify(NPM_ERROR)} + "\\n");
+	process.kill(process.pid, "SIGKILL");
+}
 const manifest = JSON.parse(fs.readFileSync(path.join(directory, "package.json"), "utf8"));
 const filename = manifest.name.replace("@", "").replace("/", "-") + "-" + manifest.version + ".tgz";
 const target = path.join(out, filename);

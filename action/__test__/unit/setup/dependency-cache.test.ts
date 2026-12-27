@@ -2,10 +2,16 @@ import { createHash } from "node:crypto";
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
 import type { ActionCacheHit, ActionCacheOptions } from "@effected/github-actions";
-import { ActionCache, ActionCacheError, CacheKey } from "@effected/github-actions";
+import {
+	ActionCache,
+	ActionCacheError,
+	ActionEnvironment,
+	CacheKey,
+	TestActionCacheService,
+} from "@effected/github-actions";
 import type { Context, Scope } from "effect";
 import { Duration, Effect, FileSystem, Layer, Option } from "effect";
-import { PlanCache } from "../../../src/contract/setup.js";
+import { MAX_READ_NAMESPACES, PlanCache } from "../../../src/contract/setup.js";
 import type { CacheRequest } from "../../../src/setup/dependency-cache.js";
 import {
 	DependencyCache,
@@ -17,6 +23,7 @@ import {
 	storeKey,
 	storeRung,
 } from "../../../src/setup/dependency-cache.js";
+import { hasZstd, runnerPath } from "../../utils/runner-path.js";
 
 const linux = { platform: "linux", arch: "x64" } as const;
 
@@ -34,6 +41,7 @@ interface RestoreCall {
 interface SaveCall {
 	readonly paths: ReadonlyArray<string>;
 	readonly key: string;
+	readonly restoreKeys: ReadonlyArray<string> | undefined;
 	readonly options: ActionCacheOptions | undefined;
 }
 
@@ -67,7 +75,13 @@ const recordingCache = (
 			}),
 		save: (paths, key, options) =>
 			Effect.suspend(() => {
-				const call = { paths, key: typeof key === "string" ? key : key.key, options };
+				const { restoreKeys, ...bounds } = options ?? {};
+				const call = {
+					paths,
+					key: typeof key === "string" ? key : key.key,
+					restoreKeys,
+					options: options === undefined ? undefined : bounds,
+				};
 				saves.push(call);
 				return answers.save === undefined ? Effect.succeed("written" as const) : answers.save(call);
 			}),
@@ -370,6 +384,7 @@ describe("DependencyCache restore over the Actions cache", () => {
 					new DependencyCacheState({
 						paths: ["/home/runner/.local/share/pnpm/store"],
 						key,
+						restoreKeys: ["main-store-linux-x64-pnpm@12.10.1-", "pr.12-store-linux-x64-pnpm@12.10.1-"],
 						exact: true,
 						installed: false,
 					}),
@@ -557,6 +572,7 @@ describe("DependencyCache restore over the Actions cache", () => {
 					new DependencyCacheState({
 						paths: ["/home/runner/.local/share/pnpm/store"],
 						key: "main-store-linux-x64-pnpm@12.10.1-nolock",
+						restoreKeys: ["main-store-linux-x64-pnpm@12.10.1-", "pr.12-store-linux-x64-pnpm@12.10.1-"],
 						exact: false,
 						installed: false,
 					}),
@@ -636,6 +652,7 @@ describe("DependencyCache save over the Actions cache", () => {
 			return new DependencyCacheState({
 				paths: [store],
 				key: "main-store-linux-x64-pnpm@12.10.1-g",
+				restoreKeys: ["main-store-linux-x64-pnpm@12.10.1-"],
 				exact: over.exact ?? false,
 				installed: over.installed ?? true,
 			});
@@ -657,6 +674,7 @@ describe("DependencyCache save over the Actions cache", () => {
 				{
 					paths: state.paths.map(ActionCache.literalPath),
 					key: "main-store-linux-x64-pnpm@12.10.1-g",
+					restoreKeys: ["main-store-linux-x64-pnpm@12.10.1-"],
 					options: { timeout: SAVE_DEADLINE },
 				},
 			]);
@@ -720,6 +738,7 @@ describe("DependencyCache save over the Actions cache", () => {
 			const missing = new DependencyCacheState({
 				paths: ["/silk/no/such/store"],
 				key: "k",
+				restoreKeys: [],
 				exact: false,
 				installed: true,
 			});
@@ -757,7 +776,7 @@ describe("DependencyCache.makeTest", () => {
 			assert.isTrue(restored._tag === "Failure");
 			const stubbed = yield* DependencyCache.pipe(
 				Effect.flatMap((cache) =>
-					cache.save(new DependencyCacheState({ paths: [], key: "k", exact: false, installed: true })),
+					cache.save(new DependencyCacheState({ paths: [], key: "k", restoreKeys: [], exact: false, installed: true })),
 				),
 				Effect.provide(
 					DependencyCache.layerTest({ save: () => Effect.succeed({ _tag: "Skipped", reason: "emptyStore" } as const) }),
@@ -786,7 +805,9 @@ describe("DependencyCache deadlines (the kit's timeout)", () => {
 				const store = yield* fs.makeTempDirectoryScoped({ prefix: "silk-cache-store-" });
 				yield* fs.writeFileString(`${store}/file`, "x");
 				yield* withCache(cache, (service) =>
-					service.save(new DependencyCacheState({ paths: [store], key: "k", exact: false, installed: true })),
+					service.save(
+						new DependencyCacheState({ paths: [store], key: "k", restoreKeys: [], exact: false, installed: true }),
+					),
 				);
 			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
 			// `requestTimeout` and `stallTimeout` stay the kit's defaults: they are not in the options at all.
@@ -816,7 +837,13 @@ describe("DependencyCache deadlines (the kit's timeout)", () => {
 				const fs = yield* FileSystem.FileSystem;
 				const store = yield* fs.makeTempDirectoryScoped({ prefix: "silk-cache-store-" });
 				yield* fs.writeFileString(`${store}/file`, "x");
-				const state = new DependencyCacheState({ paths: [store], key: "k", exact: false, installed: true });
+				const state = new DependencyCacheState({
+					paths: [store],
+					key: "k",
+					restoreKeys: [],
+					exact: false,
+					installed: true,
+				});
 				return yield* withCache(cache, (service) => service.save(state));
 			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
 			assert.deepStrictEqual(saved, { _tag: "Failed", problem: { operation: "save", reason: "timedOut" } });
@@ -860,10 +887,132 @@ describe("DependencyCache paths", () => {
 				const real = yield* fs.makeTempDirectoryScoped({ prefix: "silk-cache-[store]-" });
 				yield* fs.writeFileString(`${real}/file`, "x");
 				yield* withCache(cache, (service) =>
-					service.save(new DependencyCacheState({ paths: [real], key: "k", exact: false, installed: true })),
+					service.save(
+						new DependencyCacheState({ paths: [real], key: "k", restoreKeys: [], exact: false, installed: true }),
+					),
 				);
 				assert.deepStrictEqual(cache.saves[0]?.paths, [ActionCache.literalPath(real)]);
 			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	);
+});
+
+/**
+ * The cache over the kit's real `ActionCache` and its in-memory cache service, one run at a time on a named ref: real
+ * `tar`, the lookup `save` makes before it packs, the ref scopes and the store directory outside the workspace.
+ */
+const onService = Effect.gen(function* () {
+	const fs = yield* FileSystem.FileSystem;
+	const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: "silk-store-cache-" }));
+	const workspace = `${root}/work/repo/repo`;
+	const store = `${root}/home/.local/share/pnpm/store`;
+	yield* fs.makeDirectory(workspace, { recursive: true });
+	const service = yield* TestActionCacheService.make();
+	const run = <A, E>(
+		ref: string,
+		use: (cache: Context.Service.Shape<typeof DependencyCache>) => Effect.Effect<A, E, FileSystem.FileSystem>,
+		path: Readonly<Record<string, string>> = runnerPath,
+	) =>
+		Effect.flatMap(DependencyCache, use).pipe(
+			Effect.provide(
+				DependencyCache.layerActions.pipe(
+					Layer.provide(
+						ActionCache.layer.pipe(
+							Layer.provide(
+								Layer.mergeAll(
+									ActionEnvironment.layerTest({ ...service.envAt(ref), ...path, GITHUB_WORKSPACE: workspace }),
+									service.httpClient,
+									NodeServices.layer,
+								),
+							),
+						),
+					),
+				),
+			),
+		);
+	/** One job: the lockfile checked out, an empty runner, the restore, an install that adds `adds`, and `post`'s save. */
+	const job = (
+		ref: string,
+		lockfile: string,
+		adds: string,
+		cache: PlanCache,
+		path?: Readonly<Record<string, string>>,
+	) =>
+		run(
+			ref,
+			(dependencies) =>
+				Effect.gen(function* () {
+					yield* fs.writeFileString(`${workspace}/pnpm-lock.yaml`, lockfile);
+					yield* fs.remove(store, { recursive: true, force: true });
+					const restored = yield* dependencies.restore(request(workspace, cache, { store }));
+					yield* fs.makeDirectory(store, { recursive: true });
+					const held = [...(yield* fs.readDirectory(store))].sort();
+					yield* fs.writeFileString(`${store}/${adds}`, adds);
+					const state = Option.getOrThrow(restored.state);
+					const saved = yield* dependencies.save(new DependencyCacheState({ ...state, installed: true }));
+					return { restored, held, saved };
+				}),
+			path,
+		);
+	return { job, entries: service.entries, defaultBranch: service.defaultBranch };
+});
+
+describe("DependencyCache over the kit's cache service", () => {
+	const main = new PlanCache({ write: "main", read: [] });
+	const lockfileKey = (lockfile: string) => `main-store-linux-x64-pnpm@12.10.1-${generationOf(lockfile)}`;
+
+	it.live("a branch with an older store of its own saves the newer one, though the default branch holds that key", () =>
+		Effect.gen(function* () {
+			const { job, entries, defaultBranch } = yield* onService;
+			const branch = "refs/heads/feature";
+			yield* job(branch, "v1", "one", main);
+			yield* job(defaultBranch, "v2", "two", main);
+
+			const run = yield* job(branch, "v2", "three", main);
+
+			assert.strictEqual(run.restored.outcome, "partial");
+			assert.deepStrictEqual(run.held, ["one"]);
+			assert.deepStrictEqual(run.saved, { _tag: "Saved", key: lockfileKey("v2"), result: "written" });
+			assert.deepStrictEqual(
+				entries()
+					.filter((entry) => entry.ref === branch && entry.finalized)
+					.map((entry) => entry.key),
+				[lockfileKey("v1"), lockfileKey("v2")],
+			);
+			// The next job of the branch finds it, restored to the directory it was saved from.
+			const next = yield* job(branch, "v2", "four", main);
+			assert.strictEqual(next.restored.outcome, "exact");
+			assert.deepStrictEqual(next.held, ["one", "three"]);
+		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	);
+
+	// Without `zstd` an entry is filed as every earlier release filed one, so this is an upgrade on GitHub's runners.
+	it.live.skipIf(!hasZstd)("restores a store an earlier release saved, and saves it once more in the new form", () =>
+		Effect.gen(function* () {
+			const { job, defaultBranch } = yield* onService;
+			yield* job(defaultBranch, "v1", "one", main, {});
+
+			const upgraded = yield* job(defaultBranch, "v1", "two", main);
+
+			assert.strictEqual(upgraded.restored.outcome, "partial");
+			assert.deepStrictEqual(upgraded.held, ["one"]);
+			assert.deepStrictEqual(upgraded.saved, { _tag: "Saved", key: lockfileKey("v1"), result: "written" });
+			const next = yield* job(defaultBranch, "v1", "three", main);
+			assert.strictEqual(next.restored.outcome, "exact");
+			assert.deepStrictEqual(next.held, ["one", "two"]);
+		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	);
+
+	// A write and the most reads a plan may name make exactly the ten keys the kit and the service accept.
+	it.live("the largest plan's restore and save are accepted", () =>
+		Effect.gen(function* () {
+			const { job, defaultBranch } = yield* onService;
+			const read = Array.from({ length: MAX_READ_NAMESPACES }, (_, index) => `read${index}`);
+
+			const run = yield* job(defaultBranch, "v1", "one", new PlanCache({ write: "main", read }));
+
+			assert.deepStrictEqual(Option.getOrUndefined(run.restored.problem), undefined);
+			assert.strictEqual(run.saved._tag, "Saved");
+		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	);
 });
 
@@ -918,6 +1067,7 @@ describe("isOwnState", () => {
 		const state = new DependencyCacheState({
 			paths: [storeDirectory("pnpm", linux, home)],
 			key,
+			restoreKeys: [],
 			exact: false,
 			installed: true,
 		});

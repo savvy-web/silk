@@ -139,6 +139,7 @@ export const formatCacheProblem = (problem: CacheProblem): string => {
 			return `Dependency cache: could not ${what} (${problem.reason}${status}). The Actions cache is only reachable from a \`uses:\` step, never from \`run:\`. ${outcome}`;
 		case "lockfile":
 		case "keyTooLong":
+		case "invalidKey":
 		case "unreachable":
 		case "refused":
 		case "archiveFailed":
@@ -305,7 +306,7 @@ export const formatPackagePacked = (
 export const formatPackageNotPacked = (name: string, version: string, reason: string): string =>
 	`Not packed: ${name}@${version}: ${reason}`;
 
-/** What npm printed when it could not pack. It goes to the log, which the runner neutralizes, and nowhere else. */
+/** What npm printed when it could not pack: the text of one warning annotation, printed past Effect's logger. */
 export const formatNpmOutput = (name: string, output: string): string => `npm could not pack ${name}:\n${output}`;
 
 /** What stopped one package from being packed, beyond its closed reason. */
@@ -360,7 +361,7 @@ export const formatFileDiffers = (name: string, file: string): string =>
 export const formatRegistryUnreadable = (name: string, version: string, registry: string, message: string): string =>
 	`Could not read ${name}@${version} on ${registry}: ${message}`;
 
-/** What npm printed when it could not publish. It goes to the log, which the runner neutralizes, and nowhere else. */
+/** What npm printed when it could not publish: the text of one warning annotation, printed past Effect's logger. */
 export const formatNpmPublishOutput = (name: string, registry: string, output: string): string =>
 	`npm could not publish ${name} to ${registry}:\n${output}`;
 

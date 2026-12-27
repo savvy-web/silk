@@ -2088,6 +2088,7 @@ describe("program", () => {
 											new DependencyCacheState({
 												paths: [request.store],
 												key: "deps-store-linux-x64-pnpm@12.10.1-new",
+												restoreKeys: ["deps-store-linux-x64-pnpm@12.10.1-"],
 												exact: false,
 												installed: false,
 											}),
@@ -2121,6 +2122,7 @@ describe("program", () => {
 						assert.deepStrictEqual(saved, {
 							paths: ["/home/runner/.local/share/pnpm/store"],
 							key: "deps-store-linux-x64-pnpm@12.10.1-new",
+							restoreKeys: ["deps-store-linux-x64-pnpm@12.10.1-"],
 							exact: false,
 							installed: true,
 						});
@@ -2145,6 +2147,7 @@ describe("program", () => {
 										new DependencyCacheState({
 											paths: [request.store],
 											key: "deps-store-linux-x64-pnpm@12.10.1-new",
+											restoreKeys: ["deps-store-linux-x64-pnpm@12.10.1-"],
 											exact: false,
 											installed: false,
 										}),

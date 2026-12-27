@@ -19,6 +19,7 @@ import {
 } from "../../../src/setup/build-cache.js";
 import type { CacheProblem } from "../../../src/setup/dependency-cache.js";
 import { RESTORE_DEADLINE, SAVE_DEADLINE } from "../../../src/setup/dependency-cache.js";
+import { runnerPath } from "../../utils/runner-path.js";
 
 const linux = { platform: "linux", arch: "x64" } as const;
 
@@ -531,12 +532,19 @@ const withService = <A, E>(
 		Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
 			const directory = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: "silk-build-cache-" }));
+			const workspace = `${directory}/work`;
+			yield* fs.makeDirectory(workspace);
 			const service = yield* TestActionCacheService.make();
 			const layer = BuildCache.layerActions.pipe(
 				Layer.provide(
 					ActionCache.layer.pipe(
 						Layer.provide(
-							Layer.mergeAll(ActionEnvironment.layerTest(service.env), service.httpClient, NodeServices.layer),
+							// `tar` runs with the workspace as its root, so it has to exist; the tree is outside it, as on a runner.
+							Layer.mergeAll(
+								ActionEnvironment.layerTest({ ...service.env, ...runnerPath, GITHUB_WORKSPACE: workspace }),
+								service.httpClient,
+								NodeServices.layer,
+							),
 						),
 					),
 				),

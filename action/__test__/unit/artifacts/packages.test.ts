@@ -7,6 +7,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { NpmRegistry } from "@effected/npm";
 import { Effect, FileSystem, Layer, Schema } from "effect";
 import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http";
+import { TestConsole } from "effect/testing";
 import { packPackages } from "../../../src/artifacts/packages.js";
 import { PackagesDocument } from "../../../src/contract/packages.js";
 import { PackagesSource } from "../../../src/contract/plan.js";
@@ -45,6 +46,8 @@ const packed = <A>(
 		readonly temp: string;
 		readonly requests: ReadonlyArray<string>;
 		readonly log: string;
+		/** What was written to the console outside the logger. */
+		readonly printed: ReadonlyArray<string>;
 	}) => A,
 ) =>
 	Effect.scoped(
@@ -114,9 +117,14 @@ const packed = <A>(
 				temp,
 				requests,
 				log: lines.map((line) => line.message).join("\n"),
+				printed: (yield* TestConsole.logLines).map(String),
 			});
 		}),
-	).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest, FetchHttpClient.layer)));
+	).pipe(
+		Effect.provide(
+			Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest, FetchHttpClient.layer, TestConsole.layer),
+		),
+	);
 
 const CLI: BuiltPackage = { path: "packages/cli", name: "@okfit/cli", version: "0.26.0" };
 
@@ -454,7 +462,7 @@ describe("packPackages", () => {
 		),
 	);
 
-	it.live("says not-packed when npm fails, keeps npm's text in the log, and goes on to the next package", () =>
+	it.live("says not-packed when npm fails, prints npm's text past the logger, and goes on to the next package", () =>
 		packed(
 			{
 				built: [
@@ -462,11 +470,26 @@ describe("packPackages", () => {
 					{ path: "b", name: "b", version: "1.0.0" },
 				],
 			},
-			({ result, log }) => {
+			({ result, log, printed }) => {
 				assert.deepStrictEqual(reasons(result), ["a:failed:not-packed", "b:packed:"]);
 				assert.isUndefined(result.document);
-				assert.include(log, NPM_ERROR);
+				// One warning annotation for a person, and never through Effect's logger, which spans record.
+				const annotation = printed.filter((line) => line.includes(NPM_ERROR));
+				assert.strictEqual(annotation.length, 1);
+				assert.match(annotation[0] ?? "", /^::warning::npm could not pack a:/u);
+				assert.notInclude(log, NPM_ERROR);
 				assert.notInclude(JSON.stringify(result.outcomes), "distinctive");
+			},
+		),
+	);
+
+	it.live("still prints what npm said when it was killed before it ended", () =>
+		packed(
+			{ built: [{ path: "a", name: "a", version: "1.0.0", files: { "PACK-KILLED": "" } }] },
+			({ result, log, printed }) => {
+				assert.deepStrictEqual(reasons(result), ["a:failed:not-packed"]);
+				assert.strictEqual(printed.filter((line) => line.includes(NPM_ERROR)).length, 1);
+				assert.notInclude(log, NPM_ERROR);
 			},
 		),
 	);

@@ -25,6 +25,7 @@
 import { Run } from "@effected/commands";
 import { Hash } from "@effected/crypto";
 import type { PackageManagerInstaller } from "@effected/github-actions";
+import { WorkflowCommand } from "@effected/github-actions";
 import { NpmExecutor, NpmRegistry, classifyRegistry } from "@effected/npm";
 import { Package, Sbom, SbomMetadataSource } from "@effected/sbom";
 import type { TargetBinding } from "@savvy-web/silk-core";
@@ -36,7 +37,7 @@ import {
 	releaseChannelOf,
 } from "@savvy-web/silk-core";
 import type { Scope } from "effect";
-import { Cache, Data, Effect, FileSystem, Option, Path, Result, Schedule, Schema } from "effect";
+import { Cache, Console, Data, Effect, FileSystem, Option, Path, Result, Schedule, Schema } from "effect";
 import type { Digest } from "effect/crypto";
 import type { ChildProcessSpawner } from "effect/process";
 import { ChildProcess } from "effect/process";
@@ -284,7 +285,12 @@ const packOne = (
 					.pack(out, {
 						executor: NpmExecutor.ambient.withExtraArgs([group.directory, "--pack-destination", out]),
 					})
-					.pipe(Effect.tapError((error) => Effect.logWarning(formatNpmOutput(name, error.output ?? error.message))));
+					// Printed past Effect's log, which a span records: see `steps/publish.ts`.
+					.pipe(
+						Effect.tapError((error) =>
+							Console.log(WorkflowCommand.warning(formatNpmOutput(name, error.output ?? error.messageWithOutput()))),
+						),
+					);
 				const { integrity } = tarball;
 				if (integrity === undefined) return yield* Effect.fail(notPacked("not-packed"));
 				const stem = `${path.basename(tarball.tarballPath).replace(/\.tgz$/u, "")}.${group.target.group}`;

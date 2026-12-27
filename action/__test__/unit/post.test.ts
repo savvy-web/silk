@@ -41,6 +41,7 @@ const seedCache = (recording: ActionStateRecording, installed = true) =>
 		const value = new DependencyCacheState({
 			paths: ["/home/runner/.local/share/pnpm/store"],
 			key: "deps-store-linux-x64-pnpm@12.10.1-new",
+			restoreKeys: ["deps-store-linux-x64-pnpm@12.10.1-"],
 			exact: false,
 			installed,
 		});
@@ -227,6 +228,7 @@ describe("post", () => {
 						new DependencyCacheState({
 							paths: ["/home/runner/.local/share/pnpm/store"],
 							key: "deps-store-linux-x64-pnpm@12.10.1-new",
+							restoreKeys: ["deps-store-linux-x64-pnpm@12.10.1-"],
 							exact: false,
 							installed: true,
 						}),

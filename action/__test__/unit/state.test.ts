@@ -89,6 +89,7 @@ describe("DependencyCacheState", () => {
 				const value = new DependencyCacheState({
 					paths: ["/home/runner/.local/share/pnpm/store"],
 					key: "main-store-linux-x64-pnpm@12.10.1-0123456789abcdef",
+					restoreKeys: ["main-store-linux-x64-pnpm@12.10.1-", "pr.12-store-linux-x64-pnpm@12.10.1-"],
 					exact,
 					installed,
 				});
@@ -108,7 +109,7 @@ describe("DependencyCacheState", () => {
 			const file = `${directory}/state.txt`;
 			yield* fs.writeFileString(file, "");
 			const make = (installed: boolean) =>
-				new DependencyCacheState({ paths: ["/s"], key: "k", exact: false, installed });
+				new DependencyCacheState({ paths: ["/s"], key: "k", restoreKeys: [], exact: false, installed });
 			yield* Effect.flatMap(ActionState, (state) =>
 				Effect.andThen(
 					state.save(STATE_KEYS.dependencyCache, make(false), DependencyCacheState),

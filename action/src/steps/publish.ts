@@ -31,11 +31,12 @@
  */
 
 import type { ActionEnvironment, ActionOutputs, OidcTokenIssuer, ToolInstaller } from "@effected/github-actions";
+import { WorkflowCommand } from "@effected/github-actions";
 import type { NpmRegistry } from "@effected/npm";
 import { classifyRegistry } from "@effected/npm";
 import { SemVer } from "@effected/semver";
 import type { FileSystem, Path, Redacted } from "effect";
-import { Clock, Duration, Effect, Option, Result } from "effect";
+import { Clock, Console, Duration, Effect, Option, Result } from "effect";
 import type { Digest } from "effect/crypto";
 import type { HttpClient } from "effect/http";
 import type { ChildProcessSpawner } from "effect/process";
@@ -175,7 +176,9 @@ const send = <E, R>(
 			if (seen._tag !== "Present") return { conclusion: "accepted" } satisfies End;
 			return there(seen, target, "published");
 		}
-		yield* Effect.logWarning(formatNpmPublishOutput(name, registry, answer.output));
+		// A `::warning::` command written to the console: the same annotation a logged warning makes, and outside Effect's
+		// log, which a span records as an event. What npm printed is not ours to put in a trace.
+		yield* Console.log(WorkflowCommand.warning(formatNpmPublishOutput(name, registry, answer.output)));
 		// The answer may be what was lost: the registry says what happened.
 		const after = yield* read(name, pkg.version, registry);
 		if (after._tag === "Present") return there(after, target);

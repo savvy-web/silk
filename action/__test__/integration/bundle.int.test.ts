@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -176,6 +177,12 @@ const readPid = (file: string): number | undefined => {
 		return undefined;
 	}
 };
+
+/**
+ * How many lookups a restore that finds nothing makes: two where the runner has `zstd`, whose entries have another
+ * version than the ones an earlier release saved, and one where it does not.
+ */
+const lookupsOfAMiss = (): number => (spawnSync("zstd", ["--quiet", "--version"]).status === 0 ? 2 : 1);
 
 describe("dist/ run as the runner runs it", () => {
 	it("publishes every declared output, names the committed document, and post reads main's state", async () => {
@@ -753,6 +760,7 @@ describe("dist/ run as the runner runs it", () => {
 						const forged = JSON.stringify({
 							paths: [join(home, "forged")],
 							key: "setup-node-linux-x64-anything",
+							restoreKeys: [],
 							exact: false,
 							installed: true,
 						});
@@ -848,7 +856,8 @@ describe("dist/ run as the runner runs it", () => {
 						assert.include(run.main.stdout, "Dependency cache: miss");
 						assert.strictEqual(run.post.status, 0, run.post.stdout + run.post.stderr);
 						assert.deepStrictEqual(service.entries(), []);
-						assert.deepStrictEqual(service.calls(), ["GetCacheEntryDownloadURL"]);
+						// A miss is looked up again under the version an earlier release saved, where the two differ.
+						assert.deepStrictEqual(service.calls(), Array(lookupsOfAMiss()).fill("GetCacheEntryDownloadURL"));
 					});
 				} finally {
 					await service.close();

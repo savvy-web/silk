@@ -10,7 +10,7 @@
 //
 // See `Changelog` for the public API that consumes issue references.
 
-import type { KeywordFamily, ReferenceList } from "@effected/github-references";
+import type { IssueKeywordFamily, ReferenceList } from "@effected/github-references";
 import { collectReferenceLists, keywordFamily } from "@effected/github-references";
 
 /**
@@ -48,12 +48,12 @@ export interface IssueReferences {
  *
  * @remarks
  * The `resolve` family reads as `closes` since closing is what those keywords
- * do; the record is total over `KeywordFamily`, so a family the kit adds
+ * do; the record is total over `IssueKeywordFamily`, so a family the kit adds
  * without a category here is a type error, never a silent drop.
  *
  * @internal
  */
-const CATEGORY_BY_FAMILY: Record<KeywordFamily, keyof IssueReferences> = {
+const CATEGORY_BY_FAMILY: Record<IssueKeywordFamily, keyof IssueReferences> = {
 	close: "closes",
 	fix: "fixes",
 	ref: "refs",

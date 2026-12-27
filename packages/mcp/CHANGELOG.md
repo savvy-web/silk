@@ -1,5 +1,33 @@
 # @savvy-web/mcp
 
+## 6.3.0
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/changesets | dependency | updated | 0.26.0 | 0.27.0 |
+| @effected/commands | dependency | updated | 0.30.1 | 0.31.0 |
+| @effected/files | dependency | updated | 0.17.0 | 0.18.0 |
+| @effected/git | dependency | updated | 0.50.1 | 0.51.0 |
+| @effected/github | dependency | updated | 0.46.0 | 0.47.0 |
+| @effected/jsonc | dependency | updated | 0.27.0 | 0.28.0 |
+| @effected/kit | dependency | updated | 0.25.0 | 0.26.0 |
+| @effected/markdown | dependency | updated | 0.45.0 | 0.46.0 |
+| @effected/markdown-lint | dependency | updated | 0.5.9 | 0.6.0 |
+| @effected/mcp-kit | dependency | updated | 0.26.1 | 0.27.0 |
+| @effected/npm | dependency | updated | 0.41.4 | 0.42.0 |
+| @effected/semver | dependency | updated | 0.26.0 | 0.27.0 |
+| @effected/templates | dependency | updated | 0.24.6 | 0.25.0 |
+| @effected/toml | dependency | updated | 0.25.0 | 0.26.0 |
+| @effected/workspaces | dependency | updated | 0.53.9 | 0.54.0 |
+| @effected/yaml | dependency | updated | 0.35.0 | 0.36.0 |
+| @savvy-web/silk-engine | dependency | updated | 6.2.0 | 6.3.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
 ## 6.2.0
 
 ### Dependencies

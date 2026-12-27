@@ -1,5 +1,34 @@
 # @savvy-web/silk-action
 
+## 6.3.0
+
+### Bug Fixes
+
+- Cache entries now have the form `actions/cache` writes: `zstd` where the runner has it, and files recorded relative to the workspace. A store saved by an earlier release is still restored. Where the runner has `zstd`, as GitHub's own do, it does not count as an exact hit, so the first run after upgrading saves the store once more.
+- A branch that holds an older dependency store of its own still saves the newer one when the default branch already holds the same key. A ref with no store of its own under the plan's namespaces reuses the entry it can read and saves nothing, a plan with `restore: false` included.
+- When `npm` cannot pack or publish a package, what it printed is still shown in a warning annotation, and no longer passes through the action's logger. When `npm` is killed before it ends, the annotation still shows what it had written.
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/commands | dependency | updated | ^0.30.1 | ^0.31.0 |
+| @effected/crypto | dependency | updated | ^0.11.0 | ^0.12.0 |
+| @effected/git | dependency | updated | ^0.50.1 | ^0.51.0 |
+| @effected/github-actions | dependency | updated | ^0.46.11 | ^0.47.0 |
+| @effected/http | dependency | updated | ^0.1.2 | ^0.1.3 |
+| @effected/jsonc | dependency | updated | ^0.27.0 | ^0.28.0 |
+| @effected/npm | dependency | updated | ^0.41.4 | ^0.42.0 |
+| @effected/runtimes | dependency | updated | ^0.25.5 | ^0.26.0 |
+| @effected/sbom | dependency | updated | ^0.24.9 | ^0.25.0 |
+| @effected/schemastore | dependency | updated | ^0.38.4 | ^0.39.0 |
+| @effected/semver | dependency | updated | ^0.26.0 | ^0.27.0 |
+| @savvy-web/silk-core | dependency | updated | 6.2.0 | 6.3.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
 ## 6.2.0
 
 ### Breaking Changes

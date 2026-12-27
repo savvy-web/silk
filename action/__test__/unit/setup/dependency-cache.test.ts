@@ -23,7 +23,7 @@ import {
 	storeKey,
 	storeRung,
 } from "../../../src/setup/dependency-cache.js";
-import { hasZstd, runnerPath } from "../../utils/runner-path.js";
+import { hasZstd, pathWithoutZstd, runnerPath } from "../../utils/runner-path.js";
 
 const linux = { platform: "linux", arch: "x64" } as const;
 
@@ -953,7 +953,7 @@ const onService = Effect.gen(function* () {
 				}),
 			path,
 		);
-	return { job, entries: service.entries, defaultBranch: service.defaultBranch };
+	return { job, root, entries: service.entries, defaultBranch: service.defaultBranch };
 });
 
 describe("DependencyCache over the kit's cache service", () => {
@@ -988,8 +988,8 @@ describe("DependencyCache over the kit's cache service", () => {
 	// Without `zstd` an entry is filed as every earlier release filed one, so this is an upgrade on GitHub's runners.
 	it.live.skipIf(!hasZstd)("restores a store an earlier release saved, and saves it once more in the new form", () =>
 		Effect.gen(function* () {
-			const { job, defaultBranch } = yield* onService;
-			yield* job(defaultBranch, "v1", "one", main, {});
+			const { job, root, defaultBranch } = yield* onService;
+			yield* job(defaultBranch, "v1", "one", main, pathWithoutZstd(`${root}/bin`));
 
 			const upgraded = yield* job(defaultBranch, "v1", "two", main);
 

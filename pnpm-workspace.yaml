@@ -47,7 +47,7 @@ catalogs:
     "@savvy-web/silk-core": ^6.0.0
     "@savvy-web/silk-engine": ^6.0.0
 configDependencies:
-  "@effected/pnpm-plugin-effected": 0.33.0
+  "@effected/pnpm-plugin-effected": 0.33.2
   "@okfit/pnpm-plugin-okfit": 0.1.14
   "@tsdoctor/pnpm-plugin-tsdoctor": 0.2.21
   "@vitest-agent/pnpm-plugin-vitest-agent": 1.1.3

@@ -16,13 +16,16 @@
  * An operation that is skipped opens no group.
  *
  * Events are emitted one at a time, in execution order, so their sequence
- * numbers follow it.
+ * numbers follow it. `operation-finished` carries no `update` report: that is in the result.
+ *
+ * An operation of kind `update` is run by the callback the caller hands over, inside the same group and between the
+ * same events; an operation of kind `run` is run here.
  *
  * @module steps/operations
  */
 
 import { ActionLogger } from "@effected/github-actions";
-import type { Plan, PlanEvent } from "@savvy-web/sdk/plan";
+import type { Plan, PlanEvent, UpdateOperation } from "@savvy-web/sdk/plan";
 import { OperationResult } from "@savvy-web/sdk/plan";
 import type { FileSystem, Path } from "effect";
 import { Data, Effect } from "effect";
@@ -81,13 +84,14 @@ const finishedEvent = (result: OperationResult): PlanEvent => ({
  * conclude `success` is `skipped`: it emits `operation-finished` only. Unset or
  * false, every operation runs whatever came before it.
  */
-export const runOperations = (
+export const runOperations = <R = never>(
 	plan: Plan,
 	context: OperationContext,
+	update: (operation: UpdateOperation) => Effect.Effect<OperationResult, never, R>,
 ): Effect.Effect<
 	ReadonlyArray<OperationResult>,
 	never,
-	Reporter | ActionLogger | ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
+	R | Reporter | ActionLogger | ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
 > =>
 	Effect.gen(function* () {
 		const reporter = yield* Reporter;
@@ -98,9 +102,12 @@ export const runOperations = (
 			if (!halted) {
 				yield* reporter.emit({ type: "operation-started", operationId: operation.id });
 			}
-			const result = halted
-				? skipped(operation.id)
-				: yield* logger.group(operation.name, runOperation(operation, context));
+			const run: Effect.Effect<
+				OperationResult,
+				never,
+				R | ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
+			> = operation.kind === "update" ? update(operation) : runOperation(operation, context);
+			const result = halted ? skipped(operation.id) : yield* logger.group(operation.name, run);
 			yield* Effect.logInfo(operationLine(result, operation.name));
 			yield* reporter.emit(finishedEvent(result));
 			results.push(result);

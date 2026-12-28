@@ -80,7 +80,9 @@ const arrange = (
 			Layer.succeed(References.CurrentLoggers, new Set([recorder])),
 			NodeServices.layer,
 		);
-		const exit = yield* Effect.exit(runOperations(subject, context).pipe(Effect.provide(layers)));
+		const exit = yield* Effect.exit(
+			runOperations(subject, context, () => Effect.die("no update here")).pipe(Effect.provide(layers)),
+		);
 		return { exit, events, trail, root };
 	});
 

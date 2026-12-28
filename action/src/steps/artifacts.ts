@@ -29,7 +29,7 @@ import { Hash } from "@effected/crypto";
 import type { PackageManagerInstaller } from "@effected/github-actions";
 import { ActionEnvironment, Artifact } from "@effected/github-actions";
 import type { NpmRegistry } from "@effected/npm";
-import type { PackageOutcome, PackagesSource, Plan } from "@savvy-web/sdk/plan";
+import type { ChangesDocument, PackageOutcome, PackagesSource, Plan } from "@savvy-web/sdk/plan";
 import { CHANGES_FILE, PACKAGES_FILE, PackagesDocument } from "@savvy-web/sdk/plan";
 import type { Path } from "effect";
 import { Effect, FileSystem, Schema } from "effect";
@@ -51,6 +51,8 @@ import {
 
 /** What the step runs against: the repository and, when the plan set anything up, what packing needs of it. */
 export interface ArtifactsContext extends ChangesOptions {
+	/** The changes, when an `update` collected them already. */
+	readonly changes?: ChangesDocument;
 	readonly setup?: Pick<PackContext, "host" | "runtimes">;
 }
 
@@ -160,7 +162,7 @@ export const runArtifacts = (
 			// Once, and only when asked for: a tree the changes document refuses must not stop a run that only packs.
 			const changes = declared.some((artifact) => artifact.source.kind === "changes")
 				? yield* Effect.gen(function* () {
-						const document = yield* collectChanges(context);
+						const document = context.changes ?? (yield* collectChanges(context));
 						const written = yield* writeDocument(context.tempDirectory, CHANGES_FILE, encodeChanges(document));
 						return { ...written, paths: document.files.length };
 					})

@@ -77,7 +77,9 @@ Documents are closed: `additionalProperties` is `false` on every object, so a pa
 | `artifacts` | no | 1 to 10 artifacts to upload after the operations. See [Artifacts](#artifacts). Needs `checkout`. |
 | `publish` | no | Publishes the files an earlier run packed. Such a plan runs no command. See [Publishing a release](#publishing-a-release). |
 
-The only operation kind in version 1 is `run`:
+An operation's `kind` is `run` or `update`. A `run` operation runs one command; an `update` is described under [Updating a repository](#updating-a-repository).
+
+A `run` operation:
 
 | Field | Required | Rule |
 | --- | --- | --- |
@@ -108,6 +110,62 @@ The action's `token` input defaults to the job's own token. A `run` operation wi
 Decoding is strict: an unknown key anywhere in a plan is an error. A plan carrying a section this build does not know would otherwise run without it, which is worse than failing.
 
 A plan that does not decode fails the job. The message names where it failed, as paths such as `operations.0.timeoutSeconds`, up to five of them. It never quotes a value from the plan. A key the contract does not define is shown, so the author can find the typo (a name the contract defines at some other depth, such as a top-level `command` or an `env` variable called `id`, counts as defined and is shown unquoted): as a JSON string in the log and the failure line (`operations.0.env."FOO"`), cut at 64 characters with `…` after them, and in one inline code span in the job summary. The failure line escapes line endings and `%`, so a key cannot start a workflow command, and no line holds `##[` from a plan. Characters a reader cannot see or that reorder text (DEL and the C1 controls, line and paragraph separators, bidirectional and zero-width characters, spaces other than the plain one, format and private-use characters) are spelled as `\uXXXX` escapes, in pairs for a character outside the Basic Multilingual Plane. The kit's `CommandNeutralizer.quote` does it. No path, key or message from a plan goes to the bot or into `result`.
+
+## Updating a repository
+
+An `update` operation has no command. The action itself moves the repository's versions and dependencies, installs, renovates the files Silk manages, writes dependency changesets and hands the whole difference back as the [changes document](#the-changes-document). It is the plan's only operation, and its plan has `checkout`, `setup` with the `node` runtime and the package manager `pnpm`, no `setup.install`, and one artifact, of source `changes`. A `cache` that names a namespace needs no `setup.install` with it: the update restores and saves the store itself.
+
+```json
+{
+  "kind": "update",
+  "id": "update",
+  "name": "Update",
+  "repository": "savvy-web/silk",
+  "versions": { "node": "24.11.0", "pnpm": "12.12.0", "biome": "2.6.11" },
+  "configDependencies": { "@savvy-web/pnpm-plugin-silk": "latest" },
+  "dependencies": { "*": "latest", "@effect/*": "^4.0.0" },
+  "peers": { "effect": "minor" },
+  "after": ["build", "ci:fix"],
+  "timeoutSeconds": 900
+}
+```
+
+| Field | Required | Rule |
+| --- | --- | --- |
+| `repository` | yes | `owner/name`, for the changesets config the renovation keeps. |
+| `versions` | yes | The exact versions to write where the repository states them: `node`, `bun`, `deno`, `pnpm`, `biome`. A tool left out is left alone. |
+| `configDependencies` | no | What each pnpm config dependency moves to, `latest` or a semver range. Absent means every one to `latest`. |
+| `dependencies` | no | What dependencies move to, by name or pattern. Only a version a manifest states moves. Absent means none. |
+| `peers` | no | The peer ranges that follow a dependency that moved: `every` or `minor`. |
+| `after` | no | 1 to 5 scripts of the root `package.json`, run in order at the end. |
+| `timeoutSeconds` | no | Seconds any one step may take before its process tree is killed. The step concludes `timed_out`, every later step is `skipped` and what differs is still collected. Collecting has no limit. |
+
+A version the registry published more recently than the repository's `minimumReleaseAge` (1,440 minutes when it sets none) is held back.
+
+### The steps
+
+| Step | What it does | When it is skipped |
+| --- | --- | --- |
+| `resolve` | Restores the store, reads the repository, chooses the versions and writes them. | Never. |
+| `install` | `pnpm pm clean --lockfile`, then `pnpm install --no-frozen-lockfile`, with the pnpm and Node it moved to. | Nothing moved, or `resolve` could not read or write the repository. |
+| `renovate` | Brings Silk's managed files up to the installed Silk. | The install failed, or the repository is not one Silk renovates. |
+| `changesets` | Writes the dependency changesets against the checked-out commit. It is tried after a failed install too. | Nothing moved, or there is no `.changeset/`. |
+| `after` | `pnpm run <name>`, one step a script. A failed script does not stop the next. | The install failed or nothing moved. |
+| `collect` | Puts together what differs from the checked-out commit. | Never. |
+
+A package the registry could not answer for makes `resolve` a `failure`, and everything else still moves. When `resolve` cannot read or write the repository at all, every other step but `collect` is `skipped`. Any step after a time limit is `skipped`, `collect` excepted.
+
+The operation concludes `timed_out` when a step did, else `failure` when a step did, else `success`, and it has no `exitCode`.
+
+### What is uploaded
+
+What differs is uploaded whenever anything does, whatever the operation concluded, so a failed install still hands back the manifests. When nothing differs, nothing is uploaded and the `artifacts` phase does not run: a result with `collect: success` and no `artifacts` is a repository that is up to date.
+
+Paths under `.github/` are left out of the document and named in the report's `leftOut`. When the scripts leave a tree the document [refuses](#what-is-refused), what differed before they ran is uploaded and the last script that ran is reported `failure`. When the tree is refused before that, `collect` is `failure` and nothing is uploaded. A refusal does not fail the job.
+
+### The report
+
+The operation's entry in `result.operations` has `update`: `moves`, `held` (what did not move and why), `steps` (each with `conclusion`, `durationMs`, `exitCode` when a command gave one, and `output` for a step that failed or timed out), `renovation`, `exclusionsAdded` (what pnpm added to `minimumReleaseAgeExclude`, which the changes keep) and `leftOut`. The lists are cut to the bounds the schema states. It is absent from interim results made before the operation ran and from `operation-finished`.
 
 ## Setup
 
@@ -567,7 +625,7 @@ A plan can ask the action to upload what the run changed, so that a bot can turn
 
 ### When it runs
 
-The `artifacts` phase runs after the operations, and only when every operation concluded `success`. With a failed, timed out or skipped operation the phase is skipped, the log says so and nothing is uploaded.
+The `artifacts` phase runs after the operations, and only when every operation concluded `success`. With a failed, timed out or skipped operation the phase is skipped, the log says so and nothing is uploaded. A plan with an [`update`](#updating-a-repository) is the exception: what it changed is uploaded whatever it concluded, and the phase is skipped only when nothing differs or the changes could not be collected.
 
 The changes are collected once. Each entry of source `changes` uploads the same document under `<name>-<run attempt>`, so a re-run does not collide with the first attempt's artifact. The artifact holds one file, `changes.json`. The upload uses the runner's artifact service, which is reachable only from a `uses:` step, and needs no job permission.
 
@@ -607,7 +665,7 @@ The document is everything that differs in the working tree from `commit` when t
 
 ### What is refused
 
-The action does not repair or leave out what it cannot say exactly. It fails the phase with one of these messages. A path is quoted onto one line.
+The action does not repair or leave out what it cannot say exactly (an `update` leaves out what is under `.github/`, and says so). It fails the phase with one of these messages. A path is quoted onto one line.
 
 | Message | When |
 | --- | --- |
@@ -639,7 +697,7 @@ A phase that fails with one of these messages fails the job, a dispatched plan's
 The action does not commit anything, and the result and the document are claims made by code that ran in the job. Before it writes a commit from an artifact, a bot checks all of these, and reads nothing when one of the first two fails.
 
 - It asked for the artifact: the plan it issued had `artifacts`, and the name is one of that plan's names plus `-<attempt>`, on the run it started for the plan. Take the run id and the attempt from the OIDC token of the `run-finished` request.
-- The result's `conclusion` is `success` and its `phases` has `artifacts` with `success`.
+- The result's `conclusion` is `success` and its `phases` has `artifacts` with `success`. For an `update`, `phases` has `artifacts` with `success`; the conclusion can be `failure` or `timed_out`, and the report says which steps did not succeed, so the bot decides what such a change is worth.
 - It downloads and unpacks no more than its own limit, 10,000,000 bytes each, whatever `size` says.
 - The zip holds exactly one entry, `changes.json`.
 - The SHA-256 and the size of `changes.json`, as unpacked, equal the result's `digest` and `size`.
@@ -945,11 +1003,11 @@ The same document is the `result` output, the `result` field of the `run-finishe
 | --- | --- |
 | `planId` | The plan the result is for. Empty when the run ended before a plan was resolved. |
 | `conclusion` | `success` only when every phase and every operation succeeded; otherwise `failure`. |
-| `phases` | The phases that ran, in order: `plan`, `checkout` (only when the plan has one), `setup` (only when the plan has one), `operations` and `artifacts` (only when the plan has `artifacts` and every operation succeeded). A plan with `publish` has `publish` in place of `operations` and `artifacts`. A run that stops early lists only the phases that ran, with the failed one last. Each has a `name`, a `conclusion` (`success` or `failure`) and a `durationMs`. |
+| `phases` | The phases that ran, in order: `plan`, `checkout` (only when the plan has one), `setup` (only when the plan has one), `operations` and `artifacts` (only when the plan has `artifacts` and every operation succeeded, or, for an `update`, when something differs). A plan with `publish` has `publish` in place of `operations` and `artifacts`. A run that stops early lists only the phases that ran, with the failed one last. Each has a `name`, a `conclusion` (`success` or `failure`) and a `durationMs`. |
 | `checkout` | The `ref` and `sha` the checkout landed on. Absent when the plan has no checkout or the checkout did not happen. |
 | `setup` | Optional. Absent when the plan named no setup, and when the run stopped before the setup phase (a refused runner or a failed checkout). What the setup phase finished, by name and version only (the version is exact, except a `download`'s and a `build`'s, which are the plan's own text): `runtimes` (a list of `name`, `version` and `verified`), `packageManager` (`name`, `version`, `verified` and `integrity` when the plan named one) and `install` (`mode`, `ignoreScripts` and `cache`, one of `exact`, `partial`, `miss` or `off`) and `tools` (a list in plan order of the tools that finished, each with its `kind`: a `biome` entry has its `version` and its `source`, `plan` or `config`, a `bats` entry its `version` and `libraries`, the name and version of each library installed, a `download` entry its `name`, `version` and `verified`, and a `build` entry its `name`, `version`, `origin` and `cache`). After a failed setup it holds what finished. Every string in it is a closed set or one of the plan's own patterns, so it cannot carry free text. `runtimes` lists the ones that finished, in plan order, `packageManager` is written when it finished, and `install` when it ran and succeeded, with `cache` saying how the cache was restored. `tools` is written when a tool finished. |
 | `turboCache` | Optional. Whether the plan gave access to Turbo's remote cache (`cache.turbo`). Present once a plan is resolved, in interim results too, and absent before that. |
-| `operations` | One entry per operation, in plan order: `id`, `conclusion`, `exitCode` (optional) and `durationMs`. |
+| `operations` | One entry per operation, in plan order: `id`, `conclusion`, `exitCode` (optional), `durationMs` and, for an `update` that ran, [`update`](#the-report). |
 | `artifacts` | Optional. The artifacts that were uploaded, each with `name`, `id`, `digest` and `size`. See [Artifacts](#artifacts). Absent when the plan named none or none was uploaded. |
 | `packages` | Optional. One entry per package of a `packages` source. See [Packing a release](#packing-a-release). Absent when the plan named none or none was reached. |
 | `publish` | Optional. One entry per package and registry of a publish plan. See [Publishing a release](#publishing-a-release). Absent when the plan published nothing or none was reached. |
@@ -964,7 +1022,7 @@ Before any work happens, the action publishes `emptyResult` as the `result` outp
 
 Each `durationMs` in the result, of a phase and of an operation, is whole milliseconds measured on a monotonic clock, so a wall clock that is set back during it cannot make it negative. The `Action completed in` line the post step logs is not one of these: it spans two processes, which share no monotonic clock, so it is the wall-clock time since `main` started.
 
-**No command output goes to the bot or into `result`.** The runner masks secrets in its own log, but it cannot mask a body this action posts elsewhere, and the action cannot know which values the runner treats as secret. No field in the events or the result can carry output or file content. The bot's check should link to the run for the log. File content does leave the runner when a plan has [`artifacts`](#artifacts): whatever a command wrote into a changed file, its own output included, is uploaded to the run.
+**Only one field of the result can carry command output.** The runner masks secrets in its own log, but it cannot mask a body this action posts elsewhere, and the action cannot know which values the runner treats as secret. So no command of a `run` operation is read, and no field in an event carries output or file content. The exception is `output` of a failed or timed out step of an [`update`](#updating-a-repository): the last 4096 bytes of what it printed, with the secrets the action knows of taken out, which is best effort. The bot's check should link to the run for the log. File content does leave the runner when a plan has [`artifacts`](#artifacts): whatever a command wrote into a changed file, its own output included, is uploaded to the run.
 
 ## What the bot must serve
 

@@ -569,7 +569,7 @@
 			],
 			"additionalProperties": false,
 			"title": "Plan cache",
-			"description": "The namespaces the install's store and the trees of the tools the plan builds are written to and read from, and access to Turbo's remote cache. Names write, at least one read or turbo. A write or a read needs setup.install or a tool of kind build in setup.tools, and restore false needs a write and an empty read, neither of which this document states. A namespace is a name two plans share on purpose, not a boundary: the plan's commands are trusted and can reach the cache."
+			"description": "The namespaces the install's store and the trees of the tools the plan builds are written to and read from, and access to Turbo's remote cache. Names write, at least one read or turbo. A write or a read needs setup.install, a tool of kind build in setup.tools or an update operation, and restore false needs a write and an empty read, neither of which this document states. A namespace is a name two plans share on purpose, not a boundary: the plan's commands are trusted and can reach the cache."
 		},
 		"ChangesSourceEncoded": {
 			"type": "object",
@@ -888,7 +888,7 @@
 					"enum": [
 						"run"
 					],
-					"description": "The operation kind. Version 1 has only run."
+					"description": "The operation kind: run."
 				},
 				"id": {
 					"type": "string",
@@ -957,6 +957,222 @@
 			"title": "Run operation",
 			"description": "Runs one shell command in the workspace."
 		},
+		"UpdateVersionsEncoded": {
+			"type": "object",
+			"properties": {
+				"node": {
+					"type": "string",
+					"pattern": "^(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)(?:-(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*))*)?$",
+					"maxLength": 64,
+					"allOf": [
+						{
+							"description": "The Node.js version."
+						}
+					]
+				},
+				"bun": {
+					"type": "string",
+					"pattern": "^(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)(?:-(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*))*)?$",
+					"maxLength": 64,
+					"allOf": [
+						{
+							"description": "The Bun version."
+						}
+					]
+				},
+				"deno": {
+					"type": "string",
+					"pattern": "^(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)(?:-(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*))*)?$",
+					"maxLength": 64,
+					"allOf": [
+						{
+							"description": "The Deno version."
+						}
+					]
+				},
+				"pnpm": {
+					"type": "string",
+					"pattern": "^(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)(?:-(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*))*)?$",
+					"maxLength": 64,
+					"allOf": [
+						{
+							"description": "The pnpm version, of major version 12 or later."
+						}
+					]
+				},
+				"biome": {
+					"type": "string",
+					"pattern": "^(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)(?:-(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[A-Za-z-][0-9A-Za-z-]*))*)?$",
+					"maxLength": 64,
+					"allOf": [
+						{
+							"description": "The Biome version. Where the repository's catalogs hold Biome, the catalog wins."
+						}
+					]
+				}
+			},
+			"additionalProperties": false,
+			"title": "Update versions",
+			"description": "The exact versions to move to, whether newer or older than what the repository has. A tool left out is left alone, and a runtime the repository does not declare is not added."
+		},
+		"UpdateOperationEncoded": {
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"enum": [
+						"update"
+					],
+					"description": "The operation kind: update."
+				},
+				"id": {
+					"type": "string",
+					"pattern": "^[a-z0-9][a-z0-9-]*$",
+					"maxLength": 64,
+					"description": "Identifies the operation in events and results. At most 64 characters."
+				},
+				"name": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 100,
+					"description": "Display name, shown in the log and the job summary. 1 to 100 characters."
+				},
+				"repository": {
+					"type": "string",
+					"pattern": "^[A-Za-z0-9_-]{1,39}\\/(?!\\.{1,2}$)[A-Za-z0-9._-]{1,100}$",
+					"description": "The repository, as owner/name, for the changesets config the renovation keeps."
+				},
+				"versions": {
+					"$ref": "#/$defs/UpdateVersionsEncoded"
+				},
+				"configDependencies": {
+					"type": "object",
+					"additionalProperties": {
+						"anyOf": [
+							{
+								"type": "string",
+								"enum": [
+									"latest"
+								],
+								"description": "The version the registry tags latest, or the newest older one while that is too young."
+							},
+							{
+								"type": "string",
+								"pattern": "^(?:(?:[xX*](?:\\.[xX*]){0,2}|(?:0|[1-9]\\d{0,14})(?:\\.[xX*](?:\\.[xX*])?|\\.(?:0|[1-9]\\d{0,14})(?:\\.[xX*]|\\.(?:0|[1-9]\\d{0,14})(?:-(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?)?)?) - (?:[xX*](?:\\.[xX*]){0,2}|(?:0|[1-9]\\d{0,14})(?:\\.[xX*](?:\\.[xX*])?|\\.(?:0|[1-9]\\d{0,14})(?:\\.[xX*]|\\.(?:0|[1-9]\\d{0,14})(?:-(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?)?)?)|(?:(?:[<>]=?|=|\\^|~) ?)?(?:[xX*](?:\\.[xX*]){0,2}|(?:0|[1-9]\\d{0,14})(?:\\.[xX*](?:\\.[xX*])?|\\.(?:0|[1-9]\\d{0,14})(?:\\.[xX*]|\\.(?:0|[1-9]\\d{0,14})(?:-(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?)?)?)(?: +(?:(?:[<>]=?|=|\\^|~) ?)?(?:[xX*](?:\\.[xX*]){0,2}|(?:0|[1-9]\\d{0,14})(?:\\.[xX*](?:\\.[xX*])?|\\.(?:0|[1-9]\\d{0,14})(?:\\.[xX*]|\\.(?:0|[1-9]\\d{0,14})(?:-(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?)?)?))*)(?: *\\|\\| *(?:(?:[xX*](?:\\.[xX*]){0,2}|(?:0|[1-9]\\d{0,14})(?:\\.[xX*](?:\\.[xX*])?|\\.(?:0|[1-9]\\d{0,14})(?:\\.[xX*]|\\.(?:0|[1-9]\\d{0,14})(?:-(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?)?)?) - (?:[xX*](?:\\.[xX*]){0,2}|(?:0|[1-9]\\d{0,14})(?:\\.[xX*](?:\\.[xX*])?|\\.(?:0|[1-9]\\d{0,14})(?:\\.[xX*]|\\.(?:0|[1-9]\\d{0,14})(?:-(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?)?)?)|(?:(?:[<>]=?|=|\\^|~) ?)?(?:[xX*](?:\\.[xX*]){0,2}|(?:0|[1-9]\\d{0,14})(?:\\.[xX*](?:\\.[xX*])?|\\.(?:0|[1-9]\\d{0,14})(?:\\.[xX*]|\\.(?:0|[1-9]\\d{0,14})(?:-(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?)?)?)(?: +(?:(?:[<>]=?|=|\\^|~) ?)?(?:[xX*](?:\\.[xX*]){0,2}|(?:0|[1-9]\\d{0,14})(?:\\.[xX*](?:\\.[xX*])?|\\.(?:0|[1-9]\\d{0,14})(?:\\.[xX*]|\\.(?:0|[1-9]\\d{0,14})(?:-(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?)?)?))*))*$",
+								"maxLength": 128,
+								"description": "A semver range: the newest version that satisfies it. Comparators, caret, tilde, x-ranges, hyphen ranges and ||, separated by spaces, at most 128 characters. No v prefix, tag or protocol."
+							}
+						],
+						"description": "What a dependency moves to: latest or a semver range."
+					},
+					"propertyNames": {
+						"type": "string",
+						"pattern": "^(?:@[a-z0-9-][a-z0-9._-]*\\/)?[a-z0-9-][a-z0-9._-]*$",
+						"maxLength": 214,
+						"description": "An npm package name, scoped or not: lower-case letters, digits, dots, underscores and dashes, at most 214 characters, neither the scope nor the name starting with a dot or underscore."
+					},
+					"maxProperties": 100,
+					"allOf": [
+						{
+							"description": "The pnpm config dependencies to move, by name, at most 100. Absent means every one of them to latest, and an empty map none."
+						}
+					]
+				},
+				"dependencies": {
+					"type": "object",
+					"additionalProperties": {
+						"anyOf": [
+							{
+								"type": "string",
+								"enum": [
+									"latest"
+								],
+								"description": "The version the registry tags latest, or the newest older one while that is too young."
+							},
+							{
+								"type": "string",
+								"pattern": "^(?:(?:[xX*](?:\\.[xX*]){0,2}|(?:0|[1-9]\\d{0,14})(?:\\.[xX*](?:\\.[xX*])?|\\.(?:0|[1-9]\\d{0,14})(?:\\.[xX*]|\\.(?:0|[1-9]\\d{0,14})(?:-(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?)?)?) - (?:[xX*](?:\\.[xX*]){0,2}|(?:0|[1-9]\\d{0,14})(?:\\.[xX*](?:\\.[xX*])?|\\.(?:0|[1-9]\\d{0,14})(?:\\.[xX*]|\\.(?:0|[1-9]\\d{0,14})(?:-(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?)?)?)|(?:(?:[<>]=?|=|\\^|~) ?)?(?:[xX*](?:\\.[xX*]){0,2}|(?:0|[1-9]\\d{0,14})(?:\\.[xX*](?:\\.[xX*])?|\\.(?:0|[1-9]\\d{0,14})(?:\\.[xX*]|\\.(?:0|[1-9]\\d{0,14})(?:-(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?)?)?)(?: +(?:(?:[<>]=?|=|\\^|~) ?)?(?:[xX*](?:\\.[xX*]){0,2}|(?:0|[1-9]\\d{0,14})(?:\\.[xX*](?:\\.[xX*])?|\\.(?:0|[1-9]\\d{0,14})(?:\\.[xX*]|\\.(?:0|[1-9]\\d{0,14})(?:-(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?)?)?))*)(?: *\\|\\| *(?:(?:[xX*](?:\\.[xX*]){0,2}|(?:0|[1-9]\\d{0,14})(?:\\.[xX*](?:\\.[xX*])?|\\.(?:0|[1-9]\\d{0,14})(?:\\.[xX*]|\\.(?:0|[1-9]\\d{0,14})(?:-(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?)?)?) - (?:[xX*](?:\\.[xX*]){0,2}|(?:0|[1-9]\\d{0,14})(?:\\.[xX*](?:\\.[xX*])?|\\.(?:0|[1-9]\\d{0,14})(?:\\.[xX*]|\\.(?:0|[1-9]\\d{0,14})(?:-(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?)?)?)|(?:(?:[<>]=?|=|\\^|~) ?)?(?:[xX*](?:\\.[xX*]){0,2}|(?:0|[1-9]\\d{0,14})(?:\\.[xX*](?:\\.[xX*])?|\\.(?:0|[1-9]\\d{0,14})(?:\\.[xX*]|\\.(?:0|[1-9]\\d{0,14})(?:-(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?)?)?)(?: +(?:(?:[<>]=?|=|\\^|~) ?)?(?:[xX*](?:\\.[xX*]){0,2}|(?:0|[1-9]\\d{0,14})(?:\\.[xX*](?:\\.[xX*])?|\\.(?:0|[1-9]\\d{0,14})(?:\\.[xX*]|\\.(?:0|[1-9]\\d{0,14})(?:-(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:(?:0|[1-9]\\d{0,14})|\\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?)?)?))*))*$",
+								"maxLength": 128,
+								"description": "A semver range: the newest version that satisfies it. Comparators, caret, tilde, x-ranges, hyphen ranges and ||, separated by spaces, at most 128 characters. No v prefix, tag or protocol."
+							}
+						],
+						"description": "What a dependency moves to: latest or a semver range."
+					},
+					"propertyNames": {
+						"type": "string",
+						"pattern": "^(?:@[a-z0-9*-][a-z0-9._*-]*\\/)?[a-z0-9*-][a-z0-9._*-]*$",
+						"maxLength": 214,
+						"description": "A package name, or a pattern in which * stands for any run of characters but a slash: * alone names every package with no scope, and @scope/* every package of a scope."
+					},
+					"maxProperties": 100,
+					"allOf": [
+						{
+							"description": "The dependencies to move, by name or pattern, at most 100. Only a version a manifest states moves: a catalog: or workspace: dependency is left alone. Absent means none."
+						}
+					]
+				},
+				"peers": {
+					"type": "object",
+					"additionalProperties": {
+						"type": "string",
+						"enum": [
+							"every",
+							"minor"
+						],
+						"description": "every: the peer range follows each version the dependency moves to. minor: it follows a new minor or major only, at its .0."
+					},
+					"propertyNames": {
+						"type": "string",
+						"pattern": "^(?:@[a-z0-9*-][a-z0-9._*-]*\\/)?[a-z0-9*-][a-z0-9._*-]*$",
+						"maxLength": 214,
+						"description": "A package name, or a pattern in which * stands for any run of characters but a slash: * alone names every package with no scope, and @scope/* every package of a scope."
+					},
+					"maxProperties": 100,
+					"allOf": [
+						{
+							"description": "The peers that follow a dependency that moved, by name or pattern, at most 100. No peer is added. Absent means none."
+						}
+					]
+				},
+				"after": {
+					"type": "array",
+					"minItems": 1,
+					"maxItems": 5,
+					"uniqueItems": true,
+					"allOf": [
+						{
+							"description": "Scripts of the root package.json to run at the end, in order: 1 to 5, each once. Absent means none."
+						}
+					],
+					"items": {
+						"type": "string",
+						"pattern": "^[A-Za-z0-9_][A-Za-z0-9_:.-]*$",
+						"maxLength": 100,
+						"description": "The name of a script of the root package.json, not a command: letters, digits, underscores, colons, dots and dashes, at most 100 characters, not starting with a colon, dot or dash."
+					}
+				},
+				"timeoutSeconds": {
+					"type": "integer",
+					"minimum": 1,
+					"maximum": 9007199254740991,
+					"allOf": [
+						{
+							"description": "Seconds any one step of the update may take before its process tree is killed and the step concludes timed_out."
+						}
+					]
+				}
+			},
+			"required": [
+				"kind",
+				"id",
+				"name",
+				"repository",
+				"versions"
+			],
+			"additionalProperties": false,
+			"title": "Update operation",
+			"description": "Moves the repository's versions and dependencies, installs, renovates the files Silk manages and writes changesets. It needs a checkout, the node runtime, the package manager pnpm, no setup.install and one artifact of source changes, and it is the plan's only operation."
+		},
 		"PlanEncoded": {
 			"type": "object",
 			"properties": {
@@ -1013,7 +1229,14 @@
 					"type": "array",
 					"description": "The ordered operations, possibly none. Ids are unique within the plan.",
 					"items": {
-						"$ref": "#/$defs/RunOperationEncoded"
+						"anyOf": [
+							{
+								"$ref": "#/$defs/RunOperationEncoded"
+							},
+							{
+								"$ref": "#/$defs/UpdateOperationEncoded"
+							}
+						]
 					}
 				}
 			},

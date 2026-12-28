@@ -15,7 +15,17 @@
  */
 
 import { CommandNeutralizer, GitHubMarkdown } from "@effected/github-actions";
-import type { IssuePath, OperationResult, PathSegment, PublishOutcome, RunResult } from "@savvy-web/sdk/plan";
+import type {
+	IssuePath,
+	OperationResult,
+	PathSegment,
+	PublishOutcome,
+	RunResult,
+	UpdateHeld,
+	UpdateMove,
+	UpdateReport,
+	UpdateStep,
+} from "@savvy-web/sdk/plan";
 import { MAX_CHANGED_PATHS, MAX_CHANGES_BYTES } from "@savvy-web/sdk/plan";
 import { Duration, Option } from "effect";
 import type { Inputs } from "./schema/inputs.js";
@@ -478,8 +488,87 @@ export const buildRunSummary = (result: RunResult, names: Readonly<Record<string
 		operation.exitCode === undefined ? "" : String(operation.exitCode),
 		formatDuration(operation.durationMs),
 	]);
-	return [heading, ...tables, GitHubMarkdown.table(["Operation", "Conclusion", "Exit", "Duration"], rows)].join("\n\n");
+	return [
+		heading,
+		...tables,
+		GitHubMarkdown.table(["Operation", "Conclusion", "Exit", "Duration"], rows),
+		...result.operations.flatMap((operation) =>
+			operation.update === undefined ? [] : updateSections(operation.update),
+		),
+	].join("\n\n");
 };
+
+/** The name of an update's step, with the script of an `after` step. */
+const stepName = (step: UpdateStep): string => (step.script === undefined ? step.step : `${step.step} ${step.script}`);
+
+/**
+ * What the job summary says of an update: what moved, what was held, the steps that did not succeed with what each
+ * printed, and what the changes keep or leave out. Names come from the repository and are shown as code.
+ */
+const updateSections = (report: UpdateReport): ReadonlyArray<string> => {
+	const code = GitHubMarkdown.code;
+	const failed = report.steps.filter((step) => step.conclusion === "failure" || step.conclusion === "timed_out");
+	return [
+		report.moves.length === 0
+			? GitHubMarkdown.text(formatUpdateNothingMoved())
+			: GitHubMarkdown.table(
+					["Moved", "Kind", "From", "To"],
+					report.moves.map((move) => [code(move.name), move.kind, code(move.from), code(move.to)]),
+				),
+		...(report.held.length === 0
+			? []
+			: [
+					GitHubMarkdown.table(
+						["Held", "Kind", "Current", "Newest", "Why"],
+						report.held.map((held) => [
+							code(held.name),
+							held.kind,
+							code(held.current),
+							held.newest === undefined ? "" : code(held.newest),
+							held.reason,
+						]),
+					),
+				]),
+		...failed.flatMap((step) => [
+			GitHubMarkdown.heading(`Step ${stepName(step)}: ${step.conclusion}`, 3),
+			...(step.output === undefined ? [] : [GitHubMarkdown.codeBlock(step.output, "text")]),
+		]),
+		...(report.leftOut === undefined
+			? []
+			: [
+					GitHubMarkdown.heading("Left out of the changes", 3),
+					GitHubMarkdown.list(report.leftOut.map((path) => code(path))),
+				]),
+		...(report.exclusionsAdded === undefined
+			? []
+			: [
+					GitHubMarkdown.heading("Added to minimumReleaseAgeExclude", 3),
+					GitHubMarkdown.list(report.exclusionsAdded.map((entry) => code(entry))),
+				]),
+	];
+};
+
+/** One move of an update, in the log. */
+export const formatUpdateMove = (move: UpdateMove): string =>
+	`Moved ${move.kind} ${move.name} from ${move.from} to ${move.to}`;
+
+/** One entry an update did not move, in the log. */
+export const formatUpdateHeld = (held: UpdateHeld): string =>
+	`Held ${held.kind} ${held.name} at ${held.current}: ${held.reason}${held.newest === undefined ? "" : ` (newest ${held.newest})`}`;
+
+/** The log line of an update where no file changed. */
+export const formatUpdateNothingMoved = (): string => "Nothing moved.";
+
+/** What the report could not hold. */
+export const formatUpdateOmitted = (moves: number, held: number): string =>
+	`The report holds no more entries: ${moves} moves and ${held} held entries are not listed.`;
+
+/** A part of the repository an update could not read. */
+export const formatUpdateUnknown = (unknown: { readonly part: string; readonly detail: string }): string =>
+	`Not read: ${unknown.part}: ${unknown.detail}`;
+
+/** How one step of an update ended, in the log. */
+export const formatUpdateStepLine = (step: UpdateStep): string => `Update step ${stepName(step)}: ${step.conclusion}`;
 
 /** The most paths a plan failure lists; the rest are counted. */
 const MAX_PATHS = 5;
@@ -570,3 +659,7 @@ export const formatUpdateReadFailed = (what: "manifests" | "workspace" | "settin
 /** A file an update could not write. */
 export const formatUpdateWriteFailed = (file: string, cause: string): string =>
 	`The update could not write ${file}: ${cause}`;
+
+/** Why an update could not start on what the run prepared. */
+export const formatUpdateUnprepared = (): string =>
+	"The update needs a checkout and a package manager, and has not both.";

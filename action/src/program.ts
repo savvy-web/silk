@@ -29,10 +29,10 @@ import type {
 } from "@effected/github-actions";
 import { ActionEnvironment, ActionLogger, ActionOutputs, ActionState } from "@effected/github-actions";
 import type { NpmRegistry } from "@effected/npm";
-import type { PhaseResult, RunResult } from "@savvy-web/sdk/plan";
-import { emptyResult } from "@savvy-web/sdk/plan";
-import type { Config, FileSystem, Layer, Path } from "effect";
-import { Clock, Data, Effect, Option, Redacted, Result } from "effect";
+import type { ChangesDocument, PhaseResult, RunResult, UpdateOperation } from "@savvy-web/sdk/plan";
+import { OperationResult, emptyResult } from "@savvy-web/sdk/plan";
+import type { Config, FileSystem, Layer, Path, Stdio } from "effect";
+import { Clock, Data, Effect, Option, Redacted, Ref, Result } from "effect";
 import type { Digest } from "effect/crypto";
 import type { HttpClient } from "effect/http";
 import type { ChildProcessSpawner } from "effect/process";
@@ -52,6 +52,7 @@ import {
 	formatRunFailedReported,
 	formatSetUp,
 	formatSkipped,
+	formatUpdateUnprepared,
 } from "./format.js";
 import { makeAppLayer } from "./layers/app.js";
 import type { PublishStepError } from "./publish/files.js";
@@ -74,6 +75,8 @@ import { isLost, runPublish } from "./steps/publish.js";
 import { report, reportPlanFailure } from "./steps/report.js";
 import type { SetupStepError } from "./steps/setup.js";
 import { detectHost, runSetup } from "./steps/setup.js";
+import type { UpdateContext } from "./update/run.js";
+import { runUpdate } from "./update/run.js";
 
 /**
  * Raised when the operations of an inline plan ran and some did not succeed.
@@ -125,7 +128,8 @@ type RuntimeServices =
 	| Digest.Digest
 	| FileSystem.FileSystem
 	| HttpClient.HttpClient
-	| Path.Path;
+	| Path.Path
+	| Stdio.Stdio;
 
 /** Every way the program can fail. */
 type ProgramError =
@@ -149,6 +153,8 @@ const NO_SETUP: {
 	readonly pathPrepends: ReadonlyArray<string>;
 	readonly setupEnvironment: Readonly<Record<string, string>>;
 	readonly setup?: NonNullable<ArtifactsContext["setup"]>;
+	/** What an `update` needs of the setup: the host and what was installed. */
+	readonly update?: Pick<UpdateContext, "host" | "toolchain">;
 } = { pathPrepends: [], setupEnvironment: {} };
 
 /** A phase that ended the run: the state to publish and the error that fails the job. */
@@ -251,7 +257,8 @@ const runPhases = (
 					}),
 					// The same for the job's token, when the plan marks an operation to be given it.
 					Effect.tap((resolvedPlan) =>
-						Option.isSome(inputs.token) && resolvedPlan.operations.some((operation) => operation.githubToken === true)
+						Option.isSome(inputs.token) &&
+						resolvedPlan.operations.some((operation) => operation.kind === "run" && operation.githubToken === true)
 							? outputs.setSecret(Redacted.value(inputs.token.value))
 							: Effect.void,
 					),
@@ -371,10 +378,19 @@ const runPhases = (
 					environment: setupEnvironment,
 					host,
 					runtimes,
+					packageManager,
 				} = attempt.outcome.success;
 				const next: RunState = { ...withPhase(from, attempt.phase("success")), setup: finished };
 				yield* interim(next);
-				return Result.succeed({ state: next, pathPrepends, setupEnvironment, setup: { host, runtimes } });
+				return Result.succeed({
+					state: next,
+					pathPrepends,
+					setupEnvironment,
+					setup: { host, runtimes },
+					...(packageManager === undefined
+						? {}
+						: { update: { host, toolchain: { manager: packageManager, runtimes, pathPrepends } } }),
+				});
 			});
 		const setUp = yield* setupPhase(checkedOut.success);
 		if (Result.isFailure(setUp)) {
@@ -421,19 +437,48 @@ const runPhases = (
 			return yield* publishPhase(plan.publish, setUp.success.state);
 		}
 
+		// Turbo's variables go under what setup added, and are there with no setup too.
+		const setupEnvironment = { ...turbo, ...setUp.success.setupEnvironment };
+		// What an `update` collected, for the artifacts phase: absent when it could not.
+		const collected = yield* Ref.make<ChangesDocument | undefined>(undefined);
+		const update = (operation: UpdateOperation) =>
+			Effect.gen(function* () {
+				const prepared = setUp.success.update;
+				const commit = setUp.success.state.checkout?.sha;
+				// The decoder refuses an update without a checkout and a package manager; this is for a plan it did not read.
+				if (prepared === undefined || commit === undefined) {
+					yield* Effect.logError(formatUpdateUnprepared());
+					return new OperationResult({ id: operation.id, conclusion: "failure", durationMs: 0 });
+				}
+				const outcome = yield* runUpdate(operation, {
+					...context,
+					...prepared,
+					commit,
+					cache: plan.cache,
+					turboEnvironment: turbo,
+					setupEnvironment,
+					token: inputs.token,
+				});
+				yield* Ref.set(collected, outcome.changes);
+				return outcome.result;
+			});
+
 		// Operations. Each opens its own group, and the runner cannot nest groups,
 		// so the phase around them is a heading.
 		const ran = yield* timedPhase(
 			"operations",
 			logger.phase(
 				"Operations",
-				runOperations(plan, {
-					...context,
-					pathPrepends: setUp.success.pathPrepends,
-					// Turbo's variables go under what setup added, and are there with no setup too.
-					setupEnvironment: { ...turbo, ...setUp.success.setupEnvironment },
-					token: inputs.token,
-				}),
+				runOperations(
+					plan,
+					{
+						...context,
+						pathPrepends: setUp.success.pathPrepends,
+						setupEnvironment,
+						token: inputs.token,
+					},
+					update,
+				),
 			),
 		);
 		// `runOperations` has no typed failure, so the outcome is a success; `merge` reads it without a dead branch.
@@ -447,7 +492,8 @@ const runPhases = (
 		};
 
 		// Artifacts, when the plan has them and every operation succeeded: what a failed or half-run plan changed is
-		// nothing to commit. The changes are against the checked-out commit, which the decoder says such a plan has.
+		// nothing to commit. An `update` is the exception: whatever its conclusion, what it changed is uploaded, when
+		// anything differs. The changes are against the checked-out commit, which the decoder says such a plan has.
 		const artifactsPhase = (from: RunState) =>
 			Effect.gen(function* () {
 				const skip = (reason: string) =>
@@ -455,13 +501,21 @@ const runPhases = (
 				if (plan.artifacts === undefined) {
 					return yield* skip("the plan has no artifacts");
 				}
-				if (operations.some((operation) => operation.conclusion !== "success")) {
+				const updating = plan.operations.some((operation) => operation.kind === "update");
+				if (!updating && operations.some((operation) => operation.conclusion !== "success")) {
 					return yield* skip("an operation did not succeed");
 				}
 				if (from.checkout === undefined) {
 					return yield* skip("nothing was checked out");
 				}
 				const commit = from.checkout.sha;
+				const changes = yield* Ref.get(collected);
+				if (updating && changes === undefined) {
+					return yield* skip("the changes of the update could not be collected");
+				}
+				if (updating && changes?.files.length === 0) {
+					return yield* skip("nothing differs from the checked-out commit");
+				}
 				yield* interim(from);
 				const attempt = yield* timedPhase(
 					"artifacts",
@@ -470,6 +524,7 @@ const runPhases = (
 						runArtifacts(plan.artifacts, {
 							...context,
 							commit,
+							...(changes === undefined ? {} : { changes }),
 							...(setup === undefined ? {} : { setup }),
 						}),
 					),
@@ -499,7 +554,7 @@ const runPhases = (
 		// the verdict.
 		if (inputs.plan._tag === "Remote" && (failed.length > 0 || unpacked.length > 0)) {
 			yield* finish<never>(done, announce);
-			// Never both: artifacts are made only when every operation succeeded.
+			// Never both: an operation that failed leaves no packages, and an update packs none.
 			return yield* Effect.logInfo(
 				failed.length > 0 ? formatRunFailedReported(failed) : formatPackingReported(unpacked),
 			);

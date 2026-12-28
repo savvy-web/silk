@@ -175,14 +175,25 @@ const rawDiff = (output: Uint8Array) => {
 	});
 };
 
+/** The document and the paths that differ and are not in it. */
+export interface CollectedChanges {
+	readonly document: ChangesDocument;
+	/** In the document's order. */
+	readonly leftOut: ReadonlyArray<string>;
+}
+
 /**
- * Everything that differs from `options.commit` in the working tree, tracked or not, ignored files left out, a rename
- * as one deletion and one new file.
+ * {@link collectChanges}, with the paths `leaveOut` names kept out of the document and answered beside it.
+ *
+ * @remarks
+ * A path that is left out is never refused: it is not written anywhere, whatever it has become, and it counts to no
+ * limit of the document.
  */
-export const collectChanges = (
+export const collectChangesLeaving = (
 	options: ChangesOptions,
+	leaveOut: (path: string) => boolean,
 ): Effect.Effect<
-	ChangesDocument,
+	CollectedChanges,
 	ArtifactStepError,
 	ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
 > =>
@@ -287,6 +298,10 @@ export const collectChanges = (
 				yield* git(["diff-files", "-z", "--no-abbrev", "--no-renames", "--ignore-submodules=none"]),
 			)) {
 				const changed = yield* decodePath(name);
+				if (leaveOut(changed)) {
+					changes.set(changed, after === ABSENT_MODE);
+					continue;
+				}
 				if (before === GITLINK_MODE || after === GITLINK_MODE) {
 					return yield* refuse({ reason: "submodule", path: changed });
 				}
@@ -342,7 +357,10 @@ export const collectChanges = (
 				yield* git(["diff-tree", "-r", "-z", "--no-abbrev", "--no-renames", options.commit, "HEAD"]),
 			)) {
 				if (before === GITLINK_MODE || after === GITLINK_MODE) {
-					return yield* refuse({ reason: "submodule", path: yield* decodePath(name) });
+					const pointer = yield* decodePath(name);
+					if (!leaveOut(pointer)) return yield* refuse({ reason: "submodule", path: pointer });
+					changes.set(pointer, after === ABSENT_MODE);
+					continue;
 				}
 				if (before !== ABSENT_MODE) continue;
 				committed.push(yield* decodePath(name));
@@ -351,6 +369,12 @@ export const collectChanges = (
 			const others = new Set(untracked);
 			const added: Array<string> = [];
 			for (const candidate of new Set([...untracked, ...committed])) {
+				if (leaveOut(candidate)) {
+					if (others.has(candidate) || (yield* presentExactly(candidate))) {
+						changes.set(candidate.replace(/\/$/u, ""), false);
+					}
+					continue;
+				}
 				// git lists an untracked repository of its own as a directory, with a trailing slash.
 				if (candidate.endsWith("/")) {
 					return yield* refuse({ reason: "submodule", path: candidate.slice(0, -1) });
@@ -385,6 +409,9 @@ export const collectChanges = (
 					}
 				}
 			}
+
+			const leftOut = [...changes.keys()].filter(leaveOut).sort();
+			for (const name of leftOut) changes.delete(name);
 
 			if (changes.size > MAX_CHANGED_PATHS) return yield* refuse({ reason: "too-many-paths" });
 			// The default sort compares UTF-16 code units, which is the contract's order and not git's byte order.
@@ -451,6 +478,22 @@ export const collectChanges = (
 				if (total > MAX_CHANGES_BYTES) return yield* refuse({ reason: "too-large" });
 				files.push(file);
 			}
-			return new ChangesDocument({ ...empty, files });
+			return { document: new ChangesDocument({ ...empty, files }), leftOut };
 		}),
+	);
+
+/**
+ * Everything that differs from `options.commit` in the working tree, tracked or not, ignored files left out, a rename
+ * as one deletion and one new file.
+ */
+export const collectChanges = (
+	options: ChangesOptions,
+): Effect.Effect<
+	ChangesDocument,
+	ArtifactStepError,
+	ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
+> =>
+	Effect.map(
+		collectChangesLeaving(options, () => false),
+		(found) => found.document,
 	);

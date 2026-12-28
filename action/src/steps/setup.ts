@@ -103,6 +103,8 @@ export interface SetupOutcome {
 	 * plan's list, a later tool's value winning. Empty when none applies.
 	 */
 	readonly environment: Readonly<Record<string, string>>;
+	/** The package manager that was installed, when the plan named one. */
+	readonly packageManager?: InstalledPackageManager;
 }
 
 /**
@@ -532,5 +534,6 @@ export const runSetup = (
 			runtimes: installed,
 			pathPrepends: withTools(tools.flatMap(pathsOfTool)),
 			environment,
+			...(manager === undefined ? {} : { packageManager: manager.installed }),
 		};
 	});

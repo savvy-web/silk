@@ -2476,10 +2476,8 @@ describe("dist/ carries no heavy engine", () => {
 	// tier, Sigstore to `@effected/sbom`, octokit to `@effected/github`. Nothing in
 	// either bundle reaches octokit: the kit's `Checkout` is git-only, and the
 	// fake bot's `@effected/github` is a devDependency read
-	// by the tests only. The YAML engine (`@effected/yaml`) is a devDependency
-	// kept only as the positive control for the YAML scan below: nothing in
-	// `src/`, the tests or `lib/` imports it. `unit/structure.test.ts` separately
-	// guards that `src/` itself never imports `@effected/github` or octokit.
+	// by the tests only. `unit/structure.test.ts` separately guards that `src/`
+	// itself never imports `@effected/github` or octokit.
 	const engines = ["ajv", "@azure", "sigstore", "octokit"];
 	// Not the engine: the pattern by which the kit's `PackagePublish`, which `main` packs with, reads the address of a
 	// provenance statement out of what npm printed. This one literal is set aside; any other mention still fails.
@@ -2590,17 +2588,16 @@ describe("dist/ carries no heavy engine", () => {
 		assert.include(installed, needle, "the installed package no longer spells the needle, so its count proves nothing");
 	});
 
-	// `YamlDiagnostic` is the engine's own diagnostic class tag: it survives
-	// minification as a string and no other package this action bundles spells it.
-	// Its control is the engine's installed source, because no bundle of this
-	// action may carry the needle: absence from a needle that could not be
-	// present would prove nothing.
-	it("contains no YAML engine (the needle is real: the installed engine carries it)", () => {
+	// The YAML engine is `main`'s alone. An `update` reads and writes `pnpm-workspace.yaml`, reads the lockfile and
+	// writes dependency changesets, so `main.js` has to carry it; `post` does none of that. `YamlDiagnostic` is the
+	// engine's own diagnostic class tag: it survives minification as a string and no other package this action bundles
+	// spells it.
+	it("carries the YAML engine in main.js, for an update, and not in post.js", () => {
 		const needle = "YamlDiagnostic";
 		const engine = readFileSync(`${repoRoot}node_modules/@effected/yaml/YamlDiagnostic.js`, "utf8");
-		assert.include(engine, needle, "the needle is not in the engine, so its absence proves nothing");
-		for (const { file, source } of bundles) {
-			assert.notInclude(source, needle, `the YAML engine reached dist/${file}`);
-		}
+		assert.include(engine, needle, "the needle is not in the engine, so its absence from post.js proves nothing");
+		const [main, post] = bundles;
+		assert.include(main?.source, needle, "the YAML engine is not in dist/main.js, so an update cannot read its files");
+		assert.notInclude(post?.source, needle, "the YAML engine reached dist/post.js");
 	});
 });

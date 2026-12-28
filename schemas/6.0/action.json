@@ -49,6 +49,321 @@
 			"title": "Phase result",
 			"description": "The outcome of one phase of the run."
 		},
+		"UpdateMoveEncoded": {
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"enum": [
+						"runtime",
+						"package-manager",
+						"config-dependency",
+						"dependency",
+						"peer"
+					],
+					"description": "What moved: a runtime, the package manager, a config dependency, a dependency or a peer."
+				},
+				"name": {
+					"type": "string",
+					"pattern": "^[\\x20\\x21\\x23-\\x5b\\x5d-\\x7e]+$",
+					"maxLength": 214,
+					"description": "The package's name, or the runtime's or package manager's: at most 214 characters of printable ASCII, with no quote or backslash."
+				},
+				"from": {
+					"type": "string",
+					"pattern": "^[\\x20\\x21\\x23-\\x5b\\x5d-\\x7e]+$",
+					"maxLength": 64,
+					"description": "The version or specifier it had. At most 64 characters of printable ASCII, with no quote or backslash; a longer one is cut."
+				},
+				"to": {
+					"type": "string",
+					"pattern": "^[\\x20\\x21\\x23-\\x5b\\x5d-\\x7e]+$",
+					"maxLength": 64,
+					"description": "The version or specifier it has now. At most 64 characters of printable ASCII, with no quote or backslash; a longer one is cut."
+				}
+			},
+			"required": [
+				"kind",
+				"name",
+				"from",
+				"to"
+			],
+			"additionalProperties": false,
+			"title": "Update move",
+			"description": "One thing an update moved, from and to."
+		},
+		"UpdateHeldEncoded": {
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"enum": [
+						"runtime",
+						"package-manager",
+						"config-dependency",
+						"dependency",
+						"peer"
+					],
+					"description": "What moved: a runtime, the package manager, a config dependency, a dependency or a peer."
+				},
+				"name": {
+					"type": "string",
+					"pattern": "^[\\x20\\x21\\x23-\\x5b\\x5d-\\x7e]+$",
+					"maxLength": 214,
+					"description": "The package's name, or the runtime's or package manager's: at most 214 characters of printable ASCII, with no quote or backslash."
+				},
+				"current": {
+					"type": "string",
+					"pattern": "^[\\x20\\x21\\x23-\\x5b\\x5d-\\x7e]+$",
+					"maxLength": 64,
+					"description": "The version or specifier the repository has. At most 64 characters of printable ASCII, with no quote or backslash; a longer one is cut."
+				},
+				"newest": {
+					"type": "string",
+					"pattern": "^[\\x20\\x21\\x23-\\x5b\\x5d-\\x7e]+$",
+					"maxLength": 64,
+					"description": "The newer version that exists. At most 64 characters of printable ASCII, with no quote or backslash; a longer one is cut.",
+					"allOf": [
+						{
+							"description": "Absent when none is known."
+						}
+					]
+				},
+				"reason": {
+					"type": "string",
+					"enum": [
+						"too-young",
+						"outside-range",
+						"not-found",
+						"unreadable",
+						"unsupported-range"
+					],
+					"description": "too-young: a newer version is younger than the repository's minimum release age. outside-range: a newer version does not satisfy the plan's range. not-found: the registry has no such package or no version that fits. unreadable: the registry could not be read. unsupported-range: the specifier in the repository is one the action does not rewrite."
+				}
+			},
+			"required": [
+				"kind",
+				"name",
+				"current",
+				"reason"
+			],
+			"additionalProperties": false,
+			"title": "Update held",
+			"description": "One thing an update did not move, or not as far as it could, and why."
+		},
+		"UpdateStepEncoded": {
+			"type": "object",
+			"properties": {
+				"step": {
+					"type": "string",
+					"enum": [
+						"resolve",
+						"install",
+						"renovate",
+						"changesets",
+						"after",
+						"collect"
+					],
+					"description": "The step: resolve, install, renovate, changesets, after or collect."
+				},
+				"script": {
+					"type": "string",
+					"pattern": "^[A-Za-z0-9_][A-Za-z0-9_:.-]*$",
+					"maxLength": 100,
+					"description": "The name of a script of the root package.json, not a command: letters, digits, underscores, colons, dots and dashes, at most 100 characters, not starting with a colon, dot or dash.",
+					"allOf": [
+						{
+							"description": "The script of an after step, which names one. No other step has it."
+						}
+					]
+				},
+				"conclusion": {
+					"type": "string",
+					"enum": [
+						"success",
+						"failure",
+						"timed_out",
+						"skipped"
+					],
+					"description": "How an operation ended. skipped means it never started, for example after a failFast failure."
+				},
+				"exitCode": {
+					"type": "integer",
+					"minimum": -9007199254740991,
+					"maximum": 9007199254740991,
+					"allOf": [
+						{
+							"description": "The process exit code. Absent when there was none."
+						}
+					]
+				},
+				"durationMs": {
+					"type": "number",
+					"description": "Elapsed milliseconds the step took, measured on a monotonic clock."
+				},
+				"output": {
+					"type": "string",
+					"pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\ud800-\\udfff]*$",
+					"maxLength": 4096,
+					"allOf": [
+						{
+							"description": "The end of what a failed or timed out step printed, at most 4096 bytes of UTF-8, with no control character but tab, line feed and carriage return. The action takes out the secrets it knows of before it cuts the text; that is best effort, so the text may hold what a tool printed. No other step has it."
+						}
+					]
+				}
+			},
+			"required": [
+				"step",
+				"conclusion",
+				"durationMs"
+			],
+			"additionalProperties": false,
+			"title": "Update step",
+			"description": "How one step of an update ended."
+		},
+		"UpdateRenovatedFileEncoded": {
+			"type": "object",
+			"properties": {
+				"path": {
+					"type": "string",
+					"pattern": "^[\\x20\\x21\\x23-\\x5b\\x5d-\\x7e]+$",
+					"maxLength": 256,
+					"description": "The file, relative to the workspace: at most 256 characters of printable ASCII, with no quote or backslash."
+				},
+				"state": {
+					"type": "string",
+					"enum": [
+						"created",
+						"replaced",
+						"updated",
+						"unchanged",
+						"kept",
+						"skipped",
+						"failed"
+					],
+					"description": "What the renovation did with it, as @savvy-web/sdk/renovate names it, in lower case."
+				}
+			},
+			"required": [
+				"path",
+				"state"
+			],
+			"additionalProperties": false,
+			"title": "Renovated file",
+			"description": "One file the renovation looked at, and what it did with it."
+		},
+		"UpdateReportEncoded": {
+			"type": "object",
+			"properties": {
+				"moves": {
+					"type": "array",
+					"description": "What moved, at most 400.",
+					"maxItems": 400,
+					"items": {
+						"$ref": "#/$defs/UpdateMoveEncoded"
+					}
+				},
+				"held": {
+					"type": "array",
+					"description": "What did not move and why, at most 400.",
+					"maxItems": 400,
+					"items": {
+						"$ref": "#/$defs/UpdateHeldEncoded"
+					}
+				},
+				"steps": {
+					"type": "array",
+					"description": "The steps that ran or were skipped, in order, at most 10.",
+					"maxItems": 10,
+					"items": {
+						"$ref": "#/$defs/UpdateStepEncoded"
+					}
+				},
+				"renovation": {
+					"anyOf": [
+						{
+							"type": "object",
+							"properties": {
+								"skipped": {
+									"type": "string",
+									"pattern": "^[\\x20\\x21\\x23-\\x5b\\x5d-\\x7e]+$",
+									"maxLength": 200,
+									"description": "Why the repository was not renovated, at most 200 characters of printable ASCII, with no quote or backslash."
+								}
+							},
+							"required": [
+								"skipped"
+							],
+							"additionalProperties": false,
+							"description": "The repository was not renovated."
+						},
+						{
+							"type": "object",
+							"properties": {
+								"files": {
+									"type": "array",
+									"description": "The files the renovation looked at, at most 100.",
+									"maxItems": 100,
+									"items": {
+										"$ref": "#/$defs/UpdateRenovatedFileEncoded"
+									}
+								}
+							},
+							"required": [
+								"files"
+							],
+							"additionalProperties": false,
+							"description": "The repository was renovated."
+						}
+					],
+					"description": "What the renovation did.",
+					"allOf": [
+						{
+							"description": "Absent when the renovation did not run."
+						}
+					]
+				},
+				"exclusionsAdded": {
+					"type": "array",
+					"description": "The entries, at most 100.",
+					"maxItems": 100,
+					"allOf": [
+						{
+							"description": "What pnpm added to minimumReleaseAgeExclude while it installed, which the changes keep. Absent when it added nothing."
+						}
+					],
+					"items": {
+						"type": "string",
+						"pattern": "^[\\x20\\x21\\x23-\\x5b\\x5d-\\x7e]+$",
+						"maxLength": 256,
+						"description": "One entry, at most 256 characters of printable ASCII, with no quote or backslash."
+					}
+				},
+				"leftOut": {
+					"type": "array",
+					"description": "The paths, at most 100.",
+					"maxItems": 100,
+					"allOf": [
+						{
+							"description": "Paths that differ and are left out of the changes because they are under .github/. A path this cannot hold is not named. Absent when none was left out."
+						}
+					],
+					"items": {
+						"type": "string",
+						"pattern": "^\\.github\\/[^\\u0000-\\u001f\"\\\\\\ud800-\\udfff]+$",
+						"maxLength": 256
+					}
+				}
+			},
+			"required": [
+				"moves",
+				"held",
+				"steps"
+			],
+			"additionalProperties": false,
+			"title": "Update report",
+			"description": "What an update did: what moved, what was held back, and how each step ended."
+		},
 		"OperationResultEncoded": {
 			"type": "object",
 			"properties": {
@@ -79,6 +394,9 @@
 				"durationMs": {
 					"type": "number",
 					"description": "Elapsed milliseconds the operation took, measured on a monotonic clock."
+				},
+				"update": {
+					"$ref": "#/$defs/UpdateReportEncoded"
 				}
 			},
 			"required": [
@@ -88,7 +406,7 @@
 			],
 			"additionalProperties": false,
 			"title": "Operation result",
-			"description": "The outcome of one operation: ids, a conclusion, an exit code and a duration. Never its output."
+			"description": "The outcome of one operation: an id, a conclusion, an exit code and a duration, and for an update its report. It never holds a command's output, except the end of the output of an update's failed steps."
 		},
 		"PackageOutcomeEncoded": {
 			"type": "object",
@@ -656,7 +974,7 @@
 			],
 			"additionalProperties": false,
 			"title": "Silk run result",
-			"description": "The result of a silk-action run: the phases and operations that ran, each with a conclusion, exit code and duration. It carries no command output and no file content.\nhttps://github.com/savvy-web/silk"
+			"description": "The result of a silk-action run: the phases and operations that ran, each with a conclusion, exit code and duration. It carries no command output and no file content, except the end of the output of an update's failed steps, which may quote lines of a file.\nhttps://github.com/savvy-web/silk"
 		},
 		"EventEnvelopeEncoded": {
 			"type": "object",
@@ -805,7 +1123,7 @@
 			],
 			"additionalProperties": false,
 			"title": "Silk plan event",
-			"description": "An event the silk-action executor posts to the bot while a plan runs. It carries ids, conclusions, exit codes and durations, and run-finished carries the run result, which names what setup did by name, version and closed words. It never carries command output.\nhttps://github.com/savvy-web/silk"
+			"description": "An event the silk-action executor posts to the bot while a plan runs. It carries ids, conclusions, exit codes and durations, and run-finished carries the run result, which names what setup did by name, version and closed words. It never carries command output, except in that result the end of the output of an update's failed steps.\nhttps://github.com/savvy-web/silk"
 		}
 	}
 }

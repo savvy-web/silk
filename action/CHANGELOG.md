@@ -1,5 +1,49 @@
 # @savvy-web/silk-action
 
+## 6.4.0
+
+### Features
+
+- A plan can carry an `update` operation, which moves a repository's versions and dependencies with no command of the plan's own.
+
+- Moves Node, Bun, Deno, pnpm, Biome, config dependencies, dependencies and peer ranges, holding back versions younger than the repository's minimum release age
+
+- Installs, renovates the files Silk manages, writes dependency changesets and runs the scripts named in `after`
+
+- Runs those scripts with the Biome the update moved to when setup detected its version from the repository's config, keeping the old one and saying so in the report if the new one cannot be read or installed
+
+- Reports what moved, what was held and how each step ended in the result, the log and the job summary
+
+- Uploads whatever differs from the checkout even when a step failed, leaving paths under `.github/` out and naming them
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @effected/schemastore | dependency | removed | ^0.39.0 | — |
+| @effected/commands | dependency | updated | ^0.31.0 | ^0.31.1 |
+| @effected/crypto | dependency | updated | ^0.12.0 | ^0.12.1 |
+| @effected/git | dependency | updated | ^0.51.0 | ^0.51.1 |
+| @effected/github-actions | dependency | updated | ^0.47.0 | ^0.47.1 |
+| @effected/http | dependency | updated | ^0.1.3 | ^0.1.4 |
+| @effected/jsonc | dependency | updated | ^0.28.0 | ^0.28.1 |
+| @effected/npm | dependency | updated | ^0.42.0 | ^0.42.1 |
+| @effected/runtimes | dependency | updated | ^0.26.0 | ^0.26.1 |
+| @effected/sbom | dependency | updated | ^0.25.0 | ^0.25.1 |
+| @effected/semver | dependency | updated | ^0.27.0 | ^0.27.1 |
+| @savvy-web/silk-core | dependency | updated | 6.3.0 | 6.4.0 |
+| @effected/changesets | dependency | added | — | ^0.27.1 |
+| @effected/package-json | dependency | added | — | ^0.38.1 |
+| @effected/pnpm | dependency | added | — | ^0.11.1 |
+| @effected/templates | dependency | added | — | ^0.25.1 |
+| @effected/workspaces | dependency | added | — | ^0.54.1 |
+| @savvy-web/sdk | dependency | added | — | ^0.28.0 |
+| @savvy-web/silk-engine | dependency | added | — | 6.4.0 |
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
 ## 6.3.0
 
 ### Bug Fixes

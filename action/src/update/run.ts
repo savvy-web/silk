@@ -68,7 +68,7 @@ import type { Resolution } from "./resolve.js";
 import { resolve } from "./resolve.js";
 import { cutList, reportText } from "./text.js";
 import type { Toolchain } from "./toolchain.js";
-import { keepUpdateStore, pnpmCommand, restoreUpdateStore } from "./toolchain.js";
+import { keepUpdateStore, pnpmCommand, refreshBiome, restoreUpdateStore } from "./toolchain.js";
 
 /** The contract's bound of one note. */
 const MAX_NOTE_LENGTH = 256;
@@ -330,6 +330,19 @@ export const runUpdate = (
 		const runScripts = installed && !timedOut() && scripts.length > 0;
 		// What differs before the scripts, in case what they leave cannot be collected.
 		const before = runScripts ? yield* collect : undefined;
+		// The scripts format with the Biome the repository now states, not the one setup detected.
+		if (runScripts) {
+			const refreshed = yield* refreshBiome({
+				current: toolchain,
+				workspace,
+				host,
+				environment,
+				tempDirectory,
+				timeoutSeconds,
+			});
+			toolchain = refreshed.toolchain;
+			if (refreshed.note !== undefined) notes.push(reportText(refreshed.note, MAX_NOTE_LENGTH));
+		}
 		for (const script of scripts) {
 			if (!runScripts || timedOut()) {
 				steps.push(skippedStep({ step: "after", script }));

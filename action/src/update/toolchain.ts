@@ -13,6 +13,9 @@
  * {@link keepUpdateStore} after an install that succeeded, which leaves `post` the key of what the store now holds.
  * A run whose install failed or never ran calls no second one, and `post` saves nothing.
  *
+ * **A Biome `setup` detected follows the update** ({@link refreshBiome}), so that the scripts format with the version
+ * the repository now states. Unlike pnpm and Node it is not required: without it the scripts run with the old one.
+ *
  * @module update/toolchain
  */
 
@@ -20,10 +23,14 @@ import type { ActionState, PackageManagerInstaller, ToolInstaller } from "@effec
 import { PackageManagerCache } from "@effected/npm";
 import type { PlanCache, UpdateMove } from "@savvy-web/sdk/plan";
 import { SetupPackageManager, SetupRuntime, namesNamespace } from "@savvy-web/sdk/plan";
-import { Effect, Option, Path } from "effect";
+import type { FileSystem } from "effect";
+import { Duration, Effect, Option, Path } from "effect";
 import type { HttpClient } from "effect/http";
 import type { ChildProcessSpawner } from "effect/process";
+import { formatUpdateBiomeKept, formatUpdateBiomeMoved } from "../format.js";
 import { isolatedChild } from "../operations/child-env.js";
+import type { InstalledBiome } from "../setup/biome.js";
+import { detectBiomeVersion, installBiomeAt } from "../setup/biome.js";
 import { DependencyCache, DependencyCacheState } from "../setup/dependency-cache.js";
 import type { SetupError } from "../setup/error.js";
 import type { Host } from "../setup/host.js";
@@ -42,6 +49,8 @@ export interface Toolchain {
 	readonly runtimes: ReadonlyArray<InstalledRuntime>;
 	/** Directories in front of a command's `PATH`, first wins. */
 	readonly pathPrepends: ReadonlyArray<string>;
+	/** The Biome among those directories, when the plan's tools have one. */
+	readonly biome?: InstalledBiome | undefined;
 }
 
 /** The absolute path of the toolchain's own pnpm. */
@@ -144,6 +153,7 @@ export const activateToolchain = (params: {
 			...current.runtimes.map((runtime) => runtime.binDir),
 		]);
 		return {
+			...current,
 			manager,
 			runtimes,
 			pathPrepends: [
@@ -152,6 +162,55 @@ export const activateToolchain = (params: {
 				...current.pathPrepends.filter((directory) => !replaced.has(directory)),
 			],
 		};
+	});
+
+/**
+ * Installs the Biome the repository now states, when `setup` detected the one it installed, and puts its directory
+ * where the old one is on `PATH`.
+ *
+ * @remarks
+ * Answers `current` itself for a Biome the plan named, for none, and for an unchanged version. Never fails: a version
+ * that cannot be read, a Biome that cannot be installed and the time limit each log a warning and answer `current`
+ * with the `note` the report carries.
+ */
+export const refreshBiome = (params: {
+	/** What the install answered. */
+	readonly current: Toolchain;
+	readonly workspace: string;
+	readonly host: Host;
+	/** The action's whole environment. */
+	readonly environment: Readonly<Record<string, string>>;
+	/** The runner's temp directory, where a version is checked. */
+	readonly tempDirectory: string;
+	readonly timeoutSeconds?: number | undefined;
+}): Effect.Effect<
+	{ readonly toolchain: Toolchain; readonly note?: string },
+	never,
+	ToolInstaller | ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
+> =>
+	Effect.suspend(() => {
+		const { current, workspace, host, environment, tempDirectory, timeoutSeconds } = params;
+		const old = current.biome;
+		if (old === undefined || old.source !== "config") return Effect.succeed({ toolchain: current });
+		/** The version the repository now states, once it is read. */
+		let stated: string | undefined;
+		const refreshed = Effect.gen(function* () {
+			const version = yield* detectBiomeVersion(workspace);
+			if (version === old.version) return { toolchain: current };
+			stated = version;
+			const biome = yield* installBiomeAt({ version, source: "config" }, { host, environment, tempDirectory });
+			yield* Effect.logInfo(formatUpdateBiomeMoved(version));
+			const pathPrepends = current.pathPrepends.map((entry) => (entry === old.binDir ? biome.binDir : entry));
+			return { toolchain: { ...current, pathPrepends, biome } };
+		});
+		const bounded =
+			timeoutSeconds === undefined ? refreshed : Effect.timeout(refreshed, Duration.seconds(timeoutSeconds));
+		return bounded.pipe(
+			Effect.catch((error) => {
+				const note = formatUpdateBiomeKept(old.version, stated);
+				return Effect.as(Effect.logWarning(`${note} ${error.message}`), { toolchain: current, note });
+			}),
+		);
 	});
 
 /** The store as an update found it. */

@@ -379,6 +379,7 @@ const runPhases = (
 					host,
 					runtimes,
 					packageManager,
+					biome,
 				} = attempt.outcome.success;
 				const next: RunState = { ...withPhase(from, attempt.phase("success")), setup: finished };
 				yield* interim(next);
@@ -389,7 +390,7 @@ const runPhases = (
 					setup: { host, runtimes },
 					...(packageManager === undefined
 						? {}
-						: { update: { host, toolchain: { manager: packageManager, runtimes, pathPrepends } } }),
+						: { update: { host, toolchain: { manager: packageManager, runtimes, pathPrepends, biome } } }),
 				});
 			});
 		const setUp = yield* setupPhase(checkedOut.success);

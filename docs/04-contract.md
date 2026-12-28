@@ -142,7 +142,7 @@ An `update` operation has no command. The action itself moves the repository's v
 
 A version the registry published more recently than the repository's `minimumReleaseAge` (1,440 minutes when it sets none) is held back.
 
-The update installs the `node` and `pnpm` it moves to. A `bun` or `deno` it moves is written and not installed, so the install and the `after` scripts run the one `setup` installed.
+The update installs the `node` and `pnpm` it moves to. A `bun` or `deno` it moves is written and not installed, so the install and the `after` scripts run the one `setup` installed. A Biome that `setup` detected from the repository's configuration (`source: config`) is detected again before the first `after` script, and another version is installed in its place on `PATH`. If that version cannot be read or installed, the scripts run with the old one and `notes` says so. A Biome the plan named is not changed.
 
 The Biome config moves to the Biome the repository states once the versions are written, in a catalog or else a manifest, the root's first. `versions.biome` applies only where none states one and `@biomejs/biome` was not held.
 

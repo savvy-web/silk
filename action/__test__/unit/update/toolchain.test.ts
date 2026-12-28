@@ -3,20 +3,23 @@ import { assert, describe, it } from "@effect/vitest";
 import { PackageManagerInstallerError } from "@effected/github-actions";
 import { RuntimeDistribution } from "@effected/runtimes/distribution";
 import { PlanCache, UpdateMove } from "@savvy-web/sdk/plan";
-import { Effect, Exit, Layer, Option, Ref, Result } from "effect";
+import { Effect, Exit, FileSystem, Layer, Option, Ref, Result } from "effect";
 import { DependencyCache, DependencyCacheState } from "../../../src/setup/dependency-cache.js";
 import type { Host } from "../../../src/setup/host.js";
 import type { Toolchain } from "../../../src/update/toolchain.js";
-import { activateToolchain, keepUpdateStore, restoreUpdateStore } from "../../../src/update/toolchain.js";
+import { activateToolchain, keepUpdateStore, refreshBiome, restoreUpdateStore } from "../../../src/update/toolchain.js";
 import { status } from "../../utils/bot.js";
 import { actionStateTestLayer } from "../../utils/doubles.js";
 import type { InstallCall } from "../../utils/package-manager.js";
 import { managerVersionScript, recordingManagerInstaller, stageManager } from "../../utils/package-manager.js";
-import type { ProvisionCall } from "../../utils/runtimes.js";
+import type { ProvisionCall, ProvisionFileCall } from "../../utils/runtimes.js";
 import {
+	biomeVersionScript,
 	checksumClient,
 	checksumFileFor,
+	recordingFileInstaller,
 	recordingInstaller,
+	stageBinary,
 	stageRuntime,
 	versionScript,
 } from "../../utils/runtimes.js";
@@ -27,6 +30,7 @@ const current: Toolchain = {
 	manager: { name: "pnpm", version: "12.29.0", binDir: Option.some("/old/pnpm"), verified: false },
 	runtimes: [{ name: "node", version: "26.13.0", binDir: "/old/node", verified: false }],
 	pathPrepends: ["/old/pnpm", "/old/node", "/tools/biome"],
+	biome: { version: "2.6.9", source: "config", binDir: "/tools/biome" },
 };
 
 const move = (kind: "runtime" | "package-manager", name: string, to: string) =>
@@ -89,6 +93,8 @@ describe("activateToolchain", () => {
 			assert.strictEqual(runtimeCalls[0]?.version, "26.14.0");
 			assert.strictEqual(toolchain.manager.version, "12.31.0");
 			assert.deepStrictEqual(toolchain.pathPrepends, [pnpm.binDir, node.binDir, "/tools/biome"]);
+			// `refreshBiome` reads it next: without it the scripts would keep the old Biome and nothing would say so.
+			assert.deepStrictEqual(toolchain.biome, current.biome);
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	);
 
@@ -132,6 +138,62 @@ describe("activateToolchain", () => {
 			assert.isTrue(Exit.isFailure(exit));
 			assert.include(String(exit), "Cannot install pnpm 12.31.0");
 		}).pipe(Effect.provide(NodeServices.layer)),
+	);
+});
+
+describe("refreshBiome", () => {
+	/** A workspace whose configuration states `stated`, under a toolchain that holds Biome 2.6.9 from `source`. */
+	const refresh = (stated: string, source: "plan" | "config" = "config", timeoutSeconds?: number) =>
+		Effect.gen(function* () {
+			const fs = yield* FileSystem.FileSystem;
+			const workspace = yield* fs.makeTempDirectoryScoped({ prefix: "silk-refresh-" });
+			yield* fs.writeFileString(
+				`${workspace}/biome.json`,
+				JSON.stringify({ $schema: `https://biomejs.dev/schemas/${stated}/schema.json` }),
+			);
+			const next = yield* stageBinary("biome", biomeVersionScript("2.6.11"));
+			const calls: Array<ProvisionFileCall> = [];
+			const held: Toolchain = {
+				...current,
+				pathPrepends: ["/old/pnpm", "/old/node", "/tools/biome", "/tools/bats"],
+				biome: { version: "2.6.9", source, binDir: "/tools/biome" },
+			};
+			const refreshed = yield* refreshBiome({
+				current: held,
+				workspace,
+				host: LINUX,
+				environment: {},
+				tempDirectory: workspace,
+				timeoutSeconds,
+			}).pipe(Effect.provide(recordingFileInstaller(calls, () => next)));
+			return { ...refreshed, held, next, calls };
+		});
+
+	it.live("puts the new directory where the old one was", () =>
+		Effect.gen(function* () {
+			const { toolchain, next, note } = yield* refresh("2.6.11");
+			assert.deepStrictEqual(toolchain.pathPrepends, ["/old/pnpm", "/old/node", next.binDir, "/tools/bats"]);
+			assert.strictEqual(toolchain.biome?.version, "2.6.11");
+			assert.isUndefined(note);
+		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	);
+
+	it.live("installs nothing for the same version, or for a Biome the plan named", () =>
+		Effect.gen(function* () {
+			for (const each of [yield* refresh("2.6.9"), yield* refresh("2.6.11", "plan")]) {
+				assert.strictEqual(each.toolchain, each.held);
+				assert.lengthOf(each.calls, 0);
+				assert.isUndefined(each.note);
+			}
+		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	);
+
+	it.live("keeps the old Biome when the operation's time runs out", () =>
+		Effect.gen(function* () {
+			const { toolchain, held, note } = yield* refresh("2.6.11", "config", 0);
+			assert.strictEqual(toolchain, held);
+			assert.include(note as string, "ran with Biome 2.6.9");
+		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	);
 });
 

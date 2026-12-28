@@ -676,6 +676,18 @@ export const formatUpdateReadFailed = (what: "manifests" | "workspace" | "settin
 export const formatUpdateWriteFailed = (file: string, cause: string): string =>
 	`The update could not write ${file}: ${cause}`;
 
+/** The Biome an update's scripts run with from here on. */
+export const formatUpdateBiomeMoved = (version: string): string =>
+	`The after scripts run with Biome ${version}, which the repository now states.`;
+
+/** Why the scripts ran with the Biome `setup` installed: `stated` is the newer one, when it could be read. */
+export const formatUpdateBiomeKept = (kept: string, stated: string | undefined): string =>
+	`The after scripts ran with Biome ${kept}, because ${
+		stated === undefined
+			? "no version could be read from the repository's Biome configuration"
+			: `Biome ${stated}, which the repository now states, could not be installed`
+	}.`;
+
 /** Why an update could not start on what the run prepared. */
 export const formatUpdateUnprepared = (): string =>
 	"The update needs a checkout and a package manager, and has not both.";

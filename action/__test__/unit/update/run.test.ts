@@ -4,11 +4,23 @@
  */
 
 import { chmodSync, mkdirSync, readFileSync } from "node:fs";
+import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
-import { ActionIdentity, MAX_UPDATE_MOVES, PlanCache, RunResult } from "@savvy-web/sdk/plan";
+import { ToolInstallerError } from "@effected/github-actions";
+import type { SetupBiome } from "@savvy-web/sdk/plan";
+import {
+	ActionIdentity,
+	MAX_UPDATE_MOVES,
+	PlanCache,
+	RunResult,
+	SetupBiomeConfig,
+	SetupBiomeVersion,
+} from "@savvy-web/sdk/plan";
 import { Cause, Effect, Exit, Option, Schema } from "effect";
 import { RunFailedError } from "../../../src/program.js";
 import { DependencyCache, DependencyCacheState } from "../../../src/setup/dependency-cache.js";
+import type { ProvisionFileCall } from "../../utils/runtimes.js";
+import { biomeVersionScript, stageBinary } from "../../utils/runtimes.js";
 import { seed } from "../../utils/update.js";
 import type { UpdateRun } from "../../utils/update-program.js";
 import { lockWith, member, runUpdatePlan, writes } from "../../utils/update-program.js";
@@ -597,6 +609,114 @@ describe("what an update could not find out", () => {
 			assert.strictEqual(run.stepNamed("resolve")?.conclusion, "failure");
 			assert.include(run.stepNamed("resolve")?.output as string, "Written before it stopped: packages/a/package.json");
 			assert.deepStrictEqual(run.paths, ["packages/a/package.json"]);
+		}),
+	);
+});
+
+describe("the Biome an update's after scripts run with", () => {
+	const fromConfig = new SetupBiomeConfig({ kind: "biome", source: "config" });
+
+	/**
+	 * A repository on Biome 2.6.9 that the update moves to 2.6.11, its script writing down the Biome on its `PATH`.
+	 * `missing` cannot be installed.
+	 */
+	const moved = (
+		given: {
+			readonly tool?: SetupBiome;
+			readonly scripts?: false;
+			readonly install?: string;
+			readonly missing?: string;
+		} = {},
+	) =>
+		Effect.gen(function* () {
+			const old = yield* stageBinary("biome", biomeVersionScript("2.6.9"));
+			const next = yield* stageBinary("biome", biomeVersionScript("2.6.11"));
+			const calls: Array<ProvisionFileCall> = [];
+			const run = yield* runUpdatePlan({
+				files: {
+					"packages/a/package.json": member({ "@biomejs/biome": "^2.6.9", thing: "^1.0.0" }),
+					"biome.json": biomeConfig("2.6.9"),
+				},
+				operation: {
+					versions: { biome: "2.6.11" },
+					...(given.scripts === false ? {} : { after: ["one"] }),
+				},
+				registry: seed({
+					thing: { versions: ["1.0.0", "2.0.0"] },
+					"@biomejs/biome": { versions: ["2.6.9", "2.6.11"] },
+				}),
+				pnpm: {
+					...(given.install === undefined ? {} : { install: given.install }),
+					scripts: { one: "biome --version > ran.txt" },
+				},
+				biome: {
+					tool: given.tool ?? fromConfig,
+					files: {
+						calls,
+						answer: (options) =>
+							options.version === given.missing
+								? new ToolInstallerError({ reason: "downloadFailed", subject: "biome" })
+								: options.version === "2.6.9"
+									? old
+									: next,
+					},
+				},
+				dispatched: true,
+			});
+			assert.isTrue(Exit.isSuccess(run.exit), why(run.exit));
+			return { run, installed: calls.map((call) => call.version) };
+		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
+
+	it.live("is the one the update left", () =>
+		Effect.gen(function* () {
+			const { run, installed } = yield* moved();
+			assert.include(run.contentOf("biome.json") as string, "/2.6.11/");
+			assert.deepStrictEqual(installed, ["2.6.9", "2.6.11"]);
+			assert.strictEqual(run.contentOf("ran.txt"), "Version: 2.6.11\n");
+			assert.isUndefined(run.report?.notes);
+		}),
+	);
+
+	it.live("is the old one, with a note, when the new one cannot be installed", () =>
+		Effect.gen(function* () {
+			const { run } = yield* moved({ missing: "2.6.11" });
+			assert.strictEqual(run.stepNamed("after", "one")?.conclusion, "success");
+			assert.strictEqual(run.contentOf("ran.txt"), "Version: 2.6.9\n");
+			assert.strictEqual(run.operation?.conclusion, "success");
+			assert.deepStrictEqual(run.report?.notes, [
+				"The after scripts ran with Biome 2.6.9, because Biome 2.6.11, which the repository now states, could not be installed.",
+			]);
+			assert.isTrue(run.lines.some((line) => String(line.message).includes("Cannot install biome 2.6.11")));
+		}),
+	);
+
+	it.live("is the old one, with a note, when the version can no longer be read", () =>
+		Effect.gen(function* () {
+			const { run, installed } = yield* moved({
+				install: `${writes("pnpm-lock.yaml", lockWith("6.0.0"))}; /bin/rm biome.json`,
+			});
+			assert.deepStrictEqual(installed, ["2.6.9"]);
+			assert.strictEqual(run.contentOf("ran.txt"), "Version: 2.6.9\n");
+			assert.deepStrictEqual(run.report?.notes, [
+				"The after scripts ran with Biome 2.6.9, because no version could be read from the repository's Biome configuration.",
+			]);
+		}),
+	);
+
+	it.live("is the one the plan named, whatever the repository now states", () =>
+		Effect.gen(function* () {
+			const { run, installed } = yield* moved({ tool: new SetupBiomeVersion({ kind: "biome", version: "2.6.9" }) });
+			assert.deepStrictEqual(installed, ["2.6.9"]);
+			assert.strictEqual(run.contentOf("ran.txt"), "Version: 2.6.9\n");
+			assert.isUndefined(run.report?.notes);
+		}),
+	);
+
+	it.live("is not looked for when no script runs", () =>
+		Effect.gen(function* () {
+			const { run, installed } = yield* moved({ scripts: false });
+			assert.include(run.contentOf("biome.json") as string, "/2.6.11/");
+			assert.deepStrictEqual(installed, ["2.6.9"]);
 		}),
 	);
 });

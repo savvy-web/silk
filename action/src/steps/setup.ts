@@ -105,6 +105,8 @@ export interface SetupOutcome {
 	readonly environment: Readonly<Record<string, string>>;
 	/** The package manager that was installed, when the plan named one. */
 	readonly packageManager?: InstalledPackageManager;
+	/** The Biome among the tools, when the plan listed one: the first, whose directory wins on `PATH`. */
+	readonly biome?: InstalledBiome;
 }
 
 /**
@@ -529,11 +531,13 @@ export const runSetup = (
 		for (const tool of tools) {
 			if (tool.kind === "bats" || tool.kind === "build") Object.assign(environment, tool.environment);
 		}
+		const biome = tools.find((tool) => tool.kind === "biome");
 		return {
 			report: reportOf(installed, manager, finishedInstall, tools),
 			runtimes: installed,
 			pathPrepends: withTools(tools.flatMap(pathsOfTool)),
 			environment,
 			...(manager === undefined ? {} : { packageManager: manager.installed }),
+			...(biome === undefined ? {} : { biome }),
 		};
 	});

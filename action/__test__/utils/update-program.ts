@@ -13,7 +13,7 @@ import type { Artifact } from "@effected/github-actions";
 import { ArtifactError, Checkout, CheckoutRefNotFoundError, CheckoutResult } from "@effected/github-actions";
 import type { RegistrySeed } from "@effected/npm";
 import { NpmRegistry } from "@effected/npm";
-import type { PlanCache, UpdateOperation, UpdateReport } from "@savvy-web/sdk/plan";
+import type { PlanCache, SetupBiome, UpdateOperation, UpdateReport } from "@savvy-web/sdk/plan";
 import {
 	ChangesSource,
 	Plan,
@@ -30,6 +30,7 @@ import { recordingArtifact } from "./artifact.js";
 import { managerWithInstallScript, recordingManagerInstaller, stageManager } from "./package-manager.js";
 import { DISPATCHED, INLINE, REF, runProgram } from "./program.js";
 import { makeRepository, shell } from "./repository.js";
+import type { FileProvisioning } from "./runtimes.js";
 import { recordingInstaller, stageRuntime, versionScript } from "./runtimes.js";
 import { seed, update } from "./update.js";
 
@@ -92,6 +93,8 @@ export interface UpdateRun {
 	readonly supplied?: Readonly<Record<string, string>>;
 	readonly runner?: Readonly<Record<string, string>>;
 	readonly cache?: PlanCache;
+	/** A Biome the plan's setup asks for, and what answers each install of one. */
+	readonly biome?: { readonly tool: SetupBiome; readonly files: FileProvisioning };
 	readonly dependencyCache?: Layer.Layer<DependencyCache>;
 	readonly uploadFails?: boolean;
 	/** The checkout fails: the plan's ref is not there. */
@@ -170,6 +173,7 @@ export const runUpdatePlan = (given: UpdateRun = {}) =>
 				setup: new PlanSetup({
 					runtimes: [new SetupRuntime({ name: "node", version: NODE, sha256: Sha256Hex.make("d".repeat(64)) })],
 					packageManager: new SetupPackageManager({ name: "pnpm", version: PNPM }),
+					...(given.biome === undefined ? {} : { tools: [given.biome.tool] }),
 				}),
 				artifacts: [
 					new PlanArtifact({ name: "changes", retentionDays: 3, source: new ChangesSource({ kind: "changes" }) }),
@@ -195,7 +199,7 @@ export const runUpdatePlan = (given: UpdateRun = {}) =>
 						? new CheckoutRefNotFoundError({ ref: REF })
 						: new CheckoutResult({ ref: REF, commit, path: ".", repository: { owner: "o", name: "r" } }),
 				),
-				installer: recordingInstaller([], () => node),
+				installer: recordingInstaller([], () => node, given.biome?.files),
 				managerInstaller: recordingManagerInstaller([], () => manager),
 				artifact: upload.layer as Layer.Layer<Artifact>,
 				registry: NpmRegistry.layerSeeded(given.registry ?? seed({ thing: { versions: ["1.0.0", "2.0.0"] } })),

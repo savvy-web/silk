@@ -24,6 +24,7 @@
 	},
 	"dependencies": {
 		"@effect/platform-node": "catalog:effected",
+		"@effected/changesets": "catalog:effected",
 		"@effected/commands": "catalog:effected",
 		"@effected/crypto": "catalog:effected",
 		"@effected/git": "catalog:effected",
@@ -36,9 +37,11 @@
 		"@effected/runtimes": "catalog:effected",
 		"@effected/sbom": "catalog:effected",
 		"@effected/semver": "catalog:effected",
+		"@effected/templates": "catalog:effected",
 		"@effected/workspaces": "catalog:effected",
 		"@savvy-web/sdk": "^0.27.0",
 		"@savvy-web/silk-core": "workspace:*",
+		"@savvy-web/silk-engine": "workspace:*",
 		"effect": "catalog:effected"
 	},
 	"devDependencies": {

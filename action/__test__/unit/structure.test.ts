@@ -245,16 +245,18 @@ describe("test placement", () => {
 });
 
 /**
- * Whether a specifier reaches `@savvy-web/sdk` other than through `/plan`, the contract.
+ * Whether a specifier reaches `@savvy-web/sdk` other than through `/plan`, the contract, or `/renovate`, what Silk's
+ * managed files should hold.
  *
  * @remarks
  * The root entry holds the API client and the sign-in, which the action must not bundle.
  */
 const reachesSdkRoot = (specifier: string): boolean =>
-	specifier === "@savvy-web/sdk" || (specifier.startsWith("@savvy-web/sdk/") && specifier !== "@savvy-web/sdk/plan");
+	specifier === "@savvy-web/sdk" ||
+	(specifier.startsWith("@savvy-web/sdk/") && !["@savvy-web/sdk/plan", "@savvy-web/sdk/renovate"].includes(specifier));
 
 describe("contract confinement", () => {
-	it("recognises the root and every other subpath, and not the plan subpath (the control)", () => {
+	it("recognises the root and every other subpath, and not the plan and renovate subpaths (the control)", () => {
 		for (const form of [
 			'import { SilkClient } from "@savvy-web/sdk";',
 			'const lazy = await import("@savvy-web/sdk");',
@@ -262,12 +264,16 @@ describe("contract confinement", () => {
 		]) {
 			assert.isTrue(specifiersOf(form).some(reachesSdkRoot), `missed: ${form}`);
 		}
-		for (const form of ['import { Plan } from "@savvy-web/sdk/plan";', 'import { x } from "@savvy-web/silk-core";']) {
+		for (const form of [
+			'import { Plan } from "@savvy-web/sdk/plan";',
+			'import { renovate } from "@savvy-web/sdk/renovate";',
+			'import { x } from "@savvy-web/silk-core";',
+		]) {
 			assert.isFalse(specifiersOf(form).some(reachesSdkRoot), `false positive: ${form}`);
 		}
 	});
 
-	it("src/ imports @savvy-web/sdk only through its plan subpath", () => {
+	it("src/ imports @savvy-web/sdk only through its plan and renovate subpaths", () => {
 		const sources = walk(join(repoRoot, "src"), (name) => name.endsWith(".ts"));
 		const all = sources.flatMap((file) =>
 			specifiersOf(readFileSync(file, "utf8")).map((specifier) => ({ file, specifier })),

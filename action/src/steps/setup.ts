@@ -146,7 +146,7 @@ export interface SetupContext {
 }
 
 /** What the cache did before the install: how it served it, the store directory the install is told, and the state `post` needs. */
-interface RestoredStore {
+export interface RestoredStore {
 	readonly outcome: CacheOutcome;
 	readonly store: string | undefined;
 	readonly state: Option.Option<DependencyCacheState>;
@@ -273,7 +273,7 @@ const reportOf = (
 });
 
 /** Writes the state `post` saves from. A failure is one warning: without the state nothing is saved. */
-const saveState = (state: DependencyCacheState): Effect.Effect<void, never, ActionState> =>
+export const saveState = (state: DependencyCacheState): Effect.Effect<void, never, ActionState> =>
 	Effect.flatMap(ActionState, (service) => service.save(STATE_KEYS.dependencyCache, state, DependencyCacheState)).pipe(
 		Effect.catch(() => Effect.logWarning(formatCacheStateUnsaved())),
 	);
@@ -287,10 +287,10 @@ const saveState = (state: DependencyCacheState): Effect.Effect<void, never, Acti
  * placed and the cache is skipped with one warning. The service's own problems (a backend, a lockfile) come back as
  * data and are logged here, one warning, and read as a miss.
  */
-const restoreStore = (
+export const restoreStore = (
 	cache: PlanCache,
 	manager: InstalledPackageManager,
-	context: SetupContext,
+	context: Pick<SetupContext, "workspace" | "host" | "environment">,
 ): Effect.Effect<RestoredStore, never, DependencyCache | ActionState> =>
 	Effect.gen(function* () {
 		const home = context.environment.HOME;

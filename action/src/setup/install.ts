@@ -112,6 +112,24 @@ type Ended =
 	| { readonly _tag: "CouldNotRun" };
 
 /**
+ * The variables an install adds to the action's environment: no update or funding notice and no git hooks, pnpm held
+ * to the version that was installed (`keepInstalledEnvironment`) and, with a `store`, told where it is in every
+ * spelling it reads. `variables` go under all of them.
+ */
+export const installEnvironment = (
+	manager: PackageManagerName,
+	options: {
+		readonly variables?: Readonly<Record<string, string>> | undefined;
+		readonly store?: string | undefined;
+	},
+): Readonly<Record<string, string>> => ({
+	...options.variables,
+	...INSTALL_ENVIRONMENT,
+	...PackageManagerPin.keepInstalledEnvironment(manager),
+	...(options.store === undefined ? {} : PackageManagerCache.environment(manager, options.store)),
+});
+
+/**
  * Installs the plan's dependencies with the package manager that was set up.
  *
  * @remarks
@@ -154,12 +172,7 @@ export const installDependencies = (params: {
 				const { options } = yield* isolatedChild(path.join(params.tempDirectory, "silk", RUNNER_FILES_DIRECTORY), {
 					base: params.environment,
 					platform: params.platform,
-					extra: {
-						...params.variables,
-						...INSTALL_ENVIRONMENT,
-						...PackageManagerPin.keepInstalledEnvironment(params.manager.name),
-						...(params.store === undefined ? {} : PackageManagerCache.environment(params.manager.name, params.store)),
-					},
+					extra: installEnvironment(params.manager.name, params),
 					pathPrepends: params.pathPrepends,
 					cwd: params.workspace,
 					...(params.killGrace === undefined ? {} : { killGrace: params.killGrace }),

@@ -48,7 +48,6 @@ import type {
 	WorkspaceSnapshotWorktreeFailure,
 	WorkspaceSnapshotsShape,
 	WorkspaceStateSnapshot,
-	WorkspacesOptions,
 } from "@effected/workspaces";
 import {
 	LockfileReader,
@@ -1012,7 +1011,8 @@ const ConfigGraph = ChangesetConfig.layer.pipe(Layer.provide(ChangesetConfigRead
  * the layer they were built with — single-root by design. `DepsRegenDefault`
  * is this builder bound with no options (root from `process.cwd()`, read
  * lazily); pass an explicit `cwd` when planning against a different root
- * (fixtures, multi-repo hosts).
+ * (fixtures, multi-repo hosts). `options.pnpm` is the pnpm the replay fetches
+ * a config dependency with, for a host whose own is not the one on `PATH`.
  *
  * The graph is `Workspaces.layerWithGitAndConfigDependenciesSubprocess` —
  * `layerWithGit`'s service set with config-dependency hook replay in catalog
@@ -1028,7 +1028,7 @@ const ConfigGraph = ChangesetConfig.layer.pipe(Layer.provide(ChangesetConfigRead
  * @public
  */
 export function makeDepsRegenDefault(
-	options?: WorkspacesOptions,
+	options?: Parameters<typeof Workspaces.layerWithGitAndConfigDependenciesSubprocess>[0],
 ): Layer.Layer<DepsRegen, never, FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner> {
 	const kitGraph = Workspaces.layerWithGitAndConfigDependenciesSubprocess(options);
 	return DepsRegen.layer.pipe(

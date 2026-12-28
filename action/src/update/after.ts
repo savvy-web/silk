@@ -20,9 +20,9 @@ import { captured, makeStepOutput, stepEndOf, updateStep } from "../steps/step-o
 import type { Toolchain } from "./toolchain.js";
 import { pnpmChild, pnpmCommand } from "./toolchain.js";
 
-/** Runs the scripts in order. Never fails. */
+/** Runs one script. Never fails. */
 export const runAfter = (params: {
-	readonly scripts: ReadonlyArray<string>;
+	readonly script: string;
 	/** The repository's root, whose `package.json` holds the scripts. */
 	readonly root: string;
 	/** What the install answered. */
@@ -39,11 +39,12 @@ export const runAfter = (params: {
 	readonly secrets: ReadonlyArray<string>;
 	readonly timeoutSeconds?: number | undefined;
 }): Effect.Effect<
-	ReadonlyArray<UpdateStep>,
+	UpdateStep,
 	never,
 	FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner | Stdio.Stdio
 > =>
-	Effect.forEach(params.scripts, (script) => {
+	Effect.suspend(() => {
+		const { script } = params;
 		const output = makeStepOutput(params.secrets);
 		const body = Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;

@@ -87,7 +87,6 @@ export const inventory = (partial: Partial<Inventory> = {}): Inventory => ({
 	npm: Result.succeed(npmConfig()),
 	catalogBiome: undefined,
 	silkVersion: undefined,
-	hasChangesets: false,
 	unknown: [],
 	...partial,
 });

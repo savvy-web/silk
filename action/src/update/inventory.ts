@@ -30,7 +30,8 @@ import { formatUpdateReadFailed } from "../format.js";
 /** pnpm's `minimumReleaseAge` when nothing sets one. */
 export const DEFAULT_RELEASE_AGE_MINUTES = 1440;
 
-const BIOME = "@biomejs/biome";
+/** The dependency whose version the renovation points a Biome config at. */
+export const BIOME = "@biomejs/biome";
 const SILK = "@savvy-web/silk";
 
 /** The sections of a manifest an update reads. */
@@ -109,8 +110,6 @@ export interface Inventory {
 	readonly catalogBiome: string | undefined;
 	/** The `@savvy-web/silk` the repository has: its own package, or what the lockfile's root importer resolved. */
 	readonly silkVersion: string | undefined;
-	/** Whether the root has a `.changeset` directory. */
-	readonly hasChangesets: boolean;
 	readonly unknown: ReadonlyArray<Unknown>;
 }
 
@@ -309,7 +308,6 @@ export const readInventory = (
 			npm,
 			catalogBiome,
 			silkVersion,
-			hasChangesets: yield* fs.exists(path.join(root, ".changeset")).pipe(Effect.orElseSucceed(() => false)),
 			unknown,
 		};
 	});

@@ -223,8 +223,8 @@ describe("an update with the real pnpm", () => {
 				assert.include(changeset, DEP);
 				assert.include(changeset, "1.1.0");
 
-				const [cleaned] = yield* runAfter({
-					scripts: ["clean"],
+				const cleaned = yield* runAfter({
+					script: "clean",
 					root: given.root,
 					toolchain: given.toolchain,
 					platform: "linux",
@@ -234,7 +234,7 @@ describe("an update with the real pnpm", () => {
 					store: given.store,
 					secrets: [],
 				});
-				assert.strictEqual(cleaned?.conclusion, "success", cleaned?.output);
+				assert.strictEqual(cleaned.conclusion, "success", cleaned.output);
 				assert.include(log.join(""), "THE-REPOSITORYS-OWN-CLEAN");
 			}).pipe(Effect.scoped, Effect.provide(layers([], log)));
 		},

@@ -44,12 +44,15 @@ import type { HttpClient } from "effect/http";
 import type { ChildProcessSpawner } from "effect/process";
 import { collectChangesLeaving } from "../artifacts/changes.js";
 import {
+	formatUpdateDoubt,
 	formatUpdateHeld,
 	formatUpdateMove,
 	formatUpdateNothingMoved,
 	formatUpdateOmitted,
+	formatUpdatePartlyWritten,
 	formatUpdateStepLine,
 	formatUpdateUnknown,
+	formatUpdateUnmatched,
 } from "../format.js";
 import type { DependencyCache } from "../setup/dependency-cache.js";
 import type { Host } from "../setup/host.js";
@@ -59,13 +62,16 @@ import { runAfter } from "./after.js";
 import { apply } from "./apply.js";
 import { changesetsLayer, runChangesets } from "./changesets.js";
 import { runInstall } from "./install.js";
-import { readInventory } from "./inventory.js";
+import { BIOME, readInventory } from "./inventory.js";
 import { runRenovate } from "./renovate.js";
 import type { Resolution } from "./resolve.js";
 import { resolve } from "./resolve.js";
-import { cutList } from "./text.js";
+import { cutList, reportText } from "./text.js";
 import type { Toolchain } from "./toolchain.js";
 import { keepUpdateStore, pnpmCommand, restoreUpdateStore } from "./toolchain.js";
+
+/** The contract's bound of one note. */
+const MAX_NOTE_LENGTH = 256;
 
 /** What an update runs against. */
 export interface UpdateContext {
@@ -172,11 +178,16 @@ export const runUpdate = (
 			host,
 			environment,
 		});
+		/**
+		 * What a replay of the config dependency hooks adds to pnpm's environment. It fetches a version the repository
+		 * already states, into a scratch workspace that has none of the repository's release-age settings.
+		 */
+		const replay = { ...store.environment, pnpm_config_minimum_release_age: "0" };
 		/** The workspace services, built anew for each reader, over the pnpm that reader has. */
 		const workspaces = (toolchain: Toolchain) =>
 			Workspaces.layerWithConfigDependenciesSubprocess({
 				cwd: workspace,
-				pnpm: { command: pnpmCommand(toolchain), env: store.environment },
+				pnpm: { command: pnpmCommand(toolchain), env: replay },
 			});
 
 		// Resolve: what the repository states, what moves, and the moves written.
@@ -184,6 +195,10 @@ export const runUpdate = (
 		let heldBack: ReadonlyArray<UpdateHeld> = [];
 		let moves: ReadonlyArray<UpdateMove> = [];
 		let changed: ReadonlyArray<string> | undefined;
+		/** What could not be found out, for the report. */
+		const notes: Array<string> = [];
+		/** The files written, named where writing them stopped halfway. */
+		const written: Array<string> = [];
 		let current = makeStepOutput(secrets);
 		const resolving: StepOutput = {
 			channel: (watch) => current.channel(watch),
@@ -201,20 +216,33 @@ export const runUpdate = (
 					const npm = Result.getOrUndefined(inventory.npm);
 					secrets = knownSecrets({ ...holding, ...(npm === undefined ? {} : { npm }) });
 					current = makeStepOutput(secrets);
-					for (const unknown of inventory.unknown) yield* Effect.logWarning(formatUpdateUnknown(unknown));
+					for (const unknown of inventory.unknown) {
+						yield* Effect.logWarning(formatUpdateUnknown(unknown));
+						notes.push(formatUpdateDoubt(unknown.part));
+					}
 					resolution = yield* resolve(inventory, operation);
 					heldBack = resolution.held;
+					if (resolution.unmatched.length > 0) {
+						const unmatched = formatUpdateUnmatched(resolution.unmatched);
+						yield* Effect.logWarning(unmatched);
+						notes.push(reportText(unmatched, MAX_NOTE_LENGTH));
+					}
 					for (const failed of resolution.failed) {
 						current.line(`${failed.kind} ${failed.name}: ${failed.reason}: ${failed.detail}`);
 					}
 					if (resolution.failed.length > 0) yield* Effect.logWarning(current.text() ?? "");
-					changed = yield* apply(workspace, resolution).pipe(Effect.provide(PackageJsonFile.layer));
+					changed = yield* apply(workspace, resolution, (file) => written.push(file)).pipe(
+						Effect.provide(PackageJsonFile.layer),
+					);
 					moves = resolution.moves;
 					return { conclusion: resolution.failed.length === 0 ? ("success" as const) : ("failure" as const) };
 				}),
 			),
 		);
 
+		if (changed === undefined && written.length > 0) {
+			steps[0] = failedWith(steps[0] as UpdateStep, formatUpdatePartlyWritten(written), secrets);
+		}
 		for (const move of moves) yield* Effect.logInfo(formatUpdateMove(move));
 		for (const each of heldBack) yield* Effect.logInfo(formatUpdateHeld(each));
 		if (resolution !== undefined && resolution.omitted.moves + resolution.omitted.held > 0) {
@@ -258,7 +286,8 @@ export const runUpdate = (
 			const renovated = yield* runRenovate({
 				root: workspace,
 				repository: operation.repository,
-				biome: operation.versions.biome,
+				// A Biome that was held stays where the repository has it.
+				biome: resolution?.heldDependencies.has(BIOME) ? undefined : operation.versions.biome,
 				env: environment,
 				platform: host.platform,
 				secrets,
@@ -274,7 +303,7 @@ export const runUpdate = (
 		if (changed !== undefined && !quiet && !timedOut()) {
 			steps.push(
 				yield* runChangesets({ root: workspace, from: context.commit, secrets, timeoutSeconds }).pipe(
-					Effect.provide(changesetsLayer(workspace, { command: pnpmCommand(toolchain), env: store.environment }), {
+					Effect.provide(changesetsLayer(workspace, { command: pnpmCommand(toolchain), env: replay }), {
 						local: true,
 					}),
 				),
@@ -307,8 +336,8 @@ export const runUpdate = (
 				continue;
 			}
 			steps.push(
-				...(yield* runAfter({
-					scripts: [script],
+				yield* runAfter({
+					script,
 					root: workspace,
 					toolchain,
 					platform: host.platform,
@@ -318,7 +347,7 @@ export const runUpdate = (
 					...(store.store === undefined ? {} : { store: store.store }),
 					secrets,
 					timeoutSeconds,
-				})),
+				}),
 			);
 		}
 
@@ -352,10 +381,13 @@ export const runUpdate = (
 
 		for (const step of steps) yield* Effect.logInfo(formatUpdateStepLine(step));
 		const named = namedLeftOut([...leftOut].sort());
+		const omitted = resolution?.omitted;
 		const report = new UpdateReport({
 			moves,
 			held: heldBack,
 			steps,
+			...(omitted === undefined || omitted.moves + omitted.held === 0 ? {} : { omitted }),
+			...(notes.length === 0 ? {} : { notes }),
 			...(renovation === undefined ? {} : { renovation }),
 			...(exclusionsAdded === undefined ? {} : { exclusionsAdded }),
 			...(named.length === 0 ? {} : { leftOut: named }),

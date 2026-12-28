@@ -3,7 +3,7 @@
  * 4), the order of the steps, the quiet run, the bounds and the time limit.
  */
 
-import { chmodSync, readFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync } from "node:fs";
 import { assert, describe, it } from "@effect/vitest";
 import { ActionIdentity, MAX_UPDATE_MOVES, PlanCache, RunResult } from "@savvy-web/sdk/plan";
 import { Cause, Effect, Exit, Option, Schema } from "effect";
@@ -17,6 +17,9 @@ const why = (exit: Exit.Exit<unknown, unknown>): string => (Exit.isFailure(exit)
 
 const failure = (exit: Exit.Exit<unknown, unknown>): unknown =>
 	Exit.isFailure(exit) ? Option.getOrUndefined(Cause.findErrorOption(exit.cause)) : undefined;
+
+const biomeConfig = (version: string): string =>
+	`${JSON.stringify({ $schema: `https://biomejs.dev/schemas/${version}/schema.json` }, null, "\t")}\n`;
 
 /** A script that leaves a file behind, so that a case can tell it ran. */
 const TOUCH_ONE = "printf 'one\\n' > one.txt";
@@ -47,6 +50,8 @@ describe("an update that succeeds", () => {
 			assert.strictEqual(run.operation?.conclusion, "success");
 			assert.strictEqual(run.result.conclusion, "success");
 			assert.deepStrictEqual(run.report?.moves, [{ kind: "dependency", name: "thing", from: "^1.0.0", to: "^2.0.0" }]);
+			assert.isUndefined(run.report?.omitted);
+			assert.isUndefined(run.report?.notes);
 			assert.deepStrictEqual(run.paths, [
 				".changeset/a-deps.md",
 				"one.txt",
@@ -118,7 +123,7 @@ describe("an update that succeeds", () => {
 				files: {
 					"packages/a/package.json": member({ thing: "^2.0.0" }),
 					"pnpm-lock.yaml": lockWith("6.0.0", "committed"),
-					"biome.json": `${JSON.stringify({ $schema: "https://biomejs.dev/schemas/2.0.0/schema.json" }, null, "\t")}\n`,
+					"biome.json": biomeConfig("1.9.4"),
 				},
 				operation: { versions: { biome: "2.0.0" } },
 				registry: seed({ thing: { versions: ["2.0.0"] }, "@biomejs/biome": { versions: ["2.0.0", "2.6.11"] } }),
@@ -126,6 +131,9 @@ describe("an update that succeeds", () => {
 			assert.isTrue(Exit.isSuccess(run.exit), why(run.exit));
 			assert.deepStrictEqual(run.pnpmCalls, []);
 			assert.strictEqual(run.stepNamed("renovate")?.conclusion, "success");
+			// No manifest states Biome, so the operation's is what the schema moves to.
+			assert.deepStrictEqual(run.paths, ["biome.json"]);
+			assert.include(run.contentOf("biome.json") as string, "/2.0.0/");
 		}),
 	);
 });
@@ -402,6 +410,7 @@ describe("an update's report at the contract's largest sizes", () => {
 			});
 			assert.isTrue(Exit.isSuccess(run.exit), why(run.exit));
 			assert.lengthOf(run.report?.moves ?? [], MAX_UPDATE_MOVES);
+			assert.deepStrictEqual(run.report?.omitted, { moves: 50, held: 0 });
 			assert.lengthOf(run.report?.leftOut ?? [], 100);
 			assert.notInclude(run.report?.leftOut ?? [], long);
 			assert.isBelow(new TextEncoder().encode(run.stepNamed("after", "one")?.output ?? "").length, 4097);
@@ -481,6 +490,113 @@ describe("an update's secrets and store", () => {
 			const seen: Array<{ readonly restore: boolean; readonly manifest: string }> = [];
 			yield* runUpdatePlan({ ...cached, dependencyCache: recordingCache(seen), pnpm: { install: "exit 1" } });
 			assert.lengthOf(seen, 1);
+		}),
+	);
+});
+
+describe("an update's Biome", () => {
+	/** A repository whose member states Biome at `specifier`, with a schema older than any of them. */
+	const biome = (specifier: string, versions: ReadonlyArray<string>, young: ReadonlyArray<string> = []) =>
+		runUpdatePlan({
+			files: {
+				"packages/a/package.json": member({ "@biomejs/biome": specifier, thing: "^1.0.0" }),
+				"biome.json": biomeConfig("1.9.4"),
+			},
+			operation: { versions: { biome: "2.0.1" } },
+			registry: seed({
+				thing: { versions: ["1.0.0", "2.0.0"] },
+				...(versions.length === 0 ? {} : { "@biomejs/biome": { versions, young } }),
+			}),
+			dispatched: true,
+		});
+
+	for (const [what, versions, young, reason] of [
+		["held as too young", ["2.0.0", "2.0.1"], ["2.0.1"], "too-young"],
+		["not on the registry", [], [], "not-found"],
+	] as const) {
+		it.live(`points the schema at the Biome the repository states when the new one is ${what}`, () =>
+			Effect.gen(function* () {
+				const run = yield* biome("2.0.0", versions, young);
+				assert.strictEqual(run.report?.held.find((held) => held.name === "@biomejs/biome")?.reason, reason);
+				assert.include(run.contentOf("biome.json") as string, "/2.0.0/");
+			}),
+		);
+	}
+
+	it.live("points the schema at the Biome a moved manifest now states", () =>
+		Effect.gen(function* () {
+			const run = yield* biome("^2.0.0", ["2.0.0", "2.0.1"]);
+			assert.include(run.contentOf("packages/a/package.json") as string, "^2.0.1");
+			assert.include(run.contentOf("biome.json") as string, "/2.0.1/");
+		}),
+	);
+
+	it.live("leaves the schema alone when no manifest states a version and Biome was held", () =>
+		Effect.gen(function* () {
+			const run = yield* biome(">=2.0.0", ["2.0.0", "2.0.1"]);
+			assert.strictEqual(run.report?.held.find((held) => held.name === "@biomejs/biome")?.reason, "unsupported-range");
+			assert.notInclude(run.paths, "biome.json");
+		}),
+	);
+});
+
+describe("what an update could not find out", () => {
+	it.live("notes config dependency hooks that could not be read", () =>
+		Effect.gen(function* () {
+			const run = yield* runUpdatePlan({
+				files: {
+					"pnpm-workspace.yaml": `packages:\n  - packages/*\nconfigDependencies:\n  pnpm-plugin-x: 1.0.0+sha512-${"a".repeat(86)}==\n`,
+				},
+				dispatched: true,
+			});
+			assert.strictEqual(run.report?.notes?.length, 1);
+			assert.include(run.report?.notes?.[0] as string, "config dependency hooks");
+		}),
+	);
+
+	it.live("notes npm settings that could not be read", () =>
+		Effect.gen(function* () {
+			const run = yield* runUpdatePlan({
+				arrange: (workspace) => {
+					mkdirSync(`${workspace}/.npmrc`);
+					return () => {};
+				},
+				dispatched: true,
+			});
+			assert.strictEqual(run.report?.held[0]?.reason, "unreadable");
+			assert.isTrue(run.report?.notes?.some((note) => note.includes("npm settings")));
+		}),
+	);
+
+	it.live("warns once and notes config dependencies the plan names and the repository has not", () =>
+		Effect.gen(function* () {
+			const run = yield* runUpdatePlan({
+				operation: { configDependencies: { "pnpm-plugin-typo": "latest", "pnpm-plugin-gone": "latest" } },
+				dispatched: true,
+			});
+			const note = "The repository has no config dependency the plan names: pnpm-plugin-typo, pnpm-plugin-gone";
+			assert.deepStrictEqual(run.report?.notes, [note]);
+			assert.lengthOf(
+				run.lines.filter((line) => line.message === note),
+				1,
+			);
+			assert.strictEqual(run.operation?.conclusion, "success");
+		}),
+	);
+
+	it.live("names the files written when writing the moves stopped halfway", () =>
+		Effect.gen(function* () {
+			const run = yield* runUpdatePlan({
+				files: { "packages/b/package.json": member().replace('"a"', '"b"') },
+				arrange: (workspace) => {
+					chmodSync(`${workspace}/packages/b/package.json`, 0o444);
+					return () => chmodSync(`${workspace}/packages/b/package.json`, 0o644);
+				},
+				dispatched: true,
+			});
+			assert.strictEqual(run.stepNamed("resolve")?.conclusion, "failure");
+			assert.include(run.stepNamed("resolve")?.output as string, "Written before it stopped: packages/a/package.json");
+			assert.deepStrictEqual(run.paths, ["packages/a/package.json"]);
 		}),
 	);
 });

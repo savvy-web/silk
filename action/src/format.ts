@@ -567,6 +567,22 @@ export const formatUpdateOmitted = (moves: number, held: number): string =>
 export const formatUpdateUnknown = (unknown: { readonly part: string; readonly detail: string }): string =>
 	`Not read: ${unknown.part}: ${unknown.detail}`;
 
+/** What a part that could not be read puts in doubt, as a note of the report. */
+export const formatUpdateDoubt = (part: "config-dependency-hooks" | "npm-settings"): string =>
+	({
+		"config-dependency-hooks":
+			"The config dependency hooks were not read: their catalogs and release-age exemptions are unknown, so a too-young hold may be wrong.",
+		"npm-settings": "The npm settings were not read: no registry was asked, so dependencies are held as unreadable.",
+	})[part];
+
+/** Config dependencies the operation names and the repository does not declare. */
+export const formatUpdateUnmatched = (names: ReadonlyArray<string>): string =>
+	`The repository has no config dependency the plan names: ${names.join(", ")}`;
+
+/** The files written before writing the moves stopped. */
+export const formatUpdatePartlyWritten = (files: ReadonlyArray<string>): string =>
+	`Written before it stopped: ${files.join(", ")}`;
+
 /** How one step of an update ended, in the log. */
 export const formatUpdateStepLine = (step: UpdateStep): string => `Update step ${stepName(step)}: ${step.conclusion}`;
 

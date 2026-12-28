@@ -181,6 +181,8 @@ describe("apply", () => {
 					held: [],
 					failed: [],
 					omitted: { moves: 0, held: 0 },
+					heldDependencies: new Set<string>(),
+					unmatched: [],
 					edits: [
 						{ _tag: "Manifest", file: "package.json", path: ["name"], value: "renamed" },
 						{ _tag: "ConfigDependency", name: "@okfit/pnpm-plugin-okfit", value: "0.2.0" },
@@ -200,6 +202,8 @@ describe("apply", () => {
 					held: [],
 					failed: [],
 					omitted: { moves: 0, held: 0 },
+					heldDependencies: new Set<string>(),
+					unmatched: [],
 					edits: [{ _tag: "Manifest", file: "packages/gone/package.json", path: ["name"], value: "x" }],
 				}).pipe(Effect.provide(repository(SILK))),
 			);

@@ -142,6 +142,10 @@ An `update` operation has no command. The action itself moves the repository's v
 
 A version the registry published more recently than the repository's `minimumReleaseAge` (1,440 minutes when it sets none) is held back.
 
+The update installs the `node` and `pnpm` it moves to. A `bun` or `deno` it moves is written and not installed, so the install and the `after` scripts run the one `setup` installed.
+
+The Biome config moves to the Biome the repository states once the versions are written, in a catalog or else a manifest, the root's first. `versions.biome` applies only where none states one and `@biomejs/biome` was not held.
+
 ### The steps
 
 | Step | What it does | When it is skipped |
@@ -149,7 +153,7 @@ A version the registry published more recently than the repository's `minimumRel
 | `resolve` | Restores the store, reads the repository, chooses the versions and writes them. | Never. |
 | `install` | `pnpm pm clean --lockfile`, then `pnpm install --no-frozen-lockfile`, with the pnpm and Node it moved to. | Nothing moved, or `resolve` could not read or write the repository. |
 | `renovate` | Brings Silk's managed files up to the installed Silk. | The install failed, or the repository is not one Silk renovates. |
-| `changesets` | Writes the dependency changesets against the checked-out commit. It is tried after a failed install too. | Nothing moved, or there is no `.changeset/`. |
+| `changesets` | Writes the dependency changesets against the checked-out commit. It is tried after a failed install too. It needs a `pnpm-workspace.yaml`: in a repository with a `.changeset/` and none, the step is a `failure`. | Nothing moved, or there is no `.changeset/`. |
 | `after` | `pnpm run <name>`, one step a script. A failed script does not stop the next. | The install failed or nothing moved. |
 | `collect` | Puts together what differs from the checked-out commit. | Never. |
 
@@ -165,7 +169,7 @@ Paths under `.github/` are left out of the document and named in the report's `l
 
 ### The report
 
-The operation's entry in `result.operations` has `update`: `moves`, `held` (what did not move and why), `steps` (each with `conclusion`, `durationMs`, `exitCode` when a command gave one, and `output` for a step that failed or timed out), `renovation`, `exclusionsAdded` (what pnpm added to `minimumReleaseAgeExclude`, which the changes keep) and `leftOut`. The lists are cut to the bounds the schema states. It is absent from interim results made before the operation ran and from `operation-finished`.
+The operation's entry in `result.operations` has `update`: `moves`, `held` (what did not move and why), `steps` (each with `conclusion`, `durationMs`, `exitCode` when a command gave one, and `output` for a step that failed or timed out), `renovation`, `exclusionsAdded` (what pnpm added to `minimumReleaseAgeExclude`, which the changes keep), `leftOut`, `omitted` (how many entries `moves` and `held` lost at their bound) and `notes` (what the update could not find out and what that makes doubtful; a failure is in its step, not here). The lists are cut to the bounds the schema states. When writing the moves stops halfway, `moves` is empty and the output of `resolve` names the files written. It is absent from interim results made before the operation ran and from `operation-finished`.
 
 ## Setup
 

@@ -34,7 +34,6 @@ describe("readInventory", () => {
 				{ name: "@savvy-web/pnpm-plugin-silk", specifier: "6.2.0" },
 				{ name: "@tsdoctor/pnpm-plugin-tsdoctor", specifier: "0.2.21" },
 			]);
-			assert.isFalse(found.hasChangesets);
 		}),
 	);
 
@@ -62,7 +61,6 @@ describe("readInventory", () => {
 			const found = yield* read({ ...SILK, "/repo/.changeset/config.json": "{}" });
 			assert.strictEqual(found.silkVersion, "6.0.5");
 			assert.strictEqual(found.catalogBiome, "2.6.11");
-			assert.isTrue(found.hasChangesets);
 		}),
 	);
 

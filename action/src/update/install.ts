@@ -24,6 +24,7 @@
 import type { PackageManagerInstaller, ToolInstaller } from "@effected/github-actions";
 import { PnpmLockDocument, PnpmWorkspaceFile } from "@effected/pnpm";
 import type { UpdateMove, UpdateStep } from "@savvy-web/sdk/plan";
+import { MAX_UPDATE_PATHS, MAX_UPDATE_PATH_BYTES } from "@savvy-web/sdk/plan";
 import type { Stdio } from "effect";
 import { Effect, FileSystem, Option, Path, Ref } from "effect";
 import type { HttpClient } from "effect/http";
@@ -40,10 +41,6 @@ const RETRY_WAIT = "3 minutes";
 
 const NO_MATCHING_VERSION =
 	/ERR_PNPM_NO_MATCHING_VERSION(?![A-Z_])|Failed to resolve config dependency \S+: No matching version found/;
-
-/** The contract's bounds of `exclusionsAdded`. */
-const MAX_EXCLUSIONS = 100;
-const MAX_EXCLUSION_LENGTH = 256;
 
 /** The install once it ended. */
 export interface InstallResult {
@@ -164,10 +161,10 @@ export const runInstall = (params: {
 		if (step.conclusion !== "success") yield* restoreLockfile(lockfile, before);
 
 		const added = (yield* exclusions(workspaceFile)).filter((entry) => !excludedBefore.has(entry));
-		const { kept } = cutList(added, MAX_EXCLUSIONS);
+		const { kept } = cutList(added, MAX_UPDATE_PATHS);
 		return {
 			step,
 			toolchain: yield* Ref.get(active),
-			...(kept.length === 0 ? {} : { exclusionsAdded: kept.map((entry) => reportText(entry, MAX_EXCLUSION_LENGTH)) }),
+			...(kept.length === 0 ? {} : { exclusionsAdded: kept.map((entry) => reportText(entry, MAX_UPDATE_PATH_BYTES)) }),
 		};
 	});

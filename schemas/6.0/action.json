@@ -353,6 +353,50 @@
 						"pattern": "^\\.github\\/[^\\u0000-\\u001f\"\\\\\\ud800-\\udfff]+$",
 						"maxLength": 256
 					}
+				},
+				"omitted": {
+					"type": "object",
+					"properties": {
+						"moves": {
+							"type": "integer",
+							"minimum": 0,
+							"maximum": 9007199254740991,
+							"description": "How many entries moves lost at its bound."
+						},
+						"held": {
+							"type": "integer",
+							"minimum": 0,
+							"maximum": 9007199254740991,
+							"description": "How many entries held lost at its bound."
+						}
+					},
+					"required": [
+						"moves",
+						"held"
+					],
+					"additionalProperties": false,
+					"description": "How many entries each list lost.",
+					"allOf": [
+						{
+							"description": "How many entries moves and held lost at their bound of 400. Absent when none was lost."
+						}
+					]
+				},
+				"notes": {
+					"type": "array",
+					"description": "The notes, at most 10.",
+					"maxItems": 10,
+					"allOf": [
+						{
+							"description": "What the update could not find out, and what that makes doubtful. A failure is not a note: its step carries it. Absent when there is nothing to say."
+						}
+					],
+					"items": {
+						"type": "string",
+						"pattern": "^[\\x20\\x21\\x23-\\x5b\\x5d-\\x7e]+$",
+						"maxLength": 256,
+						"description": "One note, at most 256 characters of printable ASCII, with no quote or backslash."
+					}
 				}
 			},
 			"required": [

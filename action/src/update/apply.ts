@@ -48,11 +48,13 @@ const writeConfigDependencies = (root: string, values: ReadonlyArray<readonly [n
 /**
  * Write every edit of `resolution` under `root`.
  *
+ * @param onWritten - Told of each file once it is written, so that a caller can name them when a later one stops.
  * @returns The files that changed, relative to `root`, sorted.
  */
 export const apply = (
 	root: string,
 	resolution: Resolution,
+	onWritten: (file: string) => void = () => {},
 ): Effect.Effect<ReadonlyArray<string>, ApplyError, FileSystem.FileSystem | Path.Path | PackageJsonFile> =>
 	Effect.gen(function* () {
 		const manifests = new Map<string, Array<PackageFieldEdit>>();
@@ -75,10 +77,12 @@ export const apply = (
 		for (const [file, edits] of manifests) {
 			yield* packageJson.modify(path.join(root, file), edits).pipe(Effect.mapError(failed(file)));
 			changed.push(file);
+			onWritten(file);
 		}
 		if (configDependencies.length > 0) {
 			yield* writeConfigDependencies(root, configDependencies).pipe(Effect.mapError(failed(WORKSPACE_FILE)));
 			changed.push(WORKSPACE_FILE);
+			onWritten(WORKSPACE_FILE);
 		}
 		return changed.sort();
 	});

@@ -29,7 +29,18 @@ const PNPM_DIRECTORY = (process.env.PATH ?? "")
 	.find((directory) => existsSync(join(directory, "pnpm"))) as string;
 
 const DEP = "@x/dep";
-const PUBLISHED: Published = { [DEP]: { "1.0.0": {}, "1.1.0": {} } };
+const CATALOG_DEP = "@x/served";
+const PLUGIN = "@x/pnpm-plugin-catalog";
+
+/** A plugin whose hook serves the catalog `served` with `@x/served` at `version`. */
+const pnpmfile = (version: string) =>
+	`module.exports={hooks:{updateConfig(c){c.catalogs??={};c.catalogs.served={"${CATALOG_DEP}":"${version}"};return c}}}\n`;
+
+const PUBLISHED: Published = {
+	[DEP]: { "1.0.0": {}, "1.1.0": {} },
+	[CATALOG_DEP]: { "1.0.0": {}, "1.1.0": {} },
+	[PLUGIN]: { "1.0.0": { "pnpmfile.cjs": pnpmfile("1.0.0") }, "1.1.0": { "pnpmfile.cjs": pnpmfile("1.1.0") } },
+};
 const NODE_DIGEST = "d".repeat(64);
 const NODE = process.versions.node;
 
@@ -134,7 +145,12 @@ describe("dist/ runs an update", () => {
 				const fs = yield* FileSystem.FileSystem;
 				const temp = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: "silk-update-bundle-" }));
 				const asked: Array<string> = [];
-				const registry = yield* startRegistry(temp, PUBLISHED, asked);
+				// Both versions of the plugin are an hour old, and the repository exempts it from its release age.
+				const anHourAgo = new Date(Date.now() - 3_600_000).toISOString();
+				const registry = yield* startRegistry(temp, PUBLISHED, asked, {
+					[`${PLUGIN}@1.0.0`]: anHourAgo,
+					[`${PLUGIN}@1.1.0`]: anHourAgo,
+				});
 				const home = `${temp}/home`;
 				const origin = `${temp}/origin`;
 				mkdirSync(home, { recursive: true });
@@ -164,8 +180,12 @@ describe("dist/ runs an update", () => {
 						private: true,
 						scripts: { note: 'node -e "require(\\"fs\\").writeFileSync(\\"noted.txt\\",\\"noted\\\\n\\")"' },
 					},
-					"pnpm-workspace.yaml": "packages:\n  - packages/*\n",
-					"packages/a/package.json": { name: "@x/a", version: "1.0.0", dependencies: { [DEP]: "^1.0.0" } },
+					"pnpm-workspace.yaml": `packages:\n  - packages/*\nminimumReleaseAgeExclude:\n  - "${PLUGIN}"\nconfigDependencies:\n  "${PLUGIN}": 1.0.0\n`,
+					"packages/a/package.json": {
+						name: "@x/a",
+						version: "1.0.0",
+						dependencies: { [DEP]: "^1.0.0", [CATALOG_DEP]: "catalog:served" },
+					},
 					".changeset/config.json": { changelog: false, commit: false, access: "public" },
 				});
 				// The lockfile the repository is committed with. Not waited for synchronously: this process serves the registry.
@@ -175,7 +195,15 @@ describe("dist/ runs an update", () => {
 							execFile(
 								`${PNPM_DIRECTORY}/pnpm`,
 								["install", "--lockfile-only"],
-								{ cwd: origin, env: { ...environment, pnpm_config_store_dir: `${temp}/origin-store` } },
+								{
+									cwd: origin,
+									// A store and a cache of its own, so that the run has to fetch the plugin itself.
+									env: {
+										...environment,
+										pnpm_config_store_dir: `${temp}/origin-store`,
+										pnpm_config_cache_dir: `${temp}/origin-cache`,
+									},
+								},
 								(error, stdout) => (error === null ? resolve() : reject(new Error(`${error.message}\n${stdout}`))),
 							);
 						}),
@@ -271,9 +299,10 @@ describe("dist/ runs an update", () => {
 					run.main.stdout + run.main.stderr,
 				);
 				assert.deepStrictEqual(
-					report?.moves.map((move) => [move.name, move.from, move.to]),
-					[[DEP, "^1.0.0", "^1.1.0"]],
+					report?.moves.map((move) => move.name),
+					[PLUGIN, DEP],
 				);
+				assert.isUndefined(report?.notes, "the hooks were replayed");
 				assert.isTrue(asked.includes(DEP), "the registry on this machine was asked");
 
 				assert.deepStrictEqual(
@@ -289,8 +318,10 @@ describe("dist/ runs an update", () => {
 				const changeset = [...files.keys()].find((path) => path.startsWith(".changeset/"));
 				assert.deepStrictEqual(
 					[...files.keys()],
-					[changeset as string, "noted.txt", "packages/a/package.json", "pnpm-lock.yaml"],
+					[changeset as string, "noted.txt", "packages/a/package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"],
 				);
+				// The catalog the plugin serves moved with it, which only a replay of both versions can say.
+				assert.include(files.get(changeset as string) as string, CATALOG_DEP);
 				assert.include(files.get(changeset as string) as string, "1.1.0");
 				assert.include(files.get("pnpm-lock.yaml") as string, "1.1.0");
 				assert.strictEqual(document.commit, sha);

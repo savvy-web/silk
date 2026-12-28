@@ -41,10 +41,13 @@ const arrange = (manifest: unknown, script: string) =>
 const MANIFEST = { name: "root", scripts: { build: "x", "lint:fix": "y" } };
 
 describe("runAfter", () => {
-	it.live("runs each script by name, in order, and goes on after a failure", () =>
+	it.live("runs a script by name, in the install's environment, and answers how it ended", () =>
 		Effect.gen(function* () {
 			const given = yield* arrange(MANIFEST, 'if [ "$2" = build ]; then echo broke; exit 2; fi; echo fine');
-			const steps = yield* runAfter({ ...given.params, scripts: ["build", "lint:fix"] });
+			const steps = [
+				yield* runAfter({ ...given.params, script: "build" }),
+				yield* runAfter({ ...given.params, script: "lint:fix" }),
+			];
 			assert.deepStrictEqual(given.calls(), ["run build", "run lint:fix"]);
 			assert.deepStrictEqual(
 				steps.map((step) => [step.step, step.script, step.conclusion, step.exitCode]),
@@ -66,7 +69,9 @@ describe("runAfter", () => {
 	it.live("fails a script the root package.json does not have, and runs nothing for it", () =>
 		Effect.gen(function* () {
 			const given = yield* arrange(MANIFEST, "exit 0");
-			const steps = yield* runAfter({ ...given.params, scripts: ["absent", "toString", "build"] });
+			const steps = yield* Effect.forEach(["absent", "toString", "build"], (script) =>
+				runAfter({ ...given.params, script }),
+			);
 			assert.deepStrictEqual(given.calls(), ["run build"]);
 			assert.deepStrictEqual(
 				steps.map((step) => step.conclusion),
@@ -80,21 +85,18 @@ describe("runAfter", () => {
 	it.live("fails the step, saying why, when package.json cannot be read", () =>
 		Effect.gen(function* () {
 			const given = yield* arrange("{ not json", "exit 0");
-			const steps = yield* runAfter({ ...given.params, scripts: ["build"] });
-			assert.strictEqual(steps[0]?.conclusion, "failure");
-			assert.isDefined(steps[0]?.output);
+			const step = yield* runAfter({ ...given.params, script: "build" });
+			assert.strictEqual(step.conclusion, "failure");
+			assert.isDefined(step.output);
 			assert.deepStrictEqual(given.calls(), []);
 		}).pipe(Effect.scoped, Effect.provide(layers)),
 	);
 
-	it.live("ends a script past its time as timed_out and runs the next", () =>
+	it.live("ends a script past its time as timed_out", () =>
 		Effect.gen(function* () {
 			const given = yield* arrange(MANIFEST, 'if [ "$2" = build ]; then exec /bin/sleep 30; fi');
-			const steps = yield* runAfter({ ...given.params, scripts: ["build", "lint:fix"], timeoutSeconds: 1 });
-			assert.deepStrictEqual(
-				steps.map((step) => step.conclusion),
-				["timed_out", "success"],
-			);
+			const step = yield* runAfter({ ...given.params, script: "build", timeoutSeconds: 1 });
+			assert.strictEqual(step.conclusion, "timed_out");
 		}).pipe(Effect.scoped, Effect.provide(layers)),
 	);
 });

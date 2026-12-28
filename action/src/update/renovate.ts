@@ -2,8 +2,9 @@
  * Silk's managed files brought up to the Silk the update installed (`@savvy-web/sdk/renovate`).
  *
  * @remarks
- * **The repository is read again**, so that the Silk and the catalog's Biome are the ones the install left: the
- * caller provides workspace services built after it. The catalog's Biome wins over the version the operation names.
+ * **The repository is read again**, so that the Silk and the Biome are the ones the update left: the caller provides
+ * workspace services built after the install. The Biome the repository states, in a catalog or else a manifest, wins
+ * over the version the operation names.
  *
  * A file that could not be used makes the step a failure and is named in its output; the others are still handled.
  *
@@ -12,17 +13,17 @@
 
 import type { WorkspaceCatalogs, WorkspaceDiscovery } from "@effected/workspaces";
 import type { UpdateReport, UpdateStep } from "@savvy-web/sdk/plan";
-import { UpdateRenovatedFile } from "@savvy-web/sdk/plan";
+import { MAX_UPDATE_PATHS, MAX_UPDATE_PATH_BYTES, UpdateRenovatedFile } from "@savvy-web/sdk/plan";
 import { renovate } from "@savvy-web/sdk/renovate";
 import type { FileSystem } from "effect";
 import { Effect, Path } from "effect";
 import { makeStepOutput, updateStep } from "../steps/step-output.js";
-import { readInventory } from "./inventory.js";
+import type { Inventory } from "./inventory.js";
+import { BIOME, readInventory } from "./inventory.js";
+import { single } from "./resolve.js";
 import { cutList, reportText } from "./text.js";
 
-/** The contract's bounds of `renovation`. */
-const MAX_FILES = 100;
-const MAX_PATH_LENGTH = 256;
+/** The contract's bound of why a renovation was skipped, which it does not export. */
 const MAX_REASON_LENGTH = 200;
 
 type State = UpdateRenovatedFile["state"];
@@ -41,16 +42,29 @@ export const renovatedFiles = (outcomes: ReadonlyArray<Outcome>): ReadonlyArray<
 	const files = outcomes.map(
 		(outcome) =>
 			new UpdateRenovatedFile({
-				path: reportText(outcome.path, MAX_PATH_LENGTH),
+				path: reportText(outcome.path, MAX_UPDATE_PATH_BYTES),
 				state: outcome._tag.toLowerCase() as Lowercase<Outcome["_tag"]>,
 			}),
 	);
-	if (files.length <= MAX_FILES) return files;
+	if (files.length <= MAX_UPDATE_PATHS) return files;
 	return cutList(
 		[...files].sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state)),
-		MAX_FILES,
+		MAX_UPDATE_PATHS,
 	).kept;
 };
+
+/** An operator a manifest states one installed version with; a `>=` range states a floor, not a version. */
+const STATING: ReadonlyArray<string> = ["", "=", "^", "~"];
+
+/** The Biome the manifests state, the root's first. A peer range is what a package accepts, not what runs. */
+const statedBiome = (inventory: Inventory): string | undefined =>
+	[...inventory.manifests]
+		.sort((a, b) => Number(b.file === "package.json") - Number(a.file === "package.json"))
+		.flatMap((manifest) => manifest.dependencies)
+		.filter(({ name, section }) => name === BIOME && section !== "peerDependencies")
+		.map(({ specifier }) => single(specifier))
+		.find((stated) => stated !== undefined && STATING.includes(stated.operator))
+		?.version.toString();
 
 /** The renovation once it ended: nothing of it when the repository could not be read. */
 export interface RenovateResult {
@@ -64,7 +78,7 @@ export const runRenovate = (params: {
 	readonly root: string;
 	/** `owner/name`. */
 	readonly repository: string;
-	/** The operation's Biome, used where the catalog names none. */
+	/** The operation's Biome, used where the repository states none; absent when the update held it. */
 	readonly biome?: string | undefined;
 	/** The action's whole environment, for the repository's npm settings. */
 	readonly env: Readonly<Record<string, string>>;
@@ -87,7 +101,7 @@ export const runRenovate = (params: {
 						...inventory.manifests.map((manifest) => path.join(params.root, path.dirname(manifest.file))),
 					]),
 				],
-				biomeVersion: inventory.catalogBiome ?? params.biome ?? null,
+				biomeVersion: inventory.catalogBiome ?? statedBiome(inventory) ?? params.biome ?? null,
 				silkVersion: inventory.silkVersion ?? null,
 			});
 			if (answer._tag === "Skipped") {

@@ -35,6 +35,7 @@ import type { UpdateHeldReason, UpdateMoveKind, UpdateOperation } from "@savvy-w
 import { MAX_UPDATE_MOVES, MAX_VERSION_TEXT_LENGTH, UpdateHeld, UpdateMove } from "@savvy-web/sdk/plan";
 import { Clock, Effect, Glob, Result } from "effect";
 import type { DependencySection, Inventory, ReleaseAge } from "./inventory.js";
+import { BIOME } from "./inventory.js";
 import type { PackageFacts, PackageQuestion } from "./registry.js";
 import { readPackage } from "./registry.js";
 import { cutList, reportText } from "./text.js";
@@ -65,11 +66,14 @@ export interface Resolution {
 	readonly held: ReadonlyArray<UpdateHeld>;
 	readonly failed: ReadonlyArray<ResolveFailure>;
 	readonly edits: ReadonlyArray<Edit>;
+	/** The dependencies with a held version, from the whole list and not the cut one. */
+	readonly heldDependencies: ReadonlySet<string>;
+	/** The `configDependencies` names of the operation that the repository does not declare. */
+	readonly unmatched: ReadonlyArray<string>;
 	/** How many moves and held entries the contract's bounds left out of the report. */
 	readonly omitted: { readonly moves: number; readonly held: number };
 }
 
-const BIOME = "@biomejs/biome";
 /** The contract's bound of a package name, which it does not export. */
 const MAX_NAME_LENGTH = 214;
 const RUNTIMES: ReadonlyArray<string> = ["node", "bun", "deno"];
@@ -145,7 +149,7 @@ const parsed = (version: string): SemVer | undefined => {
 const PARTIAL = /^([\^~])(\d+)(?:\.(\d+|[xX*]))?(?:\.[xX*])?$/;
 
 /** One operator and one version, a partial one as the lowest it names, or nothing. */
-const single = (specifier: string): { readonly operator: string; readonly version: SemVer } | undefined => {
+export const single = (specifier: string): { readonly operator: string; readonly version: SemVer } | undefined => {
 	const result = VersionSpecifier.parseResult(specifier);
 	if (Result.isSuccess(result)) return result.success;
 	const partial = PARTIAL.exec(specifier);
@@ -448,7 +452,7 @@ const distinct = <A extends { readonly kind: UpdateMoveKind; readonly name: stri
 		)
 		.map(([, entry]) => entry);
 
-const report = (draft: Draft): Resolution => {
+const report = (draft: Draft): Omit<Resolution, "unmatched"> => {
 	const version = (text: string) => reportText(text, MAX_VERSION_TEXT_LENGTH);
 	const name = (text: string) => reportText(text, MAX_NAME_LENGTH);
 	const moves = cutList(distinct(draft.moves), MAX_UPDATE_MOVES);
@@ -469,9 +473,16 @@ const report = (draft: Draft): Resolution => {
 				}),
 		),
 		failed: distinct(draft.failed),
+		heldDependencies: new Set(draft.held.filter((entry) => entry.kind !== "peer").map((entry) => entry.name)),
 		edits: draft.edits,
 		omitted: { moves: moves.omitted, held: held.omitted },
 	};
+};
+
+/** The names `configDependencies` states and the repository has not: the plan's mistake, most likely. */
+const unmatchedNames = (inventory: Inventory, operation: UpdateOperation): ReadonlyArray<string> => {
+	const declared = new Set(inventory.configDependencies.map(({ name }) => name));
+	return Object.keys(operation.configDependencies ?? {}).filter((name) => !declared.has(name));
 };
 
 /**
@@ -530,5 +541,5 @@ export const resolve = (
 		}
 
 		followPeers(inventory, operation, moved, draft);
-		return report(draft);
+		return { ...report(draft), unmatched: unmatchedNames(inventory, operation) };
 	});

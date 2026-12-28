@@ -10,14 +10,34 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { Effect } from "effect";
 
+/** A packument's `time`: `modified` is the newest publish, which pnpm trusts to skip the versions' own times. */
+const timeOf = (versions: ReadonlyArray<readonly [string, string]>) =>
+	Object.fromEntries([
+		["created", versions[0]?.[1]],
+		[
+			"modified",
+			versions
+				.map(([, at]) => at)
+				.sort()
+				.at(-1),
+		],
+		...versions,
+	]);
+
 /** Each package's versions, and each version's files beside its `package.json`. */
 export type Published = Readonly<Record<string, Readonly<Record<string, Readonly<Record<string, string>>>>>>;
 
 /**
  * A registry serving `published` (name, version, files), listening until the scope closes; its address is answered.
- * `root` is where the tarballs are made, and `asked` takes every path requested.
+ * `root` is where the tarballs are made, `asked` takes every path requested, and `publishedAt` gives a `name@version`
+ * its publish time; the rest are long published.
  */
-export const startRegistry = (root: string, published: Published, asked?: Array<string>) =>
+export const startRegistry = (
+	root: string,
+	published: Published,
+	asked?: Array<string>,
+	publishedAt: Readonly<Record<string, string>> = {},
+) =>
 	Effect.gen(function* () {
 		const tarballs = new Map<string, Buffer>();
 		for (const [name, versions] of Object.entries(published)) {
@@ -56,7 +76,7 @@ export const startRegistry = (root: string, published: Published, asked?: Array<
 				JSON.stringify({
 					name,
 					"dist-tags": { latest: versions.at(-1) },
-					time: Object.fromEntries(["created", "modified", ...versions].map((key) => [key, old])),
+					time: timeOf(versions.map((version) => [version, publishedAt[`${name}@${version}`] ?? old])),
 					versions: Object.fromEntries(
 						versions.map((version) => {
 							const bytes = tarballs.get(`${name}/${version}`) as Buffer;

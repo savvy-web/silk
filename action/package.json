@@ -31,9 +31,12 @@
 		"@effected/http": "catalog:effected",
 		"@effected/jsonc": "catalog:effected",
 		"@effected/npm": "catalog:effected",
+		"@effected/package-json": "catalog:effected",
+		"@effected/pnpm": "catalog:effected",
 		"@effected/runtimes": "catalog:effected",
 		"@effected/sbom": "catalog:effected",
 		"@effected/semver": "catalog:effected",
+		"@effected/workspaces": "catalog:effected",
 		"@savvy-web/sdk": "^0.27.0",
 		"@savvy-web/silk-core": "workspace:*",
 		"effect": "catalog:effected"

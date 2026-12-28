@@ -562,3 +562,11 @@ export const buildPlanFailedSummary = (failure: PlanFailure): string =>
 			? failure.message
 			: formatPlanInvalidMarkdown(failure.paths),
 	].join("\n\n");
+
+/** A file an update rests on that could not be read. */
+export const formatUpdateReadFailed = (what: "manifests" | "workspace" | "settings", cause: string): string =>
+	`The update could not read the repository's ${{ manifests: "package manifests", workspace: "pnpm-workspace.yaml", settings: "pnpm settings" }[what]}: ${cause}`;
+
+/** A file an update could not write. */
+export const formatUpdateWriteFailed = (file: string, cause: string): string =>
+	`The update could not write ${file}: ${cause}`;

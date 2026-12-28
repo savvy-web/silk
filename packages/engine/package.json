@@ -38,6 +38,7 @@
 		"@effected/toml": "catalog:effected:exact",
 		"@effected/walker": "catalog:effected:exact",
 		"@effected/yaml": "catalog:effected:exact",
+		"@savvy-web/sdk": "0.27.0",
 		"@savvy-web/silk-core": "workspace:*",
 		"import-meta-resolve": "^4.2.0",
 		"shell-quote": "^1.12.0"

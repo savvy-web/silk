@@ -112,10 +112,6 @@ export default defineConfig({
 				// by the existing test suite (the test file covers the happy path).
 				"packages/core/src/schemas/WorkspaceAnalysisSchemas.ts",
 
-				// Lint CLI section helpers: pure template-string builders that are called only
-				// through the CLI integration path, not through the unit tests that moved with them.
-				"packages/engine/src/lint/cli/sections.ts",
-
 				// github-action-builder path schema: a thin validator whose branch paths require
 				// full filesystem context not available in unit tests.
 				"packages/github-action-builder/src/schemas/path.ts",

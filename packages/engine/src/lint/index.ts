@@ -60,16 +60,9 @@
 //     All TypeScript type/interface definitions for handlers and config.
 //     No equivalent in silk-engine.
 //
-//   cli/sections.ts — COPIED (import rewritten)
-//     Managed section definitions + constants for the savvy-lint init command.
-//     Originally imported from @savvy-web/silk-engine; rewired to relative
-//     schema paths (SectionBlock, SectionDefinition, savvyToolSection).
-//     Included so Phase B's savvy lint init can import section helpers from
-//     the Lint namespace.
-//
-//   cli/templates/markdownlint.gen.ts — COPIED
-//     Auto-generated markdownlint config template data consumed by init command.
-//     No deps; pure data.
+//   cli/sections.ts, cli/templates/markdownlint.gen.ts — NOT HERE
+//     @savvy-web/sdk/renovate owns the managed sections, the hook paths and the
+//     markdownlint template; this barrel re-exports them below.
 //
 //   cli/index.ts, cli/commands/* — NOT COPIED
 //     CLI entry point and command implementations are excluded. They will become
@@ -148,19 +141,21 @@ export {
 	resetWorkspaceCache,
 } from "./utils/Workspace.js";
 
-// === CLI section definitions and templates (consumed by Phase B savvy lint init) ===
+// === Managed sections, paths and the markdownlint template ===
+// Owned by @savvy-web/sdk/renovate, which writes them; exported here under the names they have always had.
 
 export {
 	DEFAULT_CONFIG_PATH,
 	HUSKY_HOOK_PATH,
 	LegacySavvyLintHygieneDef,
+	MARKDOWNLINT_CONFIG,
 	MARKDOWNLINT_CONFIG_PATH,
+	MARKDOWNLINT_SCHEMA,
+	MARKDOWNLINT_TEMPLATE,
 	POST_CHECKOUT_HOOK_PATH,
 	POST_COMMIT_HOOK_PATH,
 	POST_MERGE_HOOK_PATH,
 	SavvyLintSectionDef,
 	generateManagedContent,
 	savvyLintBlock,
-} from "./cli/sections.js";
-
-export { MARKDOWNLINT_CONFIG, MARKDOWNLINT_SCHEMA, MARKDOWNLINT_TEMPLATE } from "./cli/templates/markdownlint.gen.js";
+} from "@savvy-web/sdk/renovate";

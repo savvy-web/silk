@@ -33,8 +33,8 @@ import { GlobPattern, GlobPatternOptions } from "@effected/glob";
 import { compileAndExpand } from "@effected/walker";
 import type { WorkspaceDiscoveryShape } from "@effected/workspaces";
 import { WorkspaceDiscovery } from "@effected/workspaces";
+import { MARKDOWNLINT_CONFIG_PATH } from "@savvy-web/sdk/renovate";
 import { Context, Effect, FileSystem, Layer, Option, Path, Result, Schema } from "effect";
-import { MARKDOWNLINT_CONFIG_PATH } from "../../lint/cli/sections.js";
 import type { ChangesetConfigReaderShape } from "../../services/ChangesetConfigReader.js";
 import { ChangesetConfigReader } from "../../services/ChangesetConfigReader.js";
 import type { RawPackageJson } from "../../services/SilkPublishability.js";
@@ -786,7 +786,7 @@ function makeShape(
  */
 const TEMPLATE_MIRRORS: Readonly<Record<string, string>> = {
 	[MARKDOWNLINT_CONFIG_PATH]:
-		"mirrors the @savvy-web/silk-engine markdownlint template (src/lint/cli/templates/markdownlint.gen.ts)",
+		"mirrors the @savvy-web/sdk markdownlint template (@savvy-web/sdk/renovate, MARKDOWNLINT_TEMPLATE)",
 };
 
 /**

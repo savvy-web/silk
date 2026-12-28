@@ -1,33 +1,10 @@
 import { Jsonc, JsoncEdit, JsoncModifier } from "@effected/jsonc";
+import { buildSchemaUrl, extractSemver } from "@savvy-web/sdk/renovate";
 import type { BiomeSyncResult } from "@savvy-web/silk-core";
 import { BiomeSyncError } from "@savvy-web/silk-core";
 import { Context, Effect, FileSystem, Layer } from "effect";
 
-/**
- * Strip leading semver range operators from a version string.
- *
- * @param version - Raw version string that may include `^`, `~`, `>=`, `<`, `=`, or `v` prefixes.
- * @returns The bare semver string (e.g. `"1.9.3"`).
- *
- * @since 0.1.0
- * @public
- */
-export function extractSemver(version: string): string {
-	return version.replace(/^[\^~>=<v]+/, "");
-}
-
-/**
- * Build the expected Biome JSON schema URL for a given version.
- *
- * @param version - Bare semver string (e.g. `"1.9.3"`).
- * @returns The canonical `biomejs.dev` schema URL for that version.
- *
- * @since 0.1.0
- * @public
- */
-export function buildSchemaUrl(version: string): string {
-	return `https://biomejs.dev/schemas/${version}/schema.json`;
-}
+export { buildSchemaUrl, extractSemver };
 
 const BIOME_SCHEMA_HOSTNAME = "biomejs.dev";
 

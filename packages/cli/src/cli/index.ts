@@ -17,14 +17,13 @@
  *   `BranchAnalyzer`, `ReposManager`, the commit hooks
  *   (`readBranchInfo` / `readSigningDiagnostic`), and `detectGitHubRepo`.
  * - Workspace services from `@effected/workspaces` — `WorkspaceRoot.layer`,
- *   `PackageManagerDetector.layer`, and a single root-bound
+ *   `PackageManagerDetector.layer`, `WorkspaceCatalogs`, and a single root-bound
  *   `WorkspaceDiscovery.layer()` (the kit resolves the root through
  *   `WorkspaceRoot` from `process.cwd()` lazily on first use, so the CLI's
  *   startup cwd is the discovery root).
  * - Flat silk-engine services — `ChangesetConfigReader.layer`,
  *   `SilkPublishability.layer`, `ManagedSection.layer` (from
- *   `@effected/templates`), `BiomeSchemaSync.layer`,
- *   and `ConfigDiscovery.layer`. Tool resolution is the kit's
+ *   `@effected/templates`) and `ConfigDiscovery.layer`. Tool resolution is the kit's
  *   `ToolDiscovery.layer` over `ChildProcessSpawner` plus a `LocalExec`, which
  *   `Workspaces.localExecLayer()` supplies from the detected package manager.
  *   Versioning classification
@@ -48,15 +47,15 @@ import { CliAudience } from "@effected/cli-kit";
 import { ToolDiscovery } from "@effected/commands";
 import { Git } from "@effected/git";
 import { ManagedSection } from "@effected/templates";
-import { PackageManagerDetector, WorkspaceDiscovery, WorkspaceRoot, Workspaces } from "@effected/workspaces";
 import {
-	BiomeSchemaSync,
-	ChangesetConfigReader,
-	Changesets,
-	ConfigDiscovery,
-	Repos,
-	SilkPublishability,
-} from "@savvy-web/silk-engine";
+	LockfileReader,
+	PackageManagerDetector,
+	WorkspaceCatalogs,
+	WorkspaceDiscovery,
+	WorkspaceRoot,
+	Workspaces,
+} from "@effected/workspaces";
+import { ChangesetConfigReader, Changesets, ConfigDiscovery, Repos, SilkPublishability } from "@savvy-web/silk-engine";
 import { Layer } from "effect";
 import { CliConfig, Command, GlobalFlag } from "effect/cli";
 
@@ -105,18 +104,30 @@ const WorkspaceLive = Layer.mergeAll(WorkspaceRootLive, PackageManagerDetector.l
 const GitLive = Git.layer;
 
 /**
+ * The workspace's catalogs, those a config dependency serves included: where
+ * `savvy init` and `savvy check` read the Biome version. The dependency's
+ * pnpmfile is imported in this process, from what is installed; nothing is ever
+ * fetched, so a dependency that is not installed fails at once. (The subprocess
+ * layer is for bundled programs, and fetches what is missing.)
+ */
+const CatalogsLive = WorkspaceCatalogs.layerWithConfigDependencies().pipe(
+	Layer.provide(LockfileReader.layer()),
+	Layer.provide(WorkspaceLive),
+);
+
+/**
  * Base layer membership: the kit's `ManagedSection` plus the silk-engine leaf
- * services (`BiomeSchemaSync`, `ConfigDiscovery`, `SilkPublishabilityDetector`)
- * that depend only on the platform, plus the changeset base layers
- * (`WorkspaceLive`, `ChangesetConfigReader`, `GitLive`) that `AppLive`'s
+ * services (`ConfigDiscovery`, `SilkPublishabilityDetector`) that depend only on
+ * the platform, plus the shared base layers (`WorkspaceLive`, `CatalogsLive`,
+ * `ChangesetConfigReader`, `GitLive`) that `AppLive`'s
  * upper services build upon.
  */
 const BaseLive = Layer.mergeAll(
 	WorkspaceLive,
+	CatalogsLive,
 	GitLive,
 	ChangesetConfigReader.layer,
 	ManagedSection.layer,
-	BiomeSchemaSync.layer,
 	ConfigDiscovery.layer,
 	SilkPublishability.layer,
 );

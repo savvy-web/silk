@@ -10,11 +10,9 @@
  * 1. Detect the GitHub `owner/repo` slug from the git remote origin URL via
  *    {@link detectGitHubRepo}.
  * 2. Ensure the `.changeset/` directory exists via {@link ensureChangesetDir}.
- * 3. Write or patch `.changeset/config.json` via {@link handleConfig}.
- * 4. Register custom rules in the base markdownlint config via
- *    {@link handleBaseMarkdownlint} (skipped with `--skip-markdownlint`).
- * 5. Write or patch `.changeset/.markdownlint.json` via
- *    {@link handleChangesetMarkdownlint}.
+ * 3. Have `initChangesets` from `@savvy-web/sdk/renovate` write or patch
+ *    `.changeset/config.json`, register the custom rules in the base
+ *    markdownlint config and write or patch `.changeset/.markdownlint.json`.
  *
  * In `--check` mode, no files are written. Instead the command inspects
  * existing configuration via {@link checkChangesetDir},
@@ -34,75 +32,34 @@
  * @internal
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { isDeepStrictEqual } from "node:util";
 import { CliDoc, CliExit, Doc, Fmt } from "@effected/cli-kit";
 import { TerminalEnv } from "@effected/env";
 import { Git, GitRemote } from "@effected/git";
-import type { JsoncFormattingOptions, JsoncPath } from "@effected/jsonc";
-import { Jsonc, JsoncEdit, JsoncModifier } from "@effected/jsonc";
+import { Jsonc } from "@effected/jsonc";
 import { WorkspaceRoot } from "@effected/workspaces";
+import type { FileOutcome } from "@savvy-web/sdk/renovate";
+import {
+	ACCEPTED_CUSTOM_RULES_ENTRIES,
+	CHANGELOG_ENTRY,
+	CHANGESET_CONFIG_PATH,
+	CHANGESET_MARKDOWNLINT_PATH,
+	CUSTOM_RULES_ENTRY,
+	LEGACY_CHANGELOG_ENTRIES,
+	MARKDOWNLINT_CONFIG_PATHS,
+	RULE_NAMES,
+	detectLegacyVersionFiles,
+	initChangesets,
+	legacyVersionFilesWarning,
+} from "@savvy-web/sdk/renovate";
 import { Changesets } from "@savvy-web/silk-engine";
-import { Data, Effect, Option, Result, Schema } from "effect";
+import { Data, Effect, FileSystem, Option, Path, Result, Schema } from "effect";
 import { CommandError } from "../../../internal/command-error.js";
 import type { ReportEnv } from "../../../internal/report.js";
 import { Report } from "../../../internal/report.js";
 
 const { LegacyVersionFilesSchema } = Changesets;
-
-/**
- * Canonical changelog formatter written by `init` — the `./changelog` export of
- * `@savvy-web/silk`, the one package a repository installs, so changesets
- * resolves it from the root with no hoisting.
- */
-const CHANGELOG_ENTRY = "@savvy-web/silk/changelog";
-/**
- * Earlier canonical ids (the standalone package, the silk shim subpath, the pre-merge package). None resolves under
- * silk 6, so `check` reports each one and `init` rewrites it.
- */
-const LEGACY_CHANGELOG_ENTRIES: readonly string[] = [
-	"@savvy-web/changelog",
-	"@savvy-web/silk/changesets/changelog",
-	"@savvy-web/changesets/changelog",
-];
-
-/** Canonical markdownlint custom-rule entry written by `init` — the silk shim. */
-const CUSTOM_RULES_ENTRY = "@savvy-web/silk/changesets/markdownlint";
-/** Pre-merge standalone custom-rule entry; still accepted by `check`. */
-const LEGACY_CUSTOM_RULES_ENTRY = "@savvy-web/changesets/markdownlint";
-/** Custom-rule entries `check` treats as valid (canonical silk shim + legacy). */
-const ACCEPTED_CUSTOM_RULES_ENTRIES: readonly string[] = [CUSTOM_RULES_ENTRY, LEGACY_CUSTOM_RULES_ENTRY];
-
-const MARKDOWNLINT_CONFIG_PATHS = [
-	"lib/configs/.markdownlint-cli2.jsonc",
-	"lib/configs/.markdownlint-cli2.json",
-	".markdownlint-cli2.jsonc",
-	".markdownlint-cli2.json",
-] as const;
-
-const RULE_NAMES = [
-	"changeset-heading-hierarchy",
-	"changeset-required-sections",
-	"changeset-content-structure",
-	"changeset-uncategorized-content",
-	"changeset-dependency-table-format",
-] as const;
-
-const DEFAULT_CONFIG = {
-	$schema: "https://unpkg.com/@changesets/config@4.0.0/schema.json",
-	changelog: [CHANGELOG_ENTRY, { repo: "owner/repo" }],
-	commit: false,
-	access: "restricted",
-	baseBranch: "main",
-	updateInternalDependencies: "patch",
-	ignore: [],
-	privatePackages: { tag: true, version: true },
-	// Off: @changesets/cli >= 3.2 auto-detects Biome and hands it the CHANGELOG.md
-	// files, which Biome does not format, so `changeset version` fails. Markdown is
-	// markdownlint's.
-	format: false,
-} as const;
 
 /**
  * Tagged error raised when an init step fails.
@@ -159,18 +116,6 @@ export function detectGitHubRepo(cwd: string): Effect.Effect<string | null, neve
 }
 
 /**
- * Formatting options for `jsonc-effect` modify operations.
- *
- * Uses tabs (not spaces) per the Biome / Silk Suite convention.
- *
- * @internal
- */
-const JSONC_FORMAT: Partial<JsoncFormattingOptions> = {
-	tabSize: 1,
-	insertSpaces: false,
-};
-
-/**
  * Resolve the monorepo workspace root from `cwd` using `WorkspaceRoot` service.
  *
  * Falls back to `cwd` itself when the service is unavailable or no workspace
@@ -218,340 +163,33 @@ export function findMarkdownlintConfig(root: string): string | null {
  *
  * @internal
  */
-export function ensureChangesetDir(root: string): Effect.Effect<string, InitError> {
-	return Effect.try({
-		try: () => {
-			const dir = join(root, ".changeset");
-			mkdirSync(dir, { recursive: true });
-			return dir;
-		},
-		catch: (error) =>
-			new InitError({
-				step: ".changeset directory",
-				reason: Fmt.describe(error),
-			}),
-	});
-}
-
-/**
- * Write or patch `.changeset/config.json`.
- *
- * When `force` is `true` or the file does not exist, writes a fresh config
- * with the default schema. Otherwise, patches only the `changelog` field to
- * point at `\@savvy-web/changelog` with the detected `repoSlug`, editing that
- * key in place so the rest of the file keeps its layout. When the changelog
- * already holds that value the file is not written at all, so a repeat
- * `savvy init` leaves no whitespace-only diff (savvy-web/systems#888).
- *
- * @param changesetDir - Absolute path to the `.changeset/` directory
- * @param repoSlug - The `owner/repo` GitHub slug to embed in the config
- * @param force - When `true`, overwrite existing config entirely
- * @returns An Effect yielding a human-readable status message, or an
- *   {@link InitError} on failure
- *
- * @internal
- */
-export function handleConfig(changesetDir: string, repoSlug: string, force: boolean): Effect.Effect<string, InitError> {
-	const configPath = join(changesetDir, "config.json");
-	const fail = (error: unknown) => new InitError({ step: ".changeset/config.json", reason: Fmt.describe(error) });
+export function ensureChangesetDir(root: string): Effect.Effect<string, InitError, FileSystem.FileSystem | Path.Path> {
 	return Effect.gen(function* () {
-		if (force || !existsSync(configPath)) {
-			const config = {
-				...DEFAULT_CONFIG,
-				changelog: [CHANGELOG_ENTRY, { repo: repoSlug }],
-			};
-			yield* Effect.try({
-				try: () => writeFileSync(configPath, `${JSON.stringify(config, null, "\t")}\n`),
-				catch: fail,
-			});
-			return force ? "Overwrote .changeset/config.json" : "Created .changeset/config.json";
-		}
-		const text = yield* Effect.try({ try: () => readFileSync(configPath, "utf-8"), catch: fail });
-		const parsed = yield* Jsonc.parse(text).pipe(Effect.mapError(fail));
-		// A non-object root must fail as this step, not die reading `.changelog`.
-		if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-			return yield* Effect.fail(fail("config.json is not a JSON object"));
-		}
-		const existing = parsed as Record<string, unknown>;
-		const currentOptions =
-			Array.isArray(existing.changelog) && typeof existing.changelog[1] === "object" && existing.changelog[1] !== null
-				? (existing.changelog[1] as Record<string, unknown>)
-				: {};
-		const desired = [CHANGELOG_ENTRY, { ...currentOptions, repo: repoSlug }];
-		// Already what init would write: leave the file's bytes alone (#888).
-		if (isDeepStrictEqual(existing.changelog, desired)) return ".changeset/config.json is up to date";
-		// An existing [formatter, options] tuple gets only its two string leaves
-		// patched: replacing the whole value would re-print nested short arrays
-		// (`"paths": ["$.version"]`) expanded, which Biome collapses again (#888).
-		// Anything else is replaced whole; a fresh `[entry, { repo }]` carries no
-		// such array, so its generated layout is already one Biome keeps.
-		const changelog = existing.changelog;
-		const tuple =
-			Array.isArray(changelog) &&
-			changelog.length === 2 &&
-			typeof changelog[1] === "object" &&
-			changelog[1] !== null &&
-			!Array.isArray(changelog[1])
-				? (changelog as unknown as readonly [unknown, Record<string, unknown>])
-				: null;
-		const leaves: ReadonlyArray<readonly [JsoncPath, unknown]> =
-			tuple === null
-				? [[["changelog"], desired]]
-				: [
-						...(tuple[0] !== CHANGELOG_ENTRY ? [[["changelog", 0], CHANGELOG_ENTRY] as const] : []),
-						...(tuple[1].repo !== repoSlug ? [[["changelog", 1, "repo"], repoSlug] as const] : []),
-					];
-		let patched = text;
-		for (const [path, value] of leaves) {
-			const edits = yield* JsoncModifier.modify(patched, path, value, {
-				formattingOptions: JSONC_FORMAT,
-			}).pipe(Effect.mapError(fail));
-			patched = JsoncEdit.applyAll(patched, edits);
-		}
-		yield* Effect.try({ try: () => writeFileSync(configPath, patched), catch: fail });
-		return "Patched changelog in .changeset/config.json";
+		const fs = yield* FileSystem.FileSystem;
+		const dir = (yield* Path.Path).join(root, ".changeset");
+		yield* fs
+			.makeDirectory(dir, { recursive: true })
+			.pipe(Effect.mapError((error) => new InitError({ step: ".changeset directory", reason: Fmt.describe(error) })));
+		return dir;
 	});
 }
 
-/**
- * Detect whether a config's changelog options carry the deprecated top-level
- * `versionFiles[]` array (the 0.8.x shape).
- *
- * @remarks
- * The new shape (introduced in 0.9.0) lives under
- * `changelog[1].packages[<name>].versionFiles`. The legacy shape has
- * `versionFiles` as a top-level key of the changelog options object with
- * each entry carrying its own `package` field. Returns `true` only when the
- * legacy shape is present and non-empty.
- *
- * Reads from a pre-parsed config object — `handleConfig` and `checkConfig`
- * already parse the file once; we don't re-parse here.
- *
- * @internal
- */
-export function detectLegacyVersionFiles(config: unknown): boolean {
-	if (typeof config !== "object" || config === null) return false;
-	const cfg = config as { changelog?: unknown };
-	const changelog = cfg.changelog;
-	if (!Array.isArray(changelog) || changelog.length < 2) return false;
-	const options = changelog[1] as { versionFiles?: unknown } | null;
-	if (typeof options !== "object" || options === null) return false;
-	return Array.isArray(options.versionFiles) && options.versionFiles.length > 0;
-}
-
-/**
- * Format the deprecation message emitted when an existing config still
- * uses the legacy top-level `versionFiles[]`.
- *
- * @internal
- */
-export function legacyVersionFilesWarning(configPath: string): string {
-	return [
-		`DEPRECATION: ${configPath} uses the legacy top-level \`versionFiles[]\` array.`,
-		"  Migrate each entry to `changelog[1].packages[<entry.package>].versionFiles`",
-		"  and remove the top-level field. Run `savvy changeset config show --json`",
-		"  to see the normalized form, or check the 0.9.0 release notes for examples.",
-		"  Removed in @savvy-web/changesets 1.0.0.",
-	].join("\n");
-}
-
-/**
- * Read the config at `configPath` and emit an `Effect.logWarning` if it
- * still uses the deprecated top-level `versionFiles[]` shape. Silent
- * when the file doesn't exist (e.g., the caller just created a fresh
- * default config) or when the file uses the new `packages` shape.
- *
- * @remarks
- * Never fails — config-parse errors are swallowed because deeper diagnosis
- * is the job of `config validate`. This helper exists only to surface the
- * migration hint at `init` time.
- *
- * @internal
- */
-export function warnIfLegacyVersionFiles(changesetDir: string): Effect.Effect<void, never> {
-	return Effect.gen(function* () {
-		const configPath = join(changesetDir, "config.json");
-		if (!existsSync(configPath)) return;
-		let parsed: unknown;
-		try {
-			parsed = JSON.parse(readFileSync(configPath, "utf-8"));
-		} catch {
-			return;
-		}
-		if (detectLegacyVersionFiles(parsed)) {
-			yield* Effect.logWarning(legacyVersionFilesWarning(configPath));
-		}
-	});
-}
-
-/**
- * Register custom rules in the base markdownlint config.
- *
- * Locates the project's markdownlint-cli2 config file via
- * {@link findMarkdownlintConfig}, then uses `jsonc-effect` to:
- * 1. Register `\@savvy-web/silk/changesets/markdownlint` in the `customRules`
- *    array, migrating any pre-merge `\@savvy-web/changesets/markdownlint` entry.
- * 2. Add each CSH rule name to the `config` object (set to `false` so they
- *    are recognized but disabled at the project root -- they are enabled in
- *    `.changeset/.markdownlint.json`).
- *
- * @param root - The workspace root directory
- * @returns An Effect yielding a status message, or an {@link InitError}
- *
- * @internal
- */
-export function handleBaseMarkdownlint(root: string): Effect.Effect<string, InitError> {
-	const foundPath = findMarkdownlintConfig(root);
-	if (!foundPath) {
-		return Effect.succeed(`Warning: no markdownlint config found (checked ${MARKDOWNLINT_CONFIG_PATHS.join(", ")})`);
+/** The `savvy init` words for what happened to one of the changeset step's files. */
+function outcomeLine(outcome: Exclude<FileOutcome, { readonly _tag: "Failed" }>, force: boolean): string {
+	const file = outcome.path;
+	switch (outcome._tag) {
+		case "Created":
+		case "Replaced":
+			// Under `--force` the line says "Overwrote" for a file that was missing too.
+			return `${force ? "Overwrote" : "Created"} ${file}`;
+		case "Updated":
+			if (file === CHANGESET_CONFIG_PATH) return `Patched changelog in ${file}`;
+			return file === CHANGESET_MARKDOWNLINT_PATH ? `Patched rules in ${file}` : `Updated ${file}`;
+		case "Unchanged":
+			return `${file} is up to date`;
+		default:
+			return `Warning: ${outcome.reason}`;
 	}
-
-	return Effect.gen(function* () {
-		const fullPath = join(root, foundPath);
-		let text: string;
-		let original: string;
-		try {
-			text = readFileSync(fullPath, "utf-8");
-			original = text;
-		} catch (error) {
-			return yield* Effect.fail(
-				new InitError({
-					step: "markdownlint config",
-					reason: Fmt.describe(error),
-				}),
-			);
-		}
-
-		let parsed = (yield* Jsonc.parse(text)) as Record<string, unknown>;
-
-		// Reconcile customRules: register the canonical silk shim, migrate any
-		// pre-merge standalone entry to it, and dedupe. `init` always writes the
-		// silk entry; `check` accepts either form.
-		const currentRules = Array.isArray(parsed.customRules) ? (parsed.customRules as unknown[]) : null;
-		if (currentRules === null) {
-			// customRules key doesn't exist yet — set the whole array
-			const edits = yield* JsoncModifier.modify(text, ["customRules"], [CUSTOM_RULES_ENTRY], {
-				formattingOptions: JSONC_FORMAT,
-			});
-			text = JsoncEdit.applyAll(text, edits);
-		} else {
-			// Keep unrelated rules in order; drop any legacy or duplicate silk
-			// entry, then append exactly one canonical silk entry.
-			const desired = currentRules.filter((r) => r !== LEGACY_CUSTOM_RULES_ENTRY && r !== CUSTOM_RULES_ENTRY);
-			desired.push(CUSTOM_RULES_ENTRY);
-			const changed = desired.length !== currentRules.length || desired.some((r, i) => r !== currentRules[i]);
-			if (changed) {
-				const edits = yield* JsoncModifier.modify(text, ["customRules"], desired, {
-					formattingOptions: JSONC_FORMAT,
-				});
-				text = JsoncEdit.applyAll(text, edits);
-			}
-		}
-
-		// Ensure config is an object (replace null/missing with {})
-		parsed = (yield* Jsonc.parse(text)) as Record<string, unknown>;
-		const currentConfig = parsed.config;
-		if (typeof currentConfig !== "object" || currentConfig === null) {
-			const edits = yield* JsoncModifier.modify(text, ["config"], {}, { formattingOptions: JSONC_FORMAT });
-			text = JsoncEdit.applyAll(text, edits);
-		}
-
-		// Add missing rule entries
-		parsed = (yield* Jsonc.parse(text)) as Record<string, unknown>;
-		const config = parsed.config as Record<string, unknown>;
-		for (const rule of RULE_NAMES) {
-			if (!(rule in config)) {
-				const edits = yield* JsoncModifier.modify(text, ["config", rule], false, {
-					formattingOptions: JSONC_FORMAT,
-				});
-				text = JsoncEdit.applyAll(text, edits);
-			}
-		}
-
-		// Nothing to register: leave the file's bytes alone (#888).
-		if (text === original) return `${foundPath} is up to date`;
-		try {
-			writeFileSync(fullPath, text);
-		} catch (error) {
-			return yield* Effect.fail(
-				new InitError({
-					step: "markdownlint config",
-					reason: Fmt.describe(error),
-				}),
-			);
-		}
-		return `Updated ${foundPath}`;
-	}).pipe(
-		Effect.catch((error) => {
-			if (error instanceof InitError) return Effect.fail(error);
-			return Effect.fail(
-				new InitError({
-					step: "markdownlint config",
-					reason: Fmt.describe(error),
-				}),
-			);
-		}),
-	);
-}
-
-/**
- * Write or patch `.changeset/.markdownlint.json`.
- *
- * Creates a scoped markdownlint config that extends the base config (if found),
- * disables all default rules (`"default": false`), disables MD041 (first-line
- * heading), and enables all five CSH rules. When the file already exists and
- * `force` is `false`, only the CSH rule entries are patched.
- *
- * @param changesetDir - Absolute path to the `.changeset/` directory
- * @param root - The workspace root directory (for resolving the base config)
- * @param force - When `true`, overwrite the existing config entirely
- * @returns An Effect yielding a status message, or an {@link InitError}
- *
- * @internal
- */
-export function handleChangesetMarkdownlint(
-	changesetDir: string,
-	root: string,
-	force: boolean,
-): Effect.Effect<string, InitError> {
-	return Effect.try({
-		try: () => {
-			const mdlintPath = join(changesetDir, ".markdownlint.json");
-			const baseConfig = findMarkdownlintConfig(root);
-
-			if (force || !existsSync(mdlintPath)) {
-				const mdlintConfig: Record<string, unknown> = {};
-				if (baseConfig) {
-					mdlintConfig.extends = `../${baseConfig}`;
-				}
-				mdlintConfig.default = false;
-				mdlintConfig.MD041 = false;
-				for (const rule of RULE_NAMES) {
-					mdlintConfig[rule] = true;
-				}
-				writeFileSync(mdlintPath, `${JSON.stringify(mdlintConfig, null, "\t")}\n`);
-				return force ? "Overwrote .changeset/.markdownlint.json" : "Created .changeset/.markdownlint.json";
-			}
-
-			let text = readFileSync(mdlintPath, "utf-8");
-			const existing = Effect.runSync(Jsonc.parse(text)) as Record<string, unknown>;
-			const missing = RULE_NAMES.filter((rule) => existing[rule] !== true);
-			// Every rule already enabled: leave the file's bytes alone (#888).
-			if (missing.length === 0) return ".changeset/.markdownlint.json is up to date";
-			// Edit only the rule keys, so every other value keeps its layout.
-			for (const rule of missing) {
-				const edits = Effect.runSync(JsoncModifier.modify(text, [rule], true, { formattingOptions: JSONC_FORMAT }));
-				text = JsoncEdit.applyAll(text, edits);
-			}
-			writeFileSync(mdlintPath, text);
-			return "Patched rules in .changeset/.markdownlint.json";
-		},
-		catch: (error) =>
-			new InitError({
-				step: ".changeset/.markdownlint.json",
-				reason: Fmt.describe(error),
-			}),
-	});
 }
 
 // ---------------------------------------------------------------------------
@@ -747,8 +385,9 @@ export function checkChangesetMarkdownlint(changesetDir: string): CheckIssue[] {
 /**
  * Run the full init pipeline, failing when a step fails.
  *
- * Steps 3–5 each run even when an earlier one fails; the run then fails with
- * one {@link CommandError} listing every failed step. `quiet` swallows that
+ * `@savvy-web/sdk/renovate` writes `config.json` and the markdownlint rules;
+ * each of the files is handled even when an earlier one fails, and the run then
+ * fails with one {@link CommandError} listing every failed one. `quiet` swallows that
  * failure (and any other) instead.
  *
  * @param opts - The same options the CLI command receives
@@ -759,10 +398,9 @@ export function checkChangesetMarkdownlint(changesetDir: string): CheckIssue[] {
 export function runChangesetInitOrFail(opts: {
 	force: boolean;
 	quiet: boolean;
-	skipMarkdownlint: boolean;
 	check: boolean;
-}): Effect.Effect<void, CommandError, WorkspaceRoot | Git | ReportEnv> {
-	const { force, quiet, skipMarkdownlint, check } = opts;
+}): Effect.Effect<void, CommandError, WorkspaceRoot | Git | FileSystem.FileSystem | Path.Path | ReportEnv> {
+	const { force, quiet, check } = opts;
 	return Effect.gen(function* () {
 		const root = yield* resolveWorkspaceRoot(process.cwd());
 
@@ -771,15 +409,15 @@ export function runChangesetInitOrFail(opts: {
 		if (!repo && !quiet) {
 			yield* Effect.logWarning("could not detect GitHub repo from git remote, using placeholder");
 		}
-		const repoSlug = repo ?? "owner/repo";
 
 		// --check mode: inspect current state without writing
 		if (check) {
+			const repoSlug = repo ?? "owner/repo";
 			const changesetDir = join(root, ".changeset");
 			const issues: CheckIssue[] = [
 				...checkChangesetDir(root),
 				...checkConfig(changesetDir, repoSlug),
-				...(!skipMarkdownlint ? checkBaseMarkdownlint(root) : []),
+				...checkBaseMarkdownlint(root),
 				...checkChangesetMarkdownlint(changesetDir),
 			];
 
@@ -796,42 +434,25 @@ export function runChangesetInitOrFail(opts: {
 		}
 
 		// 2. Create .changeset/ directory
-		const changesetDir = yield* ensureChangesetDir(root);
+		yield* ensureChangesetDir(root);
 		yield* Report.print([Report.ok("Ensured .changeset/ directory")]);
 
-		// 3–5: Run each step, collecting errors
+		// 3. config.json, the base markdownlint config and .changeset/.markdownlint.json
+		const outcomes = yield* initChangesets({ root, repository: repo, packageRoots: [], biomeVersion: null }, { force });
+
 		const errors: InitError[] = [];
-
-		// 3. Handle config.json
-		const configResult = yield* handleConfig(changesetDir, repoSlug, force).pipe(Effect.result);
-		if (Result.isSuccess(configResult)) {
-			yield* Report.print([Report.ok(configResult.success)]);
-			// 3b. Surface deprecation when the (possibly newly patched) config
-			//     still carries the legacy top-level `versionFiles[]`. This is
-			//     never fatal — the warning text names the migration target.
-			if (!quiet) {
-				yield* warnIfLegacyVersionFiles(changesetDir);
+		for (const outcome of outcomes) {
+			if (outcome._tag === "Failed") {
+				const step = outcome.kind === "markdownlint" ? "markdownlint config" : outcome.path;
+				errors.push(new InitError({ step, reason: outcome.reason }));
+				continue;
 			}
-		} else {
-			errors.push(configResult.failure);
-		}
-
-		// 4. Handle base markdownlint config
-		if (!skipMarkdownlint) {
-			const baseResult = yield* handleBaseMarkdownlint(root).pipe(Effect.result);
-			if (Result.isSuccess(baseResult)) {
-				yield* Report.print([Report.ok(baseResult.success)]);
-			} else {
-				errors.push(baseResult.failure);
+			yield* Report.print([Report.ok(outcomeLine(outcome, force))]);
+			// The one note this file gets is the deprecated `versionFiles[]`: never fatal, the warning names the
+			// migration target. It is printed with the file's absolute path, which a person can open.
+			if (outcome.path === CHANGESET_CONFIG_PATH && "note" in outcome && outcome.note !== undefined && !quiet) {
+				yield* Effect.logWarning(legacyVersionFilesWarning(join(root, CHANGESET_CONFIG_PATH)));
 			}
-		}
-
-		// 5. Handle .changeset/.markdownlint.json
-		const mdlintResult = yield* handleChangesetMarkdownlint(changesetDir, root, force).pipe(Effect.result);
-		if (Result.isSuccess(mdlintResult)) {
-			yield* Report.print([Report.ok(mdlintResult.success)]);
-		} else {
-			errors.push(mdlintResult.failure);
 		}
 
 		// Every step ran; fail with what the failing ones said.
@@ -886,9 +507,8 @@ export function runChangesetInitOrFail(opts: {
 export function runChangesetInit(opts: {
 	force: boolean;
 	quiet: boolean;
-	skipMarkdownlint: boolean;
 	check: boolean;
-}): Effect.Effect<void, never, WorkspaceRoot | Git | CliExit | ReportEnv> {
+}): Effect.Effect<void, never, WorkspaceRoot | Git | FileSystem.FileSystem | Path.Path | CliExit | ReportEnv> {
 	return runChangesetInitOrFail(opts).pipe(
 		Effect.catchTag("CommandError", (error) =>
 			Effect.gen(function* () {

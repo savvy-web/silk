@@ -11,6 +11,15 @@ import { CheckOutcome, ManagedSection } from "@effected/templates";
 import type { PublishabilityDetector, WorkspaceDiscovery } from "@effected/workspaces";
 import { VersioningStrategy } from "@effected/workspaces";
 import {
+	COMMIT_MSG_HOOK_PATH,
+	POST_CHECKOUT_HOOK_PATH,
+	POST_COMMIT_HOOK_PATH,
+	POST_MERGE_HOOK_PATH,
+	SavvyCommitSectionDef,
+	commitlintConfigPath,
+	savvyCommitBlock,
+} from "@savvy-web/sdk/renovate";
+import {
 	ChangesetConfigReader,
 	Commitlint,
 	SavvyBaseSection,
@@ -27,8 +36,6 @@ import type { ReportEnv } from "../../internal/report.js";
 import { Report } from "../../internal/report.js";
 import type { CheckSection, SectionState } from "../check-section.js";
 import { hookTable } from "../check-section.js";
-import { HUSKY_HOOK_PATH, POST_CHECKOUT_HOOK_PATH, POST_COMMIT_HOOK_PATH, POST_MERGE_HOOK_PATH } from "./constants.js";
-import { SECTION_DEF, savvyCommitBlock } from "./init.js";
 
 /** Possible commitlint configuration file names, in priority order. */
 const CONFIG_FILES = [
@@ -81,17 +88,6 @@ function findConfigFile(fs: FileSystem.FileSystem) {
 		}
 		return null;
 	});
-}
-
-/**
- * Extract the config path from managed section content.
- *
- * @param managedContent - The content between managed section markers
- * @returns The config path found, or null if not found
- */
-function extractConfigPathFromManaged(managedContent: string): string | null {
-	const match = managedContent.match(/commitlint --config "\$ROOT\/([^"]+)"/);
-	return match ? match[1] : null;
 }
 
 /**
@@ -157,29 +153,29 @@ export function commitCheckSection(): Effect.Effect<
 			foundConfig ? Report.ok(`Config file: ${foundConfig}`) : Report.fail("No commitlint config file found"),
 		);
 
-		const hasHuskyHook = yield* fs.exists(HUSKY_HOOK_PATH);
+		const hasHuskyHook = yield* fs.exists(COMMIT_MSG_HOOK_PATH);
 		blocks.push(
-			hasHuskyHook ? Report.ok(`Husky hook: ${HUSKY_HOOK_PATH}`) : Report.fail("No husky commit-msg hook found"),
+			hasHuskyHook ? Report.ok(`Husky hook: ${COMMIT_MSG_HOOK_PATH}`) : Report.fail("No husky commit-msg hook found"),
 		);
 
 		if (hasHuskyHook) {
 			rows.push([
-				HUSKY_HOOK_PATH,
+				COMMIT_MSG_HOOK_PATH,
 				"savvy-base",
-				stateOf(yield* ms.check(HUSKY_HOOK_PATH, SavvyBaseSection.section(savvyBasePreamble()))),
+				stateOf(yield* ms.check(COMMIT_MSG_HOOK_PATH, SavvyBaseSection.section(savvyBasePreamble()))),
 			]);
 
-			const block = yield* ms.read(HUSKY_HOOK_PATH, SECTION_DEF);
+			const block = yield* ms.read(COMMIT_MSG_HOOK_PATH, SavvyCommitSectionDef);
 			if (Option.isSome(block)) {
-				const configPath = extractConfigPathFromManaged(block.value.content);
+				const configPath = commitlintConfigPath(block.value.content);
 				const state: SectionState = configPath
-					? CheckOutcome.$is("UpToDate")(yield* ms.check(HUSKY_HOOK_PATH, savvyCommitBlock(configPath)))
+					? CheckOutcome.$is("UpToDate")(yield* ms.check(COMMIT_MSG_HOOK_PATH, savvyCommitBlock(configPath)))
 						? "up-to-date"
 						: "outdated"
 					: "outdated";
-				rows.push([HUSKY_HOOK_PATH, "savvy-commit", state]);
+				rows.push([COMMIT_MSG_HOOK_PATH, "savvy-commit", state]);
 			} else {
-				rows.push([HUSKY_HOOK_PATH, "savvy-commit", "missing"]);
+				rows.push([COMMIT_MSG_HOOK_PATH, "savvy-commit", "missing"]);
 			}
 		}
 

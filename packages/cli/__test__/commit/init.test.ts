@@ -3,9 +3,10 @@ import { join } from "node:path";
 import { NodeFileSystem } from "@effect/platform-node";
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
 import { ManagedSection } from "@effected/templates";
+import { savvyCommitBlock } from "@savvy-web/sdk/renovate";
 import { savvyBasePreamble } from "@savvy-web/silk-engine";
 import { Effect, Layer, Logger, Path } from "effect";
-import { generateManagedContent, runCommitInit } from "../../src/commands/commit/init.js";
+import { runCommitInit } from "../../src/commands/commit/init.js";
 import { Capture } from "../utils/capture.js";
 
 /** Test layer combining NodeFileSystem and the report environment, with logs silenced. */
@@ -20,12 +21,12 @@ const END_MARKER = "# --- END SAVVY-COMMIT MANAGED SECTION ---";
 
 describe("generateManagedContent", () => {
 	it("is the one-line savvy-commit tool invocation with the config path", () => {
-		const content = generateManagedContent("lib/configs/commitlint.config.ts");
+		const content = savvyCommitBlock("lib/configs/commitlint.config.ts").content;
 		expect(content).toBe('in_ci || pm_exec commitlint --config "$ROOT/lib/configs/commitlint.config.ts" --edit "$1"');
 	});
 
 	it("calls the shared pm_exec helper (PM dispatch lives in savvy-base)", () => {
-		const content = generateManagedContent("commitlint.config.ts");
+		const content = savvyCommitBlock("commitlint.config.ts").content;
 		expect(content).toContain("pm_exec commitlint");
 		expect(content).toContain("in_ci ||");
 		expect(content).not.toContain("detect_pm");
@@ -159,11 +160,13 @@ describe("runCommitInit Effect program", () => {
 			const handler = runCommitInit({ force: false, config: "commitlint.config.ts" });
 			const error = yield* Effect.flip(Effect.provide(handler, TestLayer));
 
-			expect(error).toMatchObject({ _tag: "SectionFileError", operation: "read", path: ".husky/commit-msg" });
-			// The cause is `@effected/files`' typed read error; the platform reason sits one level down.
-			expect(error).toHaveProperty("cause._tag", "AtomicFileReadError");
-			expect(error).toHaveProperty("cause.cause.reason._tag", "InvalidData");
+			expect(error._tag).toBe("CommandError");
+			expect(error.message).toBe("commitlint init could not finish 1 file(s)");
+			expect(error).toHaveProperty("detail", [expect.stringMatching(/^\.husky\/commit-msg: /)]);
 			expect(readFileSync(join(testDir, ".husky/commit-msg")).equals(original)).toBe(true);
+			// One bad file does not stop the others.
+			expect(readFileSync(join(testDir, ".husky/post-checkout"), "utf8")).toContain("SAVVY-HOOKS");
+			expect(readFileSync(join(testDir, "commitlint.config.ts"), "utf8")).toContain("CommitlintConfig");
 		}),
 	);
 

@@ -4,8 +4,14 @@ import { join } from "node:path";
 import { NodeFileSystem, NodePath } from "@effect/platform-node";
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
 import { ManagedSection } from "@effected/templates";
-import { WorkspaceDiscovery, WorkspaceRoot } from "@effected/workspaces";
-import { BiomeSchemaSync, Lint, savvyBasePreamble } from "@savvy-web/silk-engine";
+import {
+	LockfileReader,
+	PackageManagerDetector,
+	WorkspaceCatalogs,
+	WorkspaceDiscovery,
+	WorkspaceRoot,
+} from "@effected/workspaces";
+import { Lint, savvyBasePreamble } from "@savvy-web/silk-engine";
 import { Effect, Layer, Logger } from "effect";
 import { runLintInit } from "../../src/commands/lint/init.js";
 import { Capture } from "../utils/capture.js";
@@ -15,11 +21,16 @@ import { Capture } from "../utils/capture.js";
 // discovery fails root-not-found and the biome-schema pass degrades to a single
 // default-directory scan — exactly what it does in a plain single-package
 // project. The workspace-aware path is covered on a virtual volume in
-// `__test__/lint/biome-schema-sync.test.ts`.
-const WorkspaceLive = WorkspaceDiscovery.layer().pipe(Layer.provide(WorkspaceRoot.layer));
+// `__test__/lint/biome-version.test.ts`.
+const DiscoveryLive = WorkspaceDiscovery.layer().pipe(Layer.provide(WorkspaceRoot.layer));
+const CatalogsLive = WorkspaceCatalogs.layer().pipe(
+	Layer.provide(LockfileReader.layer()),
+	Layer.provide(Layer.mergeAll(DiscoveryLive, WorkspaceRoot.layer, PackageManagerDetector.layer)),
+);
+const WorkspaceLive = Layer.mergeAll(DiscoveryLive, CatalogsLive);
 
 const TestLayer = Layer.provideMerge(
-	Layer.mergeAll(ManagedSection.layer, BiomeSchemaSync.layer, WorkspaceLive),
+	Layer.mergeAll(ManagedSection.layer, WorkspaceLive),
 	Layer.mergeAll(NodeFileSystem.layer, NodePath.layer, Capture.env),
 ).pipe(Layer.provide(Logger.layer([])));
 

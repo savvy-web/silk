@@ -11,6 +11,8 @@ import type { JsoncParseError } from "@effected/jsonc";
 import { Jsonc } from "@effected/jsonc";
 import type { Section, SectionFileError, SectionParseError } from "@effected/templates";
 import { CheckOutcome, ManagedSection } from "@effected/templates";
+import type { WorkspaceCatalogs } from "@effected/workspaces";
+import { buildSchemaUrl, lintStagedConfigPath } from "@savvy-web/sdk/renovate";
 import type { ConfigDiscoveryShape } from "@savvy-web/silk-engine";
 import {
 	ConfigDiscovery,
@@ -26,11 +28,11 @@ import {
 } from "@savvy-web/silk-engine";
 import { Effect, FileSystem, Option } from "effect";
 import type { PlatformError } from "effect/PlatformError";
+import { catalogBiomeVersion } from "../../internal/catalog-biome-version.js";
 import type { ReportEnv } from "../../internal/report.js";
 import { Report } from "../../internal/report.js";
 import type { CheckSection, SectionState } from "../check-section.js";
 import { hookTable } from "../check-section.js";
-import { BIOME_VERSION } from "./biome-version.js";
 
 /** Unicode warning symbol, for the quiet-mode warning lines. */
 const WARNING = "⚠";
@@ -92,18 +94,6 @@ function findConfig(discovery: ConfigDiscoveryShape, names: readonly string[]) {
 }
 
 /**
- * Extract the config path from the managed section.
- *
- * @param managedContent - The content between managed section markers
- * @returns The config path found, or null if not found
- */
-function extractConfigPathFromManaged(managedContent: string): string | null {
-	// Look for: lint-staged --config "$ROOT/{path}"
-	const match = managedContent.match(/lint-staged --config "\$ROOT\/([^"]+)"/);
-	return match ? match[1] : null;
-}
-
-/**
  * Check the markdownlint-cli2 config against the template.
  *
  * @param content - The existing file content
@@ -120,20 +110,21 @@ function checkMarkdownlintConfig(content: string) {
 }
 
 /**
- * Check biome config `$schema` URLs against the pinned {@link BIOME_VERSION}.
+ * Check biome config `$schema` URLs against the version the workspace catalogs give.
  *
  * @remarks
  * Uses `Lint.Biome.findAllConfigs()` for workspace-aware discovery, then validates
  * each config's `$schema` URL by reading and parsing the file directly with JSONC.
  *
+ * @param version - The Biome release every `$schema` should name
  * @returns Object with warnings and per-config status
  */
-function checkBiomeSchemas() {
+function checkBiomeSchemas(version: string) {
 	return Effect.gen(function* () {
 		const statuses: { path: string; matches: boolean }[] = [];
 		const fs = yield* FileSystem.FileSystem;
 		const warnings: string[] = [];
-		const expectedSchema = `https://biomejs.dev/schemas/${BIOME_VERSION}/schema.json`;
+		const expectedSchema = buildSchemaUrl(version);
 
 		// Use Lint.Biome.findAllConfigs() for workspace-aware discovery
 		const configPaths = Lint.Biome.findAllConfigs();
@@ -156,7 +147,8 @@ function checkBiomeSchemas() {
 }
 
 /** What {@link lintCheckSection} needs from the environment. */
-type LintCheckRequirements = ManagedSection | FileSystem.FileSystem | ToolDiscovery | ConfigDiscovery;
+type LintCheckRequirements =
+	ManagedSection | FileSystem.FileSystem | ToolDiscovery | ConfigDiscovery | WorkspaceCatalogs;
 
 /**
  * Check the lint-staged setup and return it as a {@link CheckSection}.
@@ -165,10 +157,12 @@ type LintCheckRequirements = ManagedSection | FileSystem.FileSystem | ToolDiscov
  * Severity rule: anything `savvy init` would write or rewrite is a finding
  * (`✗`, verdict `failure`) — a missing config file or `pre-commit` hook, a
  * managed section that is absent or drifted in a hook file that exists, a
- * biome `$schema` behind {@link BIOME_VERSION}, a markdownlint `$schema` that
- * differs from the template. Advice is `⚠` (verdict `warning`): markdownlint
+ * biome `$schema` behind the workspace catalogs' Biome, a markdownlint `$schema`
+ * that differs from the template. Advice is `⚠` (verdict `warning`): markdownlint
  * rules that differ from the template (only `savvy init --force` overwrites
- * them, so they may be deliberate) and biome configs that could not be read.
+ * them, so they may be deliberate), biome configs that could not be read and
+ * catalogs that give no usable Biome version. With no catalog entry for Biome
+ * no `$schema` is checked and nothing is said.
  * Absent is not a finding where a preset may leave it out: a missing hygiene
  * hook FILE (the minimal preset writes none) or an uninstalled tool is `↷`.
  *
@@ -213,7 +207,7 @@ export function lintCheckSection(opts: {
 
 			const existing = yield* ms.read(Lint.HUSKY_HOOK_PATH, Lint.SavvyLintSectionDef);
 			if (Option.isSome(existing)) {
-				detectedConfigPath = extractConfigPathFromManaged(existing.value.content);
+				detectedConfigPath = lintStagedConfigPath(existing.value.content);
 				const state: SectionState = detectedConfigPath
 					? CheckOutcome.$is("UpToDate")(yield* ms.check(Lint.HUSKY_HOOK_PATH, Lint.savvyLintBlock(detectedConfigPath)))
 						? "up-to-date"
@@ -269,16 +263,22 @@ export function lintCheckSection(opts: {
 			}
 		}
 
-		const biomeSchemaStatus = yield* checkBiomeSchemas().pipe(
-			Effect.map((status) => ({ ...status, readable: true })),
-			Effect.catch(() =>
-				Effect.succeed({
-					statuses: [] as { path: string; matches: boolean }[],
-					warnings: [`${WARNING}  Could not check biome $schema URLs.`],
-					readable: false,
-				}),
-			),
-		);
+		const biome = yield* catalogBiomeVersion;
+		const unchecked = { statuses: [] as { path: string; matches: boolean }[], warnings: [] as string[] };
+		const biomeSchemaStatus =
+			biome.version === null
+				? { ...unchecked, readable: true }
+				: yield* checkBiomeSchemas(biome.version).pipe(
+						Effect.map((status) => ({ ...status, readable: true })),
+						Effect.catch(() =>
+							Effect.succeed({
+								...unchecked,
+								warnings: [`${WARNING}  Could not check biome $schema URLs.`],
+								readable: false,
+							}),
+						),
+					);
+		if (biome.problem !== null) warnings.push(`${WARNING}  biome $schema not checked: ${biome.problem}`);
 		warnings.push(...biomeSchemaStatus.warnings);
 
 		const hasMarkdownlintConfig = yield* fs.exists(Lint.MARKDOWNLINT_CONFIG_PATH);
@@ -304,7 +304,10 @@ export function lintCheckSection(opts: {
 			!sectionsHealthy ||
 			(hasMarkdownlintConfig && !markdownlintStatus.schemaMatches) ||
 			biomeSchemaStatus.statuses.some((status) => !status.matches);
-		const advice = (hasMarkdownlintConfig && !markdownlintStatus.configMatches) || !biomeSchemaStatus.readable;
+		const advice =
+			(hasMarkdownlintConfig && !markdownlintStatus.configMatches) ||
+			!biomeSchemaStatus.readable ||
+			biome.problem !== null;
 		const verdict = findings ? "failure" : advice ? "warning" : "success";
 		const title = "lint-staged";
 
@@ -347,6 +350,7 @@ export function lintCheckSection(opts: {
 		}
 
 		if (!biomeSchemaStatus.readable) blocks.push(Report.warn("Could not check biome $schema URLs"));
+		if (biome.problem !== null) blocks.push(Report.warn(`biome $schema not checked: ${biome.problem}`));
 		for (const status of biomeSchemaStatus.statuses) {
 			blocks.push(
 				status.matches

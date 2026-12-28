@@ -1042,7 +1042,7 @@ describe("ConfigInspector.classify — unmapped-file hints (#290)", () => {
 			expect(c?.package).toBeNull();
 			expect(c?.reason).toEqual({
 				kind: "unmappedHint",
-				hint: "mirrors the @savvy-web/silk-engine markdownlint template (src/lint/cli/templates/markdownlint.gen.ts)",
+				hint: "mirrors the @savvy-web/sdk markdownlint template (@savvy-web/sdk/renovate, MARKDOWNLINT_TEMPLATE)",
 			});
 		}),
 	);

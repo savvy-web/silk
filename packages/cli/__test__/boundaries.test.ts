@@ -25,7 +25,6 @@ const PROCESS_READERS: ReadonlyArray<string> = [
 	"commands/commit/hooks/session-start.ts",
 	"commands/commit/lint.ts",
 	"commands/lint/check.ts",
-	"commands/lint/init.ts",
 	"main.ts",
 ];
 

@@ -7,7 +7,7 @@
  * are injected so the orchestration logic is unit-testable in isolation.
  *
  * Runtime layer provision (ManagedSection, FileSystem, WorkspaceRoot,
- * BiomeSchemaSync, etc.) is deferred to Task B7 (root `main`). The Effect
+ * WorkspaceCatalogs, etc.) is deferred to Task B7 (root `main`). The Effect
  * returned by `initCommand`'s handler therefore carries the full union of the
  * three handlers' requirements in its R channel.
  *
@@ -16,7 +16,14 @@
 
 import type { Cancelled, CliTheme } from "@effected/cli-kit";
 import { CliUi, Select } from "@effected/cli-kit/ui";
-import { Lint } from "@savvy-web/silk-engine";
+import type { LintPreset } from "@savvy-web/sdk/renovate";
+import {
+	COMMIT_MSG_HOOK_PATH,
+	DEFAULT_COMMIT_CONFIG_PATH,
+	DEFAULT_CONFIG_PATH,
+	HUSKY_HOOK_PATH,
+	MARKDOWNLINT_CONFIG_PATH,
+} from "@savvy-web/sdk/renovate";
 import { Effect, FileSystem } from "effect";
 import { Command, Flag } from "effect/cli";
 import { CommandError } from "../internal/command-error.js";
@@ -24,16 +31,8 @@ import { confirmDestructive, yesFlag } from "../internal/confirm.js";
 import type { ReportEnv } from "../internal/report.js";
 import { Report } from "../internal/report.js";
 import { runChangesetInit } from "./changeset/index.js";
-import { HUSKY_HOOK_PATH as COMMIT_MSG_HOOK_PATH } from "./commit/constants.js";
 import { runCommitInit } from "./commit/init.js";
 import { runLintInit } from "./lint/init.js";
-
-// ---------------------------------------------------------------------------
-// Default option values for sub-tool config paths
-// ---------------------------------------------------------------------------
-
-const DEFAULT_COMMIT_CONFIG = "lib/configs/commitlint.config.ts";
-const DEFAULT_LINT_CONFIG = "lib/configs/lint-staged.config.ts";
 
 // ---------------------------------------------------------------------------
 // CLI option definitions
@@ -48,18 +47,15 @@ const forceOption = Flag.Boolean("force").pipe(
 
 const commitConfigOption = Flag.String("commit-config").pipe(
 	Flag.withDescription("Relative path for the commitlint config file"),
-	Flag.withDefault(DEFAULT_COMMIT_CONFIG),
+	Flag.withDefault(DEFAULT_COMMIT_CONFIG_PATH),
 );
 
 const lintConfigOption = Flag.String("lint-config").pipe(
 	Flag.withDescription("Relative path for the lint-staged config file"),
-	Flag.withDefault(DEFAULT_LINT_CONFIG),
+	Flag.withDefault(DEFAULT_CONFIG_PATH),
 );
 
 /* v8 ignore stop */
-
-/** The lint-staged presets `--lint-preset` accepts. */
-export type LintPreset = "minimal" | "standard" | "silk";
 
 /** The preset a run that cannot ask uses: an agent, CI, a pipe. */
 const DEFAULT_LINT_PRESET: LintPreset = "silk";
@@ -118,8 +114,8 @@ export function forceTargets(opts: {
 		".changeset/.markdownlint.json",
 		COMMIT_MSG_HOOK_PATH,
 		opts.commitConfig,
-		Lint.HUSKY_HOOK_PATH,
-		...(opts.lintPreset === "silk" ? [Lint.MARKDOWNLINT_CONFIG_PATH] : []),
+		HUSKY_HOOK_PATH,
+		...(opts.lintPreset === "silk" ? [MARKDOWNLINT_CONFIG_PATH] : []),
 		opts.lintConfig,
 	];
 }
@@ -221,7 +217,6 @@ const _initCommand = Command.make(
 				changeset: runChangesetInit({
 					force: opts.force,
 					quiet: false,
-					skipMarkdownlint: false,
 					check: false,
 				}),
 				commit: runCommitInit({

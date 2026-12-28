@@ -12,6 +12,25 @@
  * @packageDocumentation
  */
 
+// ── Silk's managed hook sections (their text is owned by @savvy-web/sdk/renovate) ──
+export type { SavvyInstallHook } from "@savvy-web/sdk/renovate";
+export {
+	LIFECYCLE_SCRIPTS_CONFIG_KEY,
+	SavvyBaseSection,
+	SavvyHooksSection,
+	SavvyInstallSection,
+	SavvyOkfSection,
+	SavvyToolchainSection,
+	publishesBuiltLinkDirectory,
+	savvyBasePreamble,
+	savvyHooksHygiene,
+	savvyInstallBlock,
+	savvyInstallDeps,
+	savvyOkfBlock,
+	savvyOkfSync,
+	savvyToolSection,
+	savvyToolchainCheck,
+} from "@savvy-web/sdk/renovate";
 // ── Commit messages ──
 export type { CommitType, CommitTypeDefinition } from "./commit/CommitTypes.js";
 export {
@@ -24,7 +43,6 @@ export {
 } from "./commit/CommitTypes.js";
 export type { SilkCommitRulesOptions } from "./commit/SilkCommitRules.js";
 export { SilkCommitRules } from "./commit/SilkCommitRules.js";
-
 // Config: .config/silk.toml
 export { SilkCommitConfig, SilkConfig, decodeSilkConfig } from "./config/SilkConfig.js";
 // ── Errors ─────────────────────────────────────────────────────
@@ -59,24 +77,6 @@ export {
 // ── Schemas ────────────────────────────────────────────────────
 export { BiomeSyncOptions, BiomeSyncResult } from "./schemas/BiomeConfig.js";
 export { ConfigDiscoveryOptions, ConfigLocation, ConfigSource } from "./schemas/ConfigDiscoverySchemas.js";
-export type { SavvyInstallHook } from "./schemas/SavvyInstallSection.js";
-export {
-	LIFECYCLE_SCRIPTS_CONFIG_KEY,
-	SavvyInstallSection,
-	publishesBuiltLinkDirectory,
-	savvyInstallBlock,
-	savvyInstallDeps,
-} from "./schemas/SavvyInstallSection.js";
-export { SavvyOkfSection, savvyOkfBlock, savvyOkfSync } from "./schemas/SavvyOkfSection.js";
-export {
-	SavvyBaseSection,
-	SavvyHooksSection,
-	SavvyToolchainSection,
-	savvyBasePreamble,
-	savvyHooksHygiene,
-	savvyToolSection,
-	savvyToolchainCheck,
-} from "./schemas/SavvySections.js";
 export { ChangesetConfigFile, SilkChangesetConfigFile } from "./schemas/VersioningSchemas.js";
 // ── Workspace analysis (Worker-safe over @effected/workspaces/schema) ──
 export { AnalyzedWorkspace, SilkPublishConfig, WorkspaceAnalysis } from "./schemas/WorkspaceAnalysisSchemas.js";

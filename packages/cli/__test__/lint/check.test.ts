@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
 import { ToolDiscovery } from "@effected/commands";
 import { ManagedSection } from "@effected/templates";
 import { Workspaces } from "@effected/workspaces";
-import { BiomeSchemaSync, ConfigDiscovery } from "@savvy-web/silk-engine";
+import { ConfigDiscovery, Lint } from "@savvy-web/silk-engine";
 import { Effect, Layer } from "effect";
 
 const WorkspacesKitLive = Workspaces.layer();
@@ -16,7 +16,7 @@ import { runLintInit } from "../../src/commands/lint/init.js";
 import { Capture } from "../utils/capture.js";
 
 const ToolDiscoveryLive = ToolDiscovery.layer.pipe(Layer.provide(Workspaces.localExecLayer()));
-const SilkLive = Layer.mergeAll(ManagedSection.layer, BiomeSchemaSync.layer, ConfigDiscovery.layer, ToolDiscoveryLive);
+const SilkLive = Layer.mergeAll(ManagedSection.layer, ConfigDiscovery.layer, ToolDiscoveryLive);
 const BaseAppLayer = SilkLive.pipe(Layer.provideMerge(WorkspacesKitLive), Layer.provideMerge(NodeServices.layer));
 
 /** The app stack plus a stdout sink: a line reaches `sink` only if the command printed it as output. */
@@ -83,6 +83,8 @@ describe("runLintCheck", TOOL_DISCOVERY_TIMEOUT, () => {
 		mkdirSync(testDir, { recursive: true });
 		process.chdir(testDir);
 		bootstrapWorkspace(testDir);
+		// The Biome config search remembers its workspace root for the life of the process.
+		Lint.resetWorkspaceCache();
 		logs = [];
 	});
 
@@ -279,4 +281,57 @@ describe("runLintCheck", TOOL_DISCOVERY_TIMEOUT, () => {
 			expect(logs.some((l) => l.includes("No lint-staged config file found"))).toBe(true);
 		}),
 	);
+
+	describe("biome $schema against the catalogs", () => {
+		const schema = (version: string) => `https://biomejs.dev/schemas/${version}/schema.json`;
+
+		/** A clean install, then a catalog and a `biome.json` naming `version`: only the Biome check can find anything. */
+		const withBiome = (catalogs: string, version: string) =>
+			Effect.gen(function* () {
+				yield* runInit("minimal");
+				writeFileSync(join(testDir, "pnpm-workspace.yaml"), `packages:\n  - package\n${catalogs}`);
+				writeFileSync(join(testDir, "biome.json"), JSON.stringify({ $schema: schema(version) }));
+			});
+
+		it.effect("fails on an outdated $schema", () =>
+			Effect.gen(function* () {
+				yield* withBiome('catalog:\n  "@biomejs/biome": 2.6.11\n', "2.3.0");
+				const result = yield* runCheck(false);
+				expect(result.exitCode).toBe(1);
+				expect(logs.some((l) => l.includes("biome.json: biome $schema outdated"))).toBe(true);
+			}),
+		);
+
+		it.effect("passes on the catalog's version", () =>
+			Effect.gen(function* () {
+				yield* withBiome('catalog:\n  "@biomejs/biome": 2.6.11\n', "2.6.11");
+				const result = yield* runCheck(false);
+				expect(result.exitCode).toBe(0);
+				expect(logs.some((l) => l.includes("biome.json: biome $schema up-to-date"))).toBe(true);
+			}),
+		);
+
+		it.effect("says nothing with no catalog entry", () =>
+			Effect.gen(function* () {
+				yield* withBiome("catalog:\n  effect: 4.0.0\n", "2.3.0");
+				const result = yield* runCheck(false);
+				expect(result.exitCode).toBe(0);
+				expect(logs.some((l) => l.includes("$schema"))).toBe(false);
+			}),
+		);
+
+		it.effect("warns, and does not fail, when the catalogs disagree", () =>
+			Effect.gen(function* () {
+				yield* withBiome(
+					'catalogs:\n  new:\n    "@biomejs/biome": 2.6.11\n  old:\n    "@biomejs/biome": 2.5.0\n',
+					"2.3.0",
+				);
+				const result = yield* runCheck(true);
+				expect(result.exitCode).toBe(0);
+				expect(result.stdout.join("\n")).toContain(
+					"biome $schema not checked: the catalogs disagree on @biomejs/biome",
+				);
+			}),
+		);
+	});
 });

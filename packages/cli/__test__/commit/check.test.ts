@@ -6,10 +6,11 @@ import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
 import { CliExit } from "@effected/cli-kit";
 import { ManagedSection } from "@effected/templates";
 import { WorkspaceDiscovery, WorkspaceRoot } from "@effected/workspaces";
+import { savvyCommitBlock } from "@savvy-web/sdk/renovate";
 import { ChangesetConfigReader, SilkPublishability } from "@savvy-web/silk-engine";
 import { Effect, Layer, Logger } from "effect";
 import { runCommitCheck } from "../../src/commands/commit/check.js";
-import { generateManagedContent, runCommitInit } from "../../src/commands/commit/init.js";
+import { runCommitInit } from "../../src/commands/commit/init.js";
 import { Capture } from "../utils/capture.js";
 
 /** Marker format used by silk-engine ManagedSection for "savvy-commit" tool. */
@@ -48,17 +49,17 @@ describe("runCommitCheck", () => {
 describe("check helpers via init re-exports", () => {
 	it("extractConfigPathFromManaged finds config path in managed content", () => {
 		const configPath = "lib/configs/commitlint.config.ts";
-		const managedContent = `${BEGIN_MARKER}\n${generateManagedContent(configPath)}\n${END_MARKER}`;
+		const managedContent = `${BEGIN_MARKER}\n${savvyCommitBlock(configPath).content}\n${END_MARKER}`;
 
 		expect(managedContent).toContain(`commitlint --config "$ROOT/${configPath}"`);
 	});
 
 	it("managed section with correct config path is self-consistent", () => {
 		const configPath = "commitlint.config.ts";
-		const content = generateManagedContent(configPath);
+		const content = savvyCommitBlock(configPath).content;
 		const fullSection = `${BEGIN_MARKER}\n${content}\n${END_MARKER}`;
 
-		const content2 = generateManagedContent(configPath);
+		const content2 = savvyCommitBlock(configPath).content;
 		const fullSection2 = `${BEGIN_MARKER}\n${content2}\n${END_MARKER}`;
 		expect(fullSection).toBe(fullSection2);
 	});
@@ -148,7 +149,7 @@ describe("runCommitCheck Effect program", () => {
 		Effect.gen(function* () {
 			mkdirSync(join(testDir, ".husky"), { recursive: true });
 			const configPath = "lib/configs/commitlint.config.ts";
-			const hookContent = `#!/usr/bin/env sh\n${BEGIN_MARKER}\n${generateManagedContent(configPath)}\n${END_MARKER}\n`;
+			const hookContent = `#!/usr/bin/env sh\n${BEGIN_MARKER}\n${savvyCommitBlock(configPath).content}\n${END_MARKER}\n`;
 			writeFileSync(join(testDir, ".husky/commit-msg"), hookContent);
 
 			yield* runCheck();

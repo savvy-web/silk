@@ -12,15 +12,27 @@
  *   stay ranges: the silk actions import silk-engine as a library, and an exact
  *   peer would force them onto duplicate tags.
  * - Every in-repo edge inside the closure is `workspace:*`, so a released tool
- *   pins the exact engine it shipped with.
+ *   pins the exact engine it shipped with. `@savvy-web/sdk`, published from
+ *   another repository, is pinned to a plain version instead.
  * - Every kit peer anywhere in a tool's installed closure is declared as a
  *   dependency by some ancestor on the path to it, so no kit peer is left to
- *   auto-install by its own caret.
+ *   auto-install by its own caret. The one exemption is the SDK's optional
+ *   peers that only its other entries reach: an optional peer is never
+ *   auto-installed, and only `./renovate` is imported here.
  *
  * See the effected `design-patterns` skill's carrier-closure reference.
  */
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	readdirSync,
+	realpathSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -33,6 +45,11 @@ const KIT = /^(effect$|@effect\/|@effected\/)/;
 const INTERNAL = /^@savvy-web\//;
 const EXACT = "catalog:effected:exact";
 const PEERS = "catalog:effected:peers";
+/** The one `@savvy-web/*` dependency that comes from the registry. */
+const SDK = "@savvy-web/sdk";
+const PLAIN_VERSION = /^\d+\.\d+\.\d+$/;
+/** Optional peers of the SDK that `./renovate` does not reach. */
+const UNREACHED_SDK_PEERS = new Set(["@effected/crypto", "@effected/http", "@effected/oauth"]);
 
 interface Manifest {
 	readonly name: string;
@@ -89,6 +106,7 @@ const unsealedPeers = (root: string): ReadonlyArray<string> => {
 	const visit = (dir: string, chain: ReadonlyArray<Manifest>): void => {
 		const manifest = readManifest(dir);
 		for (const peer of Object.keys(manifest.peerDependencies ?? {})) {
+			if (manifest.name === SDK && UNREACHED_SDK_PEERS.has(peer)) continue;
 			if (KIT.test(peer) && !chain.some((ancestor) => ancestor.dependencies?.[peer] !== undefined)) {
 				gaps.add(`${peer} via ${[...chain.map((ancestor) => ancestor.name), manifest.name].join(" > ")}`);
 			}
@@ -123,8 +141,28 @@ describe("tool closure", () => {
 
 	it("every in-repo dependency inside the closure is workspace:*", () => {
 		const { offenders, checked } = checkSpecs([...tools, ...engine], INTERNAL, "workspace:*", "dependencies");
-		expect(offenders).toEqual([]);
+		expect(offenders.filter(({ dep }) => dep !== SDK)).toEqual([]);
 		expect(checked).toBeGreaterThanOrEqual(6);
+	});
+
+	it("the SDK is pinned to one plain version wherever the closure depends on it", () => {
+		const pins = [...tools, ...engine].flatMap((manifest) => manifest.dependencies?.[SDK] ?? []);
+		expect(pins.length).toBeGreaterThan(0);
+		expect(new Set(pins).size).toBe(1);
+		expect(pins[0]).toMatch(PLAIN_VERSION);
+	});
+
+	it("only the SDK's ./renovate entry is imported, which is what exempts its other peers", () => {
+		const imported = [...TOOLS, ...ENGINE].flatMap((pkg) => {
+			const src = join(REPO_ROOT, "packages", pkg, "src");
+			return readdirSync(src, { recursive: true, encoding: "utf8" })
+				.filter((file) => /\.tsx?$/.test(file))
+				.flatMap((file) => [
+					...readFileSync(join(src, file), "utf8").matchAll(/["'](@savvy-web\/sdk(?:\/[^"'\s]*)?)["']/g),
+				])
+				.map((match) => match[1]);
+		});
+		expect(new Set(imported)).toEqual(new Set([`${SDK}/renovate`]));
 	});
 
 	it("the engine's kit peers stay catalog:effected:peers ranges, so library consumers dedupe", () => {

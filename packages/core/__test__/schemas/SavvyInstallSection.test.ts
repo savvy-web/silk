@@ -9,7 +9,7 @@ import {
 	SavvyInstallSection,
 	publishesBuiltLinkDirectory,
 	savvyInstallDeps,
-} from "../../src/schemas/SavvyInstallSection.js";
+} from "../../src/index.js";
 
 /**
  * These tests EXECUTE the generated shell rather than string-match it.

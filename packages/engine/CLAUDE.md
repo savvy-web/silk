@@ -1,6 +1,6 @@
 # @savvy-web/silk-engine
 
-Shared Effect library for the Silk Suite — the L2 engine both front ends (`cli`, `mcp`) and `silk` run. Single root export (`.`), ESM-only, built by `effected package build`, exporting six namespaces — `Changesets`, `Commitlint`, `Lint`, `PrBody`, `Turbo`, `Repos` — plus standalone services (`SilkWorkspaceAnalyzer`, `SilkPublishability`, `SavvySections`), schemas, and tagged errors. Depends on `@savvy-web/silk-core` (L1: platform-free schemas, errors, the `PrBody` contract) and re-exports its schemas, errors and `PrBody` contract under the same names; the publishing functions (`isPublished`, `decodeTargetsBinding`) are imported from silk-core directly; a new schema goes in silk-core unless it needs a platform service. Every namespace has its own design doc below; load it before changing that namespace.
+Shared Effect library for the Silk Suite — the L2 engine both front ends (`cli`, `mcp`) and `silk` run. Single root export (`.`), ESM-only, built by `effected package build`, exporting six namespaces — `Changesets`, `Commitlint`, `Lint`, `PrBody`, `Turbo`, `Repos` — plus standalone services (`SilkWorkspaceAnalyzer`, `SilkPublishability`), schemas, and tagged errors. Depends on `@savvy-web/silk-core` (L1: platform-free schemas, errors, the `PrBody` contract) and re-exports its schemas, errors and `PrBody` contract under the same names; the publishing functions (`isPublished`, `decodeTargetsBinding`) are imported from silk-core directly; a new schema goes in silk-core unless it needs a platform service. The managed sections' text and the writing of their markers belong to `@savvy-web/sdk/renovate`; `Lint` re-exports them under their old names. Every namespace has its own design doc below; load it before changing that namespace.
 
 ## Rules
 
@@ -23,7 +23,7 @@ Each one has been broken by an agent before.
 
 ## Design
 
-Overview — export surface, the layered graph and silk-core extraction, what the kit owns (migration table), service patterns, testing strategy, and every namespace section (`SilkWorkspaceAnalyzer`/`SilkPublishability`, `SavvySections`, `Changesets`, `Commitlint`, `Lint`, `Turbo`, `Repos` lifecycle detail):
+Overview — export surface, the layered graph and silk-core extraction, what the kit owns (migration table), service patterns, testing strategy, and every namespace section (`SilkWorkspaceAnalyzer`/`SilkPublishability`, `Changesets`, `Commitlint`, `Lint`, `Turbo`, `Repos` lifecycle detail):
 → `@../../okf/modules/silk-engine.md`
 Load when implementing a new service, changing a result schema, moving code to silk-core, or deciding `it.effect` vs `it.live`.
 
@@ -38,7 +38,7 @@ Load before touching `src/lint/utils/Command.ts` or turning a `Lint` handler int
 Why the lint-staged handlers stay synchronous plain functions and `Command` wraps the kit's sync facades (`detectPackageManagerSync`, `makeToolDiscoverySync`) rather than re-implementing discovery or adding a runtime.
 
 Interfaces split out of the namespace docs — load the one matching what you are touching:
-→ `@../../okf/interfaces/managed-hook-sections.md` — the BEGIN/END MANAGED SECTION marker contract `SavvySections` writes.
+→ `@../../okf/interfaces/managed-hook-sections.md` — the BEGIN/END MANAGED SECTION marker contract, which `@savvy-web/sdk/renovate` writes.
 → `@../../okf/interfaces/issue-reference-grammar.md` — why issue-reference parsing is `@effected/github-references` and never re-hand-rolled; `closes-trailer` semantics.
 → `@../../okf/interfaces/pr-body-contract.md` — the `PrBody` managed PR-description contract: `Markers`, `Region`, `ManagedPrBody`, `ClosingReferences` (two spellings, neither consumer accepts the other's).
 

@@ -33,7 +33,7 @@
 		"@effected/jsonc": "catalog:effected:exact",
 		"@effected/package-json": "catalog:effected:exact",
 		"@effected/yaml": "catalog:effected:exact",
-		"@savvy-web/sdk": "0.27.0"
+		"@savvy-web/sdk": "0.28.0"
 	},
 	"devDependencies": {
 		"@effect/vitest": "catalog:effected",

@@ -257,6 +257,12 @@ catalogs:
     '@effected/oauth':
       specifier: ^0.3.1
       version: 0.3.1
+    '@effected/package-json':
+      specifier: ^0.38.1
+      version: 0.38.1
+    '@effected/pnpm':
+      specifier: ^0.11.1
+      version: 0.11.1
     '@effected/runtimes':
       specifier: ^0.26.1
       version: 0.26.1
@@ -500,6 +506,9 @@ importers:
       '@effect/platform-node':
         specifier: catalog:effected
         version: 4.2.2(effect@4.2.2)(redis@6.4.0)
+      '@effected/changesets':
+        specifier: catalog:effected
+        version: 0.27.1(@effect/platform-node@4.2.2(effect@4.2.2)(redis@6.4.0))(@effected/markdown-lint@0.6.1(@effected/toml@0.26.1(effect@4.2.2))(effect@4.2.2))(@effected/markdown@0.46.1(@effected/jsonc@0.28.1(effect@4.2.2))(@effected/toml@0.26.1(effect@4.2.2))(@effected/yaml@0.36.1(effect@4.2.2))(effect@4.2.2))(@effected/npm@0.42.1(@effect/platform-node@4.2.2(effect@4.2.2)(redis@6.4.0))(@effected/semver@0.27.1(effect@4.2.2))(effect@4.2.2))(effect@4.2.2)
       '@effected/commands':
         specifier: catalog:effected
         version: 0.31.1(effect@4.2.2)
@@ -521,6 +530,12 @@ importers:
       '@effected/npm':
         specifier: catalog:effected
         version: 0.42.1(@effect/platform-node@4.2.2(effect@4.2.2)(redis@6.4.0))(@effected/semver@0.27.1(effect@4.2.2))(effect@4.2.2)
+      '@effected/package-json':
+        specifier: catalog:effected
+        version: 0.38.1(@effect/platform-node@4.2.2(effect@4.2.2)(redis@6.4.0))(effect@4.2.2)
+      '@effected/pnpm':
+        specifier: catalog:effected
+        version: 0.11.1(@effected/npm@0.42.1(@effect/platform-node@4.2.2(effect@4.2.2)(redis@6.4.0))(@effected/semver@0.27.1(effect@4.2.2))(effect@4.2.2))(@effected/semver@0.27.1(effect@4.2.2))(effect@4.2.2)
       '@effected/runtimes':
         specifier: catalog:effected
         version: 0.26.1(effect@4.2.2)
@@ -530,12 +545,21 @@ importers:
       '@effected/semver':
         specifier: catalog:effected
         version: 0.27.1(effect@4.2.2)
+      '@effected/templates':
+        specifier: catalog:effected
+        version: 0.25.1(effect@4.2.2)
+      '@effected/workspaces':
+        specifier: catalog:effected
+        version: 0.54.1(@effect/platform-node@4.2.2(effect@4.2.2)(redis@6.4.0))(effect@4.2.2)
       '@savvy-web/sdk':
-        specifier: ^0.26.1
-        version: 0.26.1(@effected/crypto@0.12.1(effect@4.2.2))(@effected/http@0.1.4(effect@4.2.2))(@effected/oauth@0.3.1(effect@4.2.2))(effect@4.2.2)
+        specifier: ^0.28.0
+        version: 0.28.0(@effected/crypto@0.12.1(effect@4.2.2))(@effected/http@0.1.4(effect@4.2.2))(@effected/jsonc@0.28.1(effect@4.2.2))(@effected/oauth@0.3.1(effect@4.2.2))(@effected/templates@0.25.1(effect@4.2.2))(effect@4.2.2)
       '@savvy-web/silk-core':
         specifier: workspace:*
         version: link:../packages/core
+      '@savvy-web/silk-engine':
+        specifier: workspace:*
+        version: link:../packages/engine
       effect:
         specifier: catalog:effected
         version: 4.2.2
@@ -702,6 +726,9 @@ importers:
       '@effected/yaml':
         specifier: catalog:effected:exact
         version: 0.36.1(effect@4.2.2)
+      '@savvy-web/sdk':
+        specifier: 0.28.0
+        version: 0.28.0(@effected/crypto@0.12.1(effect@4.2.2))(@effected/http@0.1.4(effect@4.2.2))(@effected/jsonc@0.28.1(effect@4.2.2))(@effected/oauth@0.3.1(effect@4.2.2))(@effected/templates@0.25.1(effect@4.2.2))(effect@4.2.2)
       '@savvy-web/silk-engine':
         specifier: workspace:*
         version: link:../engine
@@ -745,12 +772,18 @@ importers:
       '@effected/github-references':
         specifier: catalog:effected:exact
         version: 0.17.1(effect@4.2.2)
+      '@effected/jsonc':
+        specifier: catalog:effected:exact
+        version: 0.28.1(effect@4.2.2)
       '@effected/package-json':
         specifier: catalog:effected:exact
         version: 0.38.1(@effect/platform-node@4.2.2(effect@4.2.2)(redis@6.4.0))(effect@4.2.2)
       '@effected/yaml':
         specifier: catalog:effected:exact
         version: 0.36.1(effect@4.2.2)
+      '@savvy-web/sdk':
+        specifier: 0.28.0
+        version: 0.28.0(@effected/crypto@0.12.1(effect@4.2.2))(@effected/http@0.1.4(effect@4.2.2))(@effected/jsonc@0.28.1(effect@4.2.2))(@effected/oauth@0.3.1(effect@4.2.2))(@effected/templates@0.25.1(effect@4.2.2))(effect@4.2.2)
     devDependencies:
       '@effect/vitest':
         specifier: catalog:effected
@@ -815,6 +848,9 @@ importers:
       '@effected/yaml':
         specifier: catalog:effected:exact
         version: 0.36.1(effect@4.2.2)
+      '@savvy-web/sdk':
+        specifier: 0.28.0
+        version: 0.28.0(@effected/crypto@0.12.1(effect@4.2.2))(@effected/http@0.1.4(effect@4.2.2))(@effected/jsonc@0.28.1(effect@4.2.2))(@effected/oauth@0.3.1(effect@4.2.2))(@effected/templates@0.25.1(effect@4.2.2))(effect@4.2.2)
       '@savvy-web/silk-core':
         specifier: workspace:*
         version: link:../core
@@ -2671,13 +2707,26 @@ packages:
     resolution: {integrity: sha512-oP7XtwejDEtHHFdKR9mc9mKMAaOHXNupsRgEtXnxnZ34b7jbeT45dT+b0sVCS3p93paCoCXWQvXsv14tVLJflg==}
     engines: {node: '>=20.9.0'}
 
-  '@savvy-web/sdk@0.26.1':
-    resolution: {integrity: sha512-g+eNqzbVSy729UyagYYLilmeA68t5aY86oIh1lTzopptFj5/EpsIxUAX7LZWjgjn4JEOfk+v1C1kl1CJBNcAQA==}
+  '@savvy-web/sdk@0.28.0':
+    resolution: {integrity: sha512-A/FsMMCouZXq/1Z1xVVjq7xzN4Ff+rpaMAOj7WhWnD2vIiFvPsDw7/61oDXhlEP4GbZ7SUDkwxhOsIRODEFk0A==}
     peerDependencies:
       '@effected/crypto': ^0.12.0
       '@effected/http': ^0.1.0
+      '@effected/jsonc': ^0.28.0
       '@effected/oauth': ^0.3.0
+      '@effected/templates': ^0.25.0
       effect: ~4.2.0
+    peerDependenciesMeta:
+      '@effected/crypto':
+        optional: true
+      '@effected/http':
+        optional: true
+      '@effected/jsonc':
+        optional: true
+      '@effected/oauth':
+        optional: true
+      '@effected/templates':
+        optional: true
 
   '@sec-ant/readable-stream@0.4.1':
     resolution: {integrity: sha512-831qok9r2t8AlxLko40y2ebgSDhenenCatLVeW/uBtnHPyhHOvG0C7TvfgecV+wHzIm5KUICgzmVpWS+IMEAeg==}
@@ -5582,10 +5631,10 @@ snapshots:
     dependencies:
       '@effected/glob': 0.28.0(effect@4.2.2)
       '@effected/npm': 0.42.0(@effect/platform-node@4.2.2(effect@4.2.2)(redis@6.4.0))(@effected/semver@0.27.0(effect@4.2.2))(effect@4.2.2)
-      '@effected/pnpm': 0.11.0(@effected/npm@0.42.0(@effect/platform-node@4.2.2(effect@4.2.2)(redis@6.4.0))(@effected/semver@0.27.0(effect@4.2.2))(effect@4.2.2))(@effected/semver@0.27.0(effect@4.2.2))(effect@4.2.2)
+      '@effected/pnpm': 0.11.1(@effected/npm@0.42.0(@effect/platform-node@4.2.2(effect@4.2.2)(redis@6.4.0))(@effected/semver@0.27.0(effect@4.2.2))(effect@4.2.2))(@effected/semver@0.27.0(effect@4.2.2))(effect@4.2.2)
       '@effected/semver': 0.27.0(effect@4.2.2)
       '@effected/telemetry': 0.1.1(effect@4.2.2)
-      '@effected/workspaces': 0.54.0(@effect/platform-node@4.2.2(effect@4.2.2)(redis@6.4.0))(effect@4.2.2)
+      '@effected/workspaces': 0.54.1(@effect/platform-node@4.2.2(effect@4.2.2)(redis@6.4.0))(effect@4.2.2)
       '@effected/yaml': 0.36.0(effect@4.2.2)
       effect: 4.2.2
     optionalDependencies:
@@ -5855,8 +5904,8 @@ snapshots:
 
   '@effected/markdown-lint@0.6.0(@effected/toml@0.26.0(effect@4.2.2))(effect@4.2.2)':
     dependencies:
-      '@effected/jsonc': 0.28.0(effect@4.2.2)
-      '@effected/markdown': 0.46.0(@effected/jsonc@0.28.0(effect@4.2.2))(@effected/toml@0.26.0(effect@4.2.2))(@effected/yaml@0.36.0(effect@4.2.2))(effect@4.2.2)
+      '@effected/jsonc': 0.28.1(effect@4.2.2)
+      '@effected/markdown': 0.46.0(@effected/jsonc@0.28.1(effect@4.2.2))(@effected/toml@0.26.0(effect@4.2.2))(@effected/yaml@0.36.0(effect@4.2.2))(effect@4.2.2)
       '@effected/telemetry': 0.1.1(effect@4.2.2)
       '@effected/yaml': 0.36.0(effect@4.2.2)
       effect: 4.2.2
@@ -5880,6 +5929,16 @@ snapshots:
       effect: 4.2.2
     optionalDependencies:
       '@effected/jsonc': 0.28.0(effect@4.2.2)
+      '@effected/toml': 0.26.0(effect@4.2.2)
+      '@effected/yaml': 0.36.0(effect@4.2.2)
+
+  '@effected/markdown@0.46.0(@effected/jsonc@0.28.1(effect@4.2.2))(@effected/toml@0.26.0(effect@4.2.2))(@effected/yaml@0.36.0(effect@4.2.2))(effect@4.2.2)':
+    dependencies:
+      '@effected/source': 0.6.0
+      '@effected/telemetry': 0.1.1(effect@4.2.2)
+      effect: 4.2.2
+    optionalDependencies:
+      '@effected/jsonc': 0.28.1(effect@4.2.2)
       '@effected/toml': 0.26.0(effect@4.2.2)
       '@effected/yaml': 0.36.0(effect@4.2.2)
 
@@ -5967,7 +6026,7 @@ snapshots:
   '@effected/package-json@0.38.0(@effect/platform-node@4.2.2(effect@4.2.2)(redis@6.4.0))(effect@4.2.2)':
     dependencies:
       '@effected/files': 0.18.0(effect@4.2.2)
-      '@effected/jsonc': 0.28.0(effect@4.2.2)
+      '@effected/jsonc': 0.28.1(effect@4.2.2)
       '@effected/npm': 0.42.1(@effect/platform-node@4.2.2(effect@4.2.2)(redis@6.4.0))(@effected/semver@0.27.1(effect@4.2.2))(effect@4.2.2)
       '@effected/semver': 0.27.1(effect@4.2.2)
       '@effected/spdx': 0.23.1(effect@4.2.2)
@@ -6029,6 +6088,16 @@ snapshots:
       '@effected/telemetry': 0.1.1(effect@4.2.2)
       '@effected/walker': 0.41.0(@effected/glob@0.28.0(effect@4.2.2))(effect@4.2.2)
       '@effected/yaml': 0.36.0(effect@4.2.2)
+      effect: 4.2.2
+
+  '@effected/pnpm@0.11.1(@effected/npm@0.42.0(@effect/platform-node@4.2.2(effect@4.2.2)(redis@6.4.0))(@effected/semver@0.27.0(effect@4.2.2))(effect@4.2.2))(@effected/semver@0.27.0(effect@4.2.2))(effect@4.2.2)':
+    dependencies:
+      '@effected/glob': 0.28.1(effect@4.2.2)
+      '@effected/npm': 0.42.0(@effect/platform-node@4.2.2(effect@4.2.2)(redis@6.4.0))(@effected/semver@0.27.0(effect@4.2.2))(effect@4.2.2)
+      '@effected/semver': 0.27.0(effect@4.2.2)
+      '@effected/telemetry': 0.1.1(effect@4.2.2)
+      '@effected/walker': 0.41.1(@effected/glob@0.28.1(effect@4.2.2))(effect@4.2.2)
+      '@effected/yaml': 0.36.1(effect@4.2.2)
       effect: 4.2.2
 
   '@effected/pnpm@0.11.1(@effected/npm@0.42.1(@effect/platform-node@4.2.2(effect@4.2.2)(redis@6.4.0))(@effected/semver@0.27.1(effect@4.2.2))(effect@4.2.2))(@effected/semver@0.27.1(effect@4.2.2))(effect@4.2.2)':
@@ -6776,12 +6845,15 @@ snapshots:
     transitivePeerDependencies:
       - '@types/node'
 
-  '@savvy-web/sdk@0.26.1(@effected/crypto@0.12.1(effect@4.2.2))(@effected/http@0.1.4(effect@4.2.2))(@effected/oauth@0.3.1(effect@4.2.2))(effect@4.2.2)':
+  '@savvy-web/sdk@0.28.0(@effected/crypto@0.12.1(effect@4.2.2))(@effected/http@0.1.4(effect@4.2.2))(@effected/jsonc@0.28.1(effect@4.2.2))(@effected/oauth@0.3.1(effect@4.2.2))(@effected/templates@0.25.1(effect@4.2.2))(effect@4.2.2)':
     dependencies:
+      effect: 4.2.2
+    optionalDependencies:
       '@effected/crypto': 0.12.1(effect@4.2.2)
       '@effected/http': 0.1.4(effect@4.2.2)
+      '@effected/jsonc': 0.28.1(effect@4.2.2)
       '@effected/oauth': 0.3.1(effect@4.2.2)
-      effect: 4.2.2
+      '@effected/templates': 0.25.1(effect@4.2.2)
 
   '@sec-ant/readable-stream@0.4.1': {}
 

@@ -39,7 +39,7 @@
 		"@effected/semver": "catalog:effected",
 		"@effected/templates": "catalog:effected",
 		"@effected/workspaces": "catalog:effected",
-		"@savvy-web/sdk": "^0.27.0",
+		"@savvy-web/sdk": "^0.28.0",
 		"@savvy-web/silk-core": "workspace:*",
 		"@savvy-web/silk-engine": "workspace:*",
 		"effect": "catalog:effected"

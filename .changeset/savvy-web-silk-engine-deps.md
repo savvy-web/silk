@@ -16,3 +16,4 @@
 | @effected/toml | dependency | updated | 0.26.0 | 0.26.1 |
 | @effected/walker | dependency | updated | 0.41.0 | 0.41.1 |
 | @effected/yaml | dependency | updated | 0.36.0 | 0.36.1 |
+| @savvy-web/sdk | dependency | added | — | 0.28.0 |

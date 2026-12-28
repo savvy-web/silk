@@ -1,5 +1,11 @@
 # @savvy-web/ai-plugins
 
+## 6.4.0
+
+### Maintenance
+
+- Released in lockstep with `@savvy-web/cli@6.4.0`, `@savvy-web/mcp@6.4.0`, `@savvy-web/pnpm-plugin-silk@6.4.0`, `@savvy-web/silk@6.4.0`, `@savvy-web/silk-action@6.4.0`, `@savvy-web/silk-core@6.4.0`, `@savvy-web/silk-engine@6.4.0` (fixed version group).
+
 ## 6.3.0
 
 ### Features

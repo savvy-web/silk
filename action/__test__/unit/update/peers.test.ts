@@ -3,12 +3,19 @@ import { WorkspaceCatalogs } from "@effected/workspaces";
 import { Effect, Logger, Option } from "effect";
 import { comparePeers, readPeers } from "../../../src/update/peers.js";
 import {
+	ALIASED_ROOT,
 	CATALOG_MEMBER,
+	DOM_MISSING,
 	DOM_UNMET,
 	DOM_UNMET_MOVED,
+	LINKED_ROOT,
 	MET,
+	ONE_INSTANCE,
 	OPTIONAL_UNMET,
+	OTHER_KINDS,
 	SECOND_DECLARER,
+	SPLIT_ROOT,
+	TWO_INSTANCES,
 } from "../../utils/peer-fixtures.js";
 import type { Hooks } from "../../utils/update.js";
 import { repository } from "../../utils/update.js";
@@ -89,6 +96,57 @@ describe("the peers an update adds", () => {
 		}),
 	);
 
+	it.effect("counts a peer with a wrong version that now has none", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(yield* between(single(DOM_UNMET), single(DOM_MISSING)), {
+				checked: true,
+				added: [{ importer: ".", dependency: "react", wanted: "^18.2.0" }],
+			});
+		}),
+	);
+
+	it.effect("does not count a peer that had none before either", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(yield* between(single(DOM_MISSING), single(DOM_MISSING)), { checked: true, added: [] });
+		}),
+	);
+
+	it.effect("counts a second instance of the asking package, and names only its row", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(yield* between(single(ONE_INSTANCE), single(TWO_INSTANCES)), {
+				checked: true,
+				added: [{ importer: ".", dependency: "react", wanted: "^16.8.0 || ^17.0.0 || ^18.0.0", found: "16.0.0" }],
+			});
+		}),
+	);
+
+	it.effect("counts nothing when an instance of the asking package goes", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(yield* between(single(TWO_INSTANCES), single(ONE_INSTANCE)), {
+				checked: true,
+				added: [],
+			});
+		}),
+	);
+
+	it.effect("reads file:, tarball, git and uninstallable optional dependencies of the root", () =>
+		Effect.gen(function* () {
+			assert.deepStrictEqual(yield* between(single(OTHER_KINDS), single(OTHER_KINDS)), { checked: true, added: [] });
+		}),
+	);
+
+	it.effect("reads a root that links a workspace member", () =>
+		Effect.gen(function* () {
+			const linked = {
+				...members(LINKED_ROOT),
+				"/repo/package.json": '{ "name": "r", "devDependencies": { "a": "workspace:*" } }\n',
+				"/repo/packages/a/package.json":
+					'{ "name": "a", "version": "1.0.0", "peerDependencies": { "react": "^18.0.0" } }\n',
+			};
+			assert.isTrue((yield* between(linked, linked)).checked);
+		}),
+	);
+
 	it.effect("says one row once when two packages ask for the same", () =>
 		Effect.gen(function* () {
 			// Two rows of the report, `react-dom` and `react-test-renderer`, one with each range.
@@ -161,6 +219,25 @@ describe("a reading that cannot be proven complete", () => {
 			/discovery/i,
 		],
 		["a linked package that is no member", single(CATALOG_MEMBER), {}, /unresolvedEdge/],
+		["an aliased dependency of the root", single(ALIASED_ROOT), {}, /root dependency dom resolves to no package/],
+		["an aliased dependency of a repository with no workspace file", plain(ALIASED_ROOT), {}, /dom/],
+		[
+			"a member with a lockfile of its own",
+			{
+				"/repo/package.json": '{ "name": "r" }\n',
+				"/repo/pnpm-workspace.yaml": "packages:\n  - packages/*\nsharedWorkspaceLockfile: false\n",
+				"/repo/packages/a/package.json": '{ "name": "a" }\n',
+				"/repo/pnpm-lock.yaml": SPLIT_ROOT,
+			},
+			{},
+			/not in the lockfile: packages\/a/,
+		],
+		[
+			"a lockfile that lacks the root importer",
+			plain(SPLIT_ROOT.replace(".: {}", "packages/a: {}")),
+			{},
+			/not in the lockfile: \./,
+		],
 	];
 
 	for (const [name, files, hooks, why] of cases) {
@@ -183,6 +260,19 @@ describe("a reading that cannot be proven complete", () => {
 				Effect.provide(repository(single(MET))),
 			);
 			assert.isTrue(Option.isNone(value));
+		}),
+	);
+
+	it.effect("is what workspace services of another directory give", () =>
+		Effect.gen(function* () {
+			const other = Object.fromEntries(
+				Object.entries(single(MET)).map(([file, text]) => [file.replace("/repo/", "/other/"), text]),
+			);
+			const { value, lines } = yield* logged(
+				readPeers("/other", "before").pipe(Effect.provide(repository({ ...single(MET), ...other }))),
+			);
+			assert.isTrue(Option.isNone(value));
+			assert.match(lines[0] as string, /bound to \/repo, not \/other/);
 		}),
 	);
 

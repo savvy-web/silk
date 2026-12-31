@@ -37,7 +37,7 @@ import { Duration, Effect, FileSystem, Option, Path, Schema } from "effect";
 import { formatUpdatePeersUnchecked } from "../format.js";
 
 /** The longest one reading takes; the operation's `timeoutSeconds`, when shorter, bounds it instead. */
-export const PEER_READING_SECONDS = 120;
+export const PEER_READING_SECONDS = 60;
 
 /** The most characters of a range or a version in the report. */
 const MAX_PEER_TEXT = 64;
@@ -196,7 +196,10 @@ const cutText = (value: string): string =>
 
 const decodePeer = Schema.decodeUnknownOption(UpdatePeer);
 
-/** The rows as the report takes them: cut, each once, sorted, at most `MAX_UPDATE_PEERS`, the others counted. */
+/**
+ * The rows as the report takes them: each once, sorted, cut, at most `MAX_UPDATE_PEERS`, the others counted. Rows are
+ * told apart by their uncut text, so that two that look the same once cut are both listed or counted.
+ */
 const reported = (rows: ReadonlyArray<UnmetPeer>): PeerComparison => {
 	const distinct = new Map(
 		rows.map(({ importer, dependency, wanted, found }) => {
@@ -206,7 +209,7 @@ const reported = (rows: ReadonlyArray<UnmetPeer>): PeerComparison => {
 				wanted: cutText(wanted),
 				...(found === undefined ? {} : { found: cutText(found) }),
 			};
-			return [JSON.stringify([row.importer, row.dependency, row.wanted, row.found]), row];
+			return [JSON.stringify([importer, dependency, wanted, found]), row];
 		}),
 	);
 	const sorted = [...distinct].sort(([a], [b]) => (a < b ? -1 : 1));

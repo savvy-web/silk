@@ -357,6 +357,19 @@ describe("the bounds of the report", () => {
 		assert.strictEqual(found.omitted, 3);
 	});
 
+	it("keeps rows that differ only past the cut, and counts them when the list is full", () => {
+		const long = "a".repeat(70);
+		const rows = Array.from({ length: MAX_UPDATE_PEERS + 2 }, (_, index) => unmet({ wanted: `${long}${index}` }));
+		const found = added(...rows);
+		assert.strictEqual(found.added.length, MAX_UPDATE_PEERS);
+		assert.strictEqual(found.omitted, 2);
+		assert.strictEqual(added(rows[0] as UnmetPeer, rows[1] as UnmetPeer).added.length, 2);
+	});
+
+	it("waits no longer than a minute for one reading", () => {
+		assert.strictEqual(PEER_READING_SECONDS, 60);
+	});
+
 	it("counts an entry the contract cannot hold, and gives it no place", () => {
 		const bad = [
 			unmet({ importer: "packages/é" }),

@@ -11,8 +11,9 @@
  *
  * **The workspace services are built per reader**, after what each reads was written: the kit memoizes catalogs.
  *
- * **The unmet peers are read twice** (`peers.ts`), before anything is written and after an install that passed, each
- * outside any step: a reading that fails or runs out of time makes the report say they were not compared.
+ * **The unmet peers are read twice** (`peers.ts`), before anything is written and, where the install passed, after the
+ * last that may write, the scripts included. Each reading is outside any step: one that fails or runs out of time makes
+ * the report say they were not compared, as does uploading what was collected before the scripts.
  *
  * **What differs is collected twice** when there are scripts, before them and after them: when only the second
  * collection is refused, the first is what is uploaded and the last script that ran is reported failed. Paths under
@@ -195,7 +196,7 @@ export const runUpdate = (
 				pnpm: { command: pnpmCommand(toolchain), env: replay },
 			});
 
-		/** The required unmet peers as the repository now is. Fails nothing, and takes no longer than a step may. */
+		/** The required unmet peers as the repository now is. Fails nothing, and ends within `readPeers`'s bound. */
 		const peersNow = (when: "before" | "after", toolchain: Toolchain) =>
 			readPeers(workspace, when, timeoutSeconds).pipe(Effect.provide(workspaces(toolchain), { local: true }));
 		// Before anything is written.
@@ -291,12 +292,6 @@ export const runUpdate = (
 		const installed = install.conclusion === "success";
 		const quiet = changed?.length === 0;
 
-		// Where nothing moved, the repository is as it was; after a failed or skipped install it is not known.
-		let peersAfter = quiet ? peersBefore : Option.none();
-		if (installed && Option.isSome(peersBefore)) peersAfter = yield* peersNow("after", toolchain);
-		const peers = comparePeers(peersBefore, peersAfter);
-		yield* Effect.logInfo(formatUpdatePeers(peers));
-
 		// Renovate, which needs the new install or, where nothing moved, none.
 		let renovation: UpdateReport["renovation"];
 		if (changed !== undefined && (installed || quiet) && !timedOut()) {
@@ -381,7 +376,14 @@ export const runUpdate = (
 			);
 		}
 
+		// Read once, after the last that may write: the scripts may change the lockfile or the rules. Where nothing moved
+		// no script runs, and renovate and changesets write no file a reading reads, so the repository is as it was.
+		// After a failed or skipped install it is not known.
+		let peersAfter = quiet ? peersBefore : Option.none();
+		if (installed && Option.isSome(peersBefore)) peersAfter = yield* peersNow("after", toolchain);
+
 		// Collect.
+		let uploadsBeforeScripts = false;
 		let changes: ChangesDocument | undefined;
 		const collecting = makeStepOutput(secrets);
 		steps.push(
@@ -395,6 +397,7 @@ export const runUpdate = (
 					}
 					if (before === undefined || Result.isFailure(before)) return yield* Effect.fail(after.failure);
 					changes = before.success.document;
+					uploadsBeforeScripts = true;
 					const ran = steps.reduce(
 						(last, step, index) => (step.step === "after" && step.conclusion !== "skipped" ? index : last),
 						-1,
@@ -408,6 +411,10 @@ export const runUpdate = (
 				}),
 			),
 		);
+
+		// The second reading is of the tree with what the scripts did, which is not what is uploaded then.
+		const peers = comparePeers(peersBefore, uploadsBeforeScripts ? Option.none() : peersAfter);
+		yield* Effect.logInfo(formatUpdatePeers(peers));
 
 		for (const step of steps) yield* Effect.logInfo(formatUpdateStepLine(step));
 		const named = namedLeftOut([...leftOut].sort());

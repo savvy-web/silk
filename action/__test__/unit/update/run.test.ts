@@ -821,6 +821,60 @@ describe("the peers of an update", () => {
 		}),
 	);
 
+	/** The workspace file, with a rule that lets `react` be missing where `ruled`. */
+	const workspaceFile = (ruled: boolean): string =>
+		`packages:\n  - packages/*\n${ruled ? "peerDependencyRules:\n  ignoreMissing:\n    - react\n" : ""}`;
+	const ADDED = [{ importer: "packages/a", dependency: "react", wanted: "^18.0.0" }];
+
+	it.live("names the unmet peer an after script left", () =>
+		Effect.gen(function* () {
+			const run = yield* runUpdatePlan({
+				files: WHOLE,
+				operation: { after: ["one"] },
+				pnpm: {
+					install: writes("pnpm-lock.yaml", lockAsking(undefined)),
+					scripts: { one: writes("pnpm-lock.yaml", lockAsking("^18.0.0")) },
+				},
+			});
+			assert.strictEqual(run.operation?.conclusion, "success");
+			assert.deepStrictEqual(run.report?.peers, { checked: true, added: ADDED });
+		}),
+	);
+
+	it.live("names the peer whose rule an after script removed", () =>
+		Effect.gen(function* () {
+			const run = yield* runUpdatePlan({
+				files: { "pnpm-lock.yaml": lockAsking("^18.0.0"), "pnpm-workspace.yaml": workspaceFile(true) },
+				operation: { after: ["one"] },
+				pnpm: {
+					install: writes("pnpm-lock.yaml", lockAsking("^18.0.0")),
+					scripts: { one: writes("pnpm-workspace.yaml", workspaceFile(false)) },
+				},
+			});
+			assert.deepStrictEqual(run.report?.peers, { checked: true, added: ADDED });
+		}),
+	);
+
+	it.live("does not compare where what is uploaded was collected before the scripts", () =>
+		Effect.gen(function* () {
+			const run = yield* runUpdatePlan({
+				files: WHOLE,
+				operation: { after: ["one"] },
+				pnpm: {
+					install: writes("pnpm-lock.yaml", lockAsking(undefined)),
+					scripts: {
+						one: `${writes("pnpm-lock.yaml", lockAsking("^18.0.0"))}; printf 'x' > run.sh; /bin/chmod +x run.sh`,
+					},
+				},
+				dispatched: true,
+			});
+			assert.strictEqual(run.stepNamed("after", "one")?.conclusion, "failure");
+			assert.strictEqual(run.stepNamed("collect")?.conclusion, "success");
+			assert.deepStrictEqual(run.report?.peers, { checked: false, added: [] });
+			assert.isTrue(said(run, NOT_COMPARED));
+		}),
+	);
+
 	it.live("passes an update whose peers could not be read", () =>
 		Effect.gen(function* () {
 			const run = yield* runUpdatePlan();

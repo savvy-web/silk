@@ -1,5 +1,22 @@
 # @savvy-web/silk-effects
 
+## 6.5.0
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @savvy-web/sdk | dependency | updated | 0.28.0 | 0.31.0 |
+| @savvy-web/silk-core | dependency | updated | 6.4.0 | 6.5.0 |
+
+[#54][#54]
+
+### Thanks
+
+Thanks to [@savvy-web-staging](https://github.com/apps/savvy-web-staging) for their contributions!
+
+[#54]: https://github.com/savvy-web/silk/pull/54
+
 ## 6.4.0
 
 ### Features

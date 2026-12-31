@@ -104,12 +104,14 @@ export const update = (partial: Partial<ConstructorParameters<typeof UpdateOpera
 /** The time every case is run at. */
 export const NOW = "2026-12-28T12:00:00.000Z";
 const OLD = "2026-12-01T00:00:00.000Z";
-const YOUNG = "2026-12-28T11:00:00.000Z";
+const HOUR = 3_600_000;
 
-/** One package of a seeded registry: each version old, or an hour old when it is named in `young`. */
+/** One package of a seeded registry: each version old, or an hour old at `now` when it is named in `young`. */
 export interface Seeded {
 	readonly versions: ReadonlyArray<string>;
 	readonly young?: ReadonlyArray<string>;
+	/** The time `young` is an hour before, {@link NOW} when not given. A case on the live clock gives the real time. */
+	readonly now?: number;
 	/** The `latest` tag, the last of `versions` when not given. */
 	readonly latest?: string;
 }
@@ -118,10 +120,15 @@ export interface Seeded {
 export const seed = (packages: Readonly<Record<string, Seeded>>, registry = NPMJS): RegistrySeed => ({
 	registries: {
 		[registry]: Object.fromEntries(
-			Object.entries(packages).map(([name, { versions, young }]) => [
+			Object.entries(packages).map(([name, { versions, young, now }]) => [
 				name,
 				Object.fromEntries(
-					versions.map((version) => [version, { publishedAt: young?.includes(version) ? YOUNG : OLD }]),
+					versions.map((version) => [
+						version,
+						{
+							publishedAt: young?.includes(version) ? new Date((now ?? Date.parse(NOW)) - HOUR).toISOString() : OLD,
+						},
+					]),
 				),
 			]),
 		),

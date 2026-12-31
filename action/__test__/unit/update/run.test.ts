@@ -517,7 +517,7 @@ describe("an update's Biome", () => {
 			operation: { versions: { biome: "2.0.1" } },
 			registry: seed({
 				thing: { versions: ["1.0.0", "2.0.0"] },
-				...(versions.length === 0 ? {} : { "@biomejs/biome": { versions, young } }),
+				...(versions.length === 0 ? {} : { "@biomejs/biome": { versions, young, now: Date.now() } }),
 			}),
 			dispatched: true,
 		});

@@ -18,28 +18,28 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 		silk: {
 			packages: {
 				"@savvy-web/cli": {
-					dependency: "^6.4.0",
-					peer: { value: "^6.4.0", strategy: "lock-minor" },
+					dependency: "^6.5.0",
+					peer: { value: "^6.5.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@savvy-web/mcp": {
-					dependency: "^6.4.0",
-					peer: { value: "^6.4.0", strategy: "lock-minor" },
+					dependency: "^6.5.0",
+					peer: { value: "^6.5.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@savvy-web/silk": {
-					dependency: "^6.4.0",
-					peer: { value: "^6.4.0", strategy: "lock-minor" },
+					dependency: "^6.5.0",
+					peer: { value: "^6.5.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@savvy-web/silk-core": {
-					dependency: "^6.4.0",
-					peer: { value: "^6.4.0", strategy: "lock-minor" },
+					dependency: "^6.5.0",
+					peer: { value: "^6.5.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 				"@savvy-web/silk-engine": {
-					dependency: "^6.4.0",
-					peer: { value: "^6.4.0", strategy: "lock-minor" },
+					dependency: "^6.5.0",
+					peer: { value: "^6.5.0", strategy: "lock-minor" },
 					source: "workspace",
 				},
 			},

@@ -221,6 +221,48 @@
 			"title": "Update step",
 			"description": "How one step of an update ended."
 		},
+		"UpdatePeerEncoded": {
+			"type": "object",
+			"properties": {
+				"importer": {
+					"type": "string",
+					"pattern": "^[\\x20\\x21\\x23-\\x5b\\x5d-\\x7e]+$",
+					"maxLength": 256,
+					"description": "The workspace that is affected, by its path, and . for the root: at most 256 characters of printable ASCII, with no quote or backslash."
+				},
+				"dependency": {
+					"type": "string",
+					"pattern": "^[\\x20\\x21\\x23-\\x5b\\x5d-\\x7e]+$",
+					"maxLength": 214,
+					"description": "The package's name, or the runtime's or package manager's: at most 214 characters of printable ASCII, with no quote or backslash."
+				},
+				"wanted": {
+					"type": "string",
+					"pattern": "^[\\x20\\x21\\x23-\\x5b\\x5d-\\x7e]+$",
+					"maxLength": 64,
+					"description": "The range the peer is asked for in. At most 64 characters of printable ASCII, with no quote or backslash; a longer one is cut and ends in ..., within the 64."
+				},
+				"found": {
+					"type": "string",
+					"pattern": "^[\\x20\\x21\\x23-\\x5b\\x5d-\\x7e]+$",
+					"maxLength": 64,
+					"description": "The version that is installed. At most 64 characters of printable ASCII, with no quote or backslash; a longer one is cut and ends in ..., within the 64.",
+					"allOf": [
+						{
+							"description": "Absent when none is installed."
+						}
+					]
+				}
+			},
+			"required": [
+				"importer",
+				"dependency",
+				"wanted"
+			],
+			"additionalProperties": false,
+			"title": "Unmet peer",
+			"description": "One peer dependency an update left unmet: where, which, what was asked for and what is installed."
+		},
 		"UpdateRenovatedFileEncoded": {
 			"type": "object",
 			"properties": {
@@ -278,6 +320,34 @@
 					"items": {
 						"$ref": "#/$defs/UpdateStepEncoded"
 					}
+				},
+				"peers": {
+					"type": "object",
+					"properties": {
+						"checked": {
+							"type": "boolean",
+							"description": "Whether the unmet peers before and after the update could be compared."
+						},
+						"added": {
+							"type": "array",
+							"description": "The unmet peers the update added, at most 8. Empty when checked is false.",
+							"maxItems": 8,
+							"items": {
+								"$ref": "#/$defs/UpdatePeerEncoded"
+							}
+						}
+					},
+					"required": [
+						"checked",
+						"added"
+					],
+					"additionalProperties": false,
+					"description": "What the update did to the peer dependencies.",
+					"allOf": [
+						{
+							"description": "The required peer dependencies the update left unmet that were not unmet before it. Absent when the action did not compare them."
+						}
+					]
 				},
 				"renovation": {
 					"anyOf": [
@@ -368,6 +438,17 @@
 							"minimum": 0,
 							"maximum": 9007199254740991,
 							"description": "How many entries held lost at its bound."
+						},
+						"peers": {
+							"type": "integer",
+							"minimum": 0,
+							"maximum": 9007199254740991,
+							"description": "How many entries peers.added lost at its bound or could not hold.",
+							"allOf": [
+								{
+									"description": "Absent when none was lost."
+								}
+							]
 						}
 					},
 					"required": [
@@ -378,7 +459,7 @@
 					"description": "How many entries each list lost.",
 					"allOf": [
 						{
-							"description": "How many entries moves and held lost at their bound of 400. Absent when none was lost."
+							"description": "How many entries moves and held lost at their bound of 400, and how many peers.added lost at its bound of 8 or could not hold, such as one whose importer path has a character the bounds refuse. Absent when none was lost."
 						}
 					]
 				},

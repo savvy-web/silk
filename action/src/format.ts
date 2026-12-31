@@ -23,6 +23,7 @@ import type {
 	RunResult,
 	UpdateHeld,
 	UpdateMove,
+	UpdatePeer,
 	UpdateReport,
 	UpdateStep,
 } from "@savvy-web/sdk/plan";
@@ -529,6 +530,9 @@ const updateSections = (report: UpdateReport): ReadonlyArray<string> => {
 						]),
 					),
 				]),
+		...(report.peers === undefined
+			? []
+			: [formatUpdatePeers({ ...report.peers, omitted: report.omitted?.peers ?? 0 }, code)]),
 		...failed.flatMap((step) => [
 			GitHubMarkdown.heading(`Step ${stepName(step)}: ${step.conclusion}`, 3),
 			...(step.output === undefined ? [] : [GitHubMarkdown.codeBlock(step.output, "text")]),
@@ -585,6 +589,26 @@ export const formatUpdatePartlyWritten = (files: ReadonlyArray<string>): string 
 
 /** How one step of an update ended, in the log. */
 export const formatUpdateStepLine = (step: UpdateStep): string => `Update step ${stepName(step)}: ${step.conclusion}`;
+
+/**
+ * What an update did to the required peer dependencies, on one line.
+ *
+ * @param name - How a name or a range from the repository is shown; the job summary shows each as code.
+ */
+export const formatUpdatePeers = (
+	peers: { readonly checked: boolean; readonly added: ReadonlyArray<UpdatePeer>; readonly omitted: number },
+	name: (value: string) => string = (value) => value,
+): string => {
+	if (!peers.checked) return "Peers: not compared, so an unmet peer the update added is not known.";
+	const count = peers.added.length + peers.omitted;
+	if (count === 0) return "Peers: the update added no unmet required peer.";
+	const listed = peers.added.map(
+		(peer) =>
+			`${name(peer.dependency)} ${name(peer.wanted)} in ${name(peer.importer)} (found ${peer.found === undefined ? "none" : name(peer.found)})`,
+	);
+	if (peers.omitted > 0) listed.push(`${peers.omitted} not listed`);
+	return `Peers: the update added ${count} unmet required ${count === 1 ? "peer" : "peers"}: ${listed.join(", ")}`;
+};
 
 /** A reading of an update's peers that is not a whole answer, on one line. */
 export const formatUpdatePeersUnchecked = (when: "before" | "after", why: string): string =>

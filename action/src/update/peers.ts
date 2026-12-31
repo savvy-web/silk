@@ -32,33 +32,38 @@ import { PackageJsonFormat } from "@effected/package-json";
 import { PeerDependencyRules } from "@effected/pnpm";
 import type { PeerCheckOptions } from "@effected/workspaces";
 import { PeerCheck, WorkspaceCatalogs, WorkspaceDiscovery } from "@effected/workspaces";
-import { Effect, FileSystem, Option, Path } from "effect";
+import { MAX_UPDATE_PEERS, UpdatePeer } from "@savvy-web/sdk/plan";
+import { Duration, Effect, FileSystem, Option, Path, Schema } from "effect";
 import { formatUpdatePeersUnchecked } from "../format.js";
 
-/** One unmet peer an update added, as the report holds it. */
-export interface AddedPeer {
+/** The longest one reading takes; the operation's `timeoutSeconds`, when shorter, bounds it instead. */
+export const PEER_READING_SECONDS = 120;
+
+/** The most characters of a range or a version in the report. */
+const MAX_PEER_TEXT = 64;
+
+/** A required peer that is unmet, and the package that asks for it, as the lockfile spells them. */
+export interface UnmetPeer {
 	/** The workspace path, `.` for the root. */
 	readonly importer: string;
 	readonly dependency: string;
 	readonly wanted: string;
 	/** Absent when none is installed. */
 	readonly found?: string;
-}
-
-/** What the report says of an update's peers. */
-export interface UpdatePeers {
-	/** Whether both readings were complete. `added` is empty when not. */
-	readonly checked: boolean;
-	readonly added: ReadonlyArray<AddedPeer>;
-}
-
-/** A required peer that is unmet, and the package that asks for it. */
-export interface UnmetPeer extends AddedPeer {
 	readonly declaredBy: string;
 }
 
 /** The required unmet peers at one moment, or none when they could not all be looked up. */
 export type PeerReading = Option.Option<ReadonlyArray<UnmetPeer>>;
+
+/** What the report says of an update's peers. */
+export interface PeerComparison {
+	/** Whether both readings were complete. `added` is empty and `omitted` 0 when not. */
+	readonly checked: boolean;
+	readonly added: ReadonlyArray<UpdatePeer>;
+	/** The added peers `added` does not hold: past `MAX_UPDATE_PEERS`, or one the contract cannot hold. */
+	readonly omitted: number;
+}
 
 /**
  * What a reading judges the lockfile of the repository at `root` against: its rules, catalogs and members, and the
@@ -127,13 +132,16 @@ const incomplete = (report: PeerCheck): string | undefined => {
  * bound to; a reading with services bound elsewhere is no reading. Never fails.
  *
  * @param when - Which of the two readings this is, for the log.
+ * @param timeoutSeconds - The operation's time limit; a reading past it, or past `PEER_READING_SECONDS`, is none.
  */
 export const readPeers = (
 	root: string,
 	when: "before" | "after",
+	timeoutSeconds?: number,
 ): Effect.Effect<PeerReading, never, FileSystem.FileSystem | Path.Path | WorkspaceDiscovery | WorkspaceCatalogs> => {
 	const unchecked = (why: string) => Effect.as(Effect.logWarning(formatUpdatePeersUnchecked(when, why)), Option.none());
-	return Effect.gen(function* () {
+	const limit = Math.min(PEER_READING_SECONDS, timeoutSeconds ?? PEER_READING_SECONDS);
+	const reading = Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		const text = yield* fs.readFileString(path.join(root, "pnpm-lock.yaml"));
@@ -157,6 +165,14 @@ export const readPeers = (
 		Effect.catch((error) => unchecked(error.message)),
 		Effect.catchDefect((defect) => unchecked(String(defect))),
 	);
+	return Effect.timeoutOption(reading, Duration.seconds(limit)).pipe(
+		Effect.flatMap(
+			Option.match({
+				onNone: () => unchecked(`it did not finish within ${limit} seconds`),
+				onSome: (read) => Effect.succeed(read),
+			}),
+		),
+	);
 };
 
 const samePeer = ({ importer, dependency, declaredBy }: UnmetPeer): string =>
@@ -174,6 +190,32 @@ const byPeer = (peers: ReadonlyArray<UnmetPeer>) => {
 	return grouped;
 };
 
+/** A range or a version cut to the report's bound, marked so that it does not read as another one. */
+const cutText = (value: string): string =>
+	value.length <= MAX_PEER_TEXT ? value : `${value.slice(0, MAX_PEER_TEXT - 3)}...`;
+
+const decodePeer = Schema.decodeUnknownOption(UpdatePeer);
+
+/** The rows as the report takes them: cut, each once, sorted, at most `MAX_UPDATE_PEERS`, the others counted. */
+const reported = (rows: ReadonlyArray<UnmetPeer>): PeerComparison => {
+	const distinct = new Map(
+		rows.map(({ importer, dependency, wanted, found }) => {
+			const row = {
+				importer,
+				dependency,
+				wanted: cutText(wanted),
+				...(found === undefined ? {} : { found: cutText(found) }),
+			};
+			return [JSON.stringify([row.importer, row.dependency, row.wanted, row.found]), row];
+		}),
+	);
+	const sorted = [...distinct].sort(([a], [b]) => (a < b ? -1 : 1));
+	// Decoding, not constructing: a row the contract refuses is counted, where a constructor would throw.
+	const held = sorted.flatMap(([, row]) => Option.toArray(decodePeer(row)));
+	const added = held.slice(0, MAX_UPDATE_PEERS);
+	return { checked: true, added, omitted: sorted.length - added.length };
+};
+
 /**
  * What `after` has that `before` did not, each row once, sorted.
  *
@@ -182,10 +224,10 @@ const byPeer = (peers: ReadonlyArray<UnmetPeer>) => {
  * named, one whose range only moved in the same update among them. As many rows as before or fewer, moved or not, is
  * nothing new.
  */
-export const comparePeers = (before: PeerReading, after: PeerReading): UpdatePeers => {
-	if (Option.isNone(before) || Option.isNone(after)) return { checked: false, added: [] };
+export const comparePeers = (before: PeerReading, after: PeerReading): PeerComparison => {
+	if (Option.isNone(before) || Option.isNone(after)) return { checked: false, added: [], omitted: 0 };
 	const had = byPeer(before.value);
-	const added = new Map<string, AddedPeer>();
+	const added: Array<UnmetPeer> = [];
 	for (const [key, rows] of byPeer(after.value)) {
 		const old = had.get(key);
 		for (const [row, peer] of rows) {
@@ -193,11 +235,8 @@ export const comparePeers = (before: PeerReading, after: PeerReading): UpdatePee
 				old === undefined ||
 				(peer.found === undefined && [...old.values()].every((each) => each.found !== undefined)) ||
 				(rows.size > old.size && !old.has(row));
-			if (!isNew) continue;
-			const { declaredBy: _, ...shown } = peer;
-			added.set(JSON.stringify([shown.importer, shown.dependency, shown.wanted, shown.found]), shown);
+			if (isNew) added.push(peer);
 		}
 	}
-	const sorted = [...added].sort(([a], [b]) => (a < b ? -1 : 1));
-	return { checked: true, added: sorted.map(([, row]) => row) };
+	return reported(added);
 };

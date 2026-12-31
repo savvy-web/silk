@@ -11,6 +11,9 @@
  *
  * **The workspace services are built per reader**, after what each reads was written: the kit memoizes catalogs.
  *
+ * **The unmet peers are read twice** (`peers.ts`), before anything is written and after an install that passed, each
+ * outside any step: a reading that fails or runs out of time makes the report say they were not compared.
+ *
  * **What differs is collected twice** when there are scripts, before them and after them: when only the second
  * collection is refused, the first is what is uploaded and the last script that ran is reported failed. Paths under
  * `.github/` are left out of both and named in the report.
@@ -50,6 +53,7 @@ import {
 	formatUpdateNothingMoved,
 	formatUpdateOmitted,
 	formatUpdatePartlyWritten,
+	formatUpdatePeers,
 	formatUpdateStepLine,
 	formatUpdateUnknown,
 	formatUpdateUnmatched,
@@ -63,6 +67,7 @@ import { apply } from "./apply.js";
 import { changesetsLayer, runChangesets } from "./changesets.js";
 import { runInstall } from "./install.js";
 import { BIOME, readInventory } from "./inventory.js";
+import { comparePeers, readPeers } from "./peers.js";
 import { runRenovate } from "./renovate.js";
 import type { Resolution } from "./resolve.js";
 import { resolve } from "./resolve.js";
@@ -190,6 +195,12 @@ export const runUpdate = (
 				pnpm: { command: pnpmCommand(toolchain), env: replay },
 			});
 
+		/** The required unmet peers as the repository now is. Fails nothing, and takes no longer than a step may. */
+		const peersNow = (when: "before" | "after", toolchain: Toolchain) =>
+			readPeers(workspace, when, timeoutSeconds).pipe(Effect.provide(workspaces(toolchain), { local: true }));
+		// Before anything is written.
+		const peersBefore = yield* peersNow("before", context.toolchain);
+
 		// Resolve: what the repository states, what moves, and the moves written.
 		let resolution: Resolution | undefined;
 		let heldBack: ReadonlyArray<UpdateHeld> = [];
@@ -279,6 +290,12 @@ export const runUpdate = (
 		/** Whether what is installed is what the manifests now say. */
 		const installed = install.conclusion === "success";
 		const quiet = changed?.length === 0;
+
+		// Where nothing moved, the repository is as it was; after a failed or skipped install it is not known.
+		let peersAfter = quiet ? peersBefore : Option.none();
+		if (installed && Option.isSome(peersBefore)) peersAfter = yield* peersNow("after", toolchain);
+		const peers = comparePeers(peersBefore, peersAfter);
+		yield* Effect.logInfo(formatUpdatePeers(peers));
 
 		// Renovate, which needs the new install or, where nothing moved, none.
 		let renovation: UpdateReport["renovation"];
@@ -395,11 +412,17 @@ export const runUpdate = (
 		for (const step of steps) yield* Effect.logInfo(formatUpdateStepLine(step));
 		const named = namedLeftOut([...leftOut].sort());
 		const omitted = resolution?.omitted;
+		const lost = {
+			moves: omitted?.moves ?? 0,
+			held: omitted?.held ?? 0,
+			...(peers.omitted === 0 ? {} : { peers: peers.omitted }),
+		};
 		const report = new UpdateReport({
 			moves,
 			held: heldBack,
 			steps,
-			...(omitted === undefined || omitted.moves + omitted.held === 0 ? {} : { omitted }),
+			peers: { checked: peers.checked, added: peers.added },
+			...(lost.moves + lost.held + peers.omitted === 0 ? {} : { omitted: lost }),
 			...(notes.length === 0 ? {} : { notes }),
 			...(renovation === undefined ? {} : { renovation }),
 			...(exclusionsAdded === undefined ? {} : { exclusionsAdded }),

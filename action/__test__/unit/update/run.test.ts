@@ -720,3 +720,113 @@ describe("the Biome an update's after scripts run with", () => {
 		}),
 	);
 });
+
+/** A lockfile of the fixture repository: its member has `thing` 2.0.0, which asks for `dependency` in `range`. */
+const lockAsking = (range: string | undefined, dependency = "react"): string =>
+	[
+		"lockfileVersion: '9.0'",
+		"",
+		"importers:",
+		"",
+		"  .: {}",
+		"",
+		"  packages/a:",
+		"    dependencies:",
+		"      thing:",
+		"        specifier: ^2.0.0",
+		"        version: 2.0.0",
+		"",
+		"packages:",
+		"",
+		"  thing@2.0.0:",
+		"    resolution: {integrity: sha512-AAAA}",
+		...(range === undefined ? [] : ["    peerDependencies:", `      ${dependency}: '${range}'`]),
+		"",
+		"snapshots:",
+		"",
+		"  thing@2.0.0: {}",
+		"",
+	].join("\n");
+
+/** The lockfile the repository is committed with in these cases, which a reading takes whole. */
+const WHOLE = { "pnpm-lock.yaml": lockAsking(undefined) };
+
+const NOT_COMPARED = "Peers: not compared, so an unmet peer the update added is not known.";
+const CLEAN = "Peers: the update added no unmet required peer.";
+
+const said = (run: { readonly lines: ReadonlyArray<{ readonly message: string }> }, message: string): boolean =>
+	run.lines.some((line) => line.message === message);
+
+describe("the peers of an update", () => {
+	it.live("names the unmet peer the install left, in the report, the log and the summary", () =>
+		Effect.gen(function* () {
+			const run = yield* runUpdatePlan({
+				files: WHOLE,
+				pnpm: { install: writes("pnpm-lock.yaml", lockAsking("^18.0.0")) },
+			});
+			assert.strictEqual(run.operation?.conclusion, "success");
+			assert.deepStrictEqual(run.report?.peers, {
+				checked: true,
+				added: [{ importer: "packages/a", dependency: "react", wanted: "^18.0.0" }],
+			});
+			const line = "Peers: the update added 1 unmet required peer: react ^18.0.0 in packages/a (found none)";
+			assert.isTrue(said(run, line));
+			assert.include(run.outputs.summaries.join("\n"), "peer: `react` `^18.0.0` in `packages/a` (found none)");
+			Schema.decodeUnknownSync(RunResult)(JSON.parse(JSON.stringify(run.result)), { onExcessProperty: "error" });
+		}),
+	);
+
+	it.live("counts what the report cannot hold, and the step still passes", () =>
+		Effect.gen(function* () {
+			const run = yield* runUpdatePlan({
+				files: WHOLE,
+				pnpm: { install: writes("pnpm-lock.yaml", lockAsking("^18.0.0", "réact")) },
+			});
+			assert.strictEqual(run.operation?.conclusion, "success");
+			assert.deepStrictEqual(run.report?.peers, { checked: true, added: [] });
+			assert.deepStrictEqual(run.report?.omitted, { moves: 0, held: 0, peers: 1 });
+			assert.isTrue(said(run, "Peers: the update added 1 unmet required peer: 1 not listed"));
+		}),
+	);
+
+	it.live("says none was added where nothing moved, having read once", () =>
+		Effect.gen(function* () {
+			const run = yield* runUpdatePlan({
+				files: { "packages/a/package.json": member({ thing: "^2.0.0" }), ...WHOLE },
+			});
+			assert.deepStrictEqual(run.report?.peers, { checked: true, added: [] });
+			assert.isTrue(said(run, CLEAN));
+		}),
+	);
+
+	it.live("says it did not compare where nothing moved and the one reading was not whole", () =>
+		Effect.gen(function* () {
+			const run = yield* runUpdatePlan({ files: { "packages/a/package.json": member({ thing: "^2.0.0" }) } });
+			assert.deepStrictEqual(run.report?.peers, { checked: false, added: [] });
+			const warnings = run.lines.filter((line) => line.message.startsWith("The peers "));
+			assert.strictEqual(warnings.length, 1);
+			assert.isTrue(said(run, NOT_COMPARED));
+		}),
+	);
+
+	it.live("does not compare after a failed install", () =>
+		Effect.gen(function* () {
+			const run = yield* runUpdatePlan({
+				files: WHOLE,
+				pnpm: { install: `${writes("pnpm-lock.yaml", lockAsking(undefined))}; exit 1` },
+				dispatched: true,
+			});
+			assert.strictEqual(run.stepNamed("install")?.conclusion, "failure");
+			assert.deepStrictEqual(run.report?.peers, { checked: false, added: [] });
+		}),
+	);
+
+	it.live("passes an update whose peers could not be read", () =>
+		Effect.gen(function* () {
+			const run = yield* runUpdatePlan();
+			assert.strictEqual(run.operation?.conclusion, "success");
+			assert.strictEqual(run.result.conclusion, "success");
+			assert.deepStrictEqual(run.report?.peers, { checked: false, added: [] });
+		}),
+	);
+});

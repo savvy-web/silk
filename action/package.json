@@ -31,6 +31,7 @@
 		"@effected/github-actions": "catalog:effected",
 		"@effected/http": "catalog:effected",
 		"@effected/jsonc": "catalog:effected",
+		"@effected/lockfiles": "catalog:effected",
 		"@effected/npm": "catalog:effected",
 		"@effected/package-json": "catalog:effected",
 		"@effected/pnpm": "catalog:effected",

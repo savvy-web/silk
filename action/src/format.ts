@@ -586,6 +586,10 @@ export const formatUpdatePartlyWritten = (files: ReadonlyArray<string>): string 
 /** How one step of an update ended, in the log. */
 export const formatUpdateStepLine = (step: UpdateStep): string => `Update step ${stepName(step)}: ${step.conclusion}`;
 
+/** A reading of an update's peers that is not a whole answer, on one line. */
+export const formatUpdatePeersUnchecked = (when: "before" | "after", why: string): string =>
+	`The peers ${when} the update could not be checked: ${why.replace(/\s+/g, " ")}`;
+
 /** The most paths a plan failure lists; the rest are counted. */
 const MAX_PATHS = 5;
 

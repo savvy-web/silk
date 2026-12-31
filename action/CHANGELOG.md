@@ -1,5 +1,32 @@
 # @savvy-web/silk-action
 
+## 6.5.0
+
+### Features
+
+- An `update` operation now reports the required peer dependencies it leaves unmet that were not unmet before it.
+
+- The report, the log and the job summary name them, or say that the two states could not be compared
+
+- A comparison that cannot be completed, or takes too long, never fails the update [#54][#54]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @savvy-web/sdk | dependency | updated | ^0.28.0 | ^0.31.0 |
+| @savvy-web/silk-core | dependency | updated | 6.4.0 | 6.5.0 |
+| @savvy-web/silk-engine | dependency | updated | 6.4.0 | 6.5.0 |
+| @effected/lockfiles | dependency | added | — | ^0.39.1 |
+
+[#54][#54]
+
+### Thanks
+
+Thanks to [@savvy-web-staging](https://github.com/apps/savvy-web-staging) for their contributions!
+
+[#54]: https://github.com/savvy-web/silk/pull/54
+
 ## 6.4.0
 
 ### Features

@@ -2,9 +2,9 @@
  * Root `savvy` CLI entry point using `effect/cli`.
  *
  * @remarks
- * Assembles the five Phase-B command pieces — the `init` and `check` top-level
- * orchestrators plus the `changeset`, `commit`, and `lint` groups — under a
- * single `savvy` root command, then provides the merged runtime Layer stack
+ * Assembles the command pieces — the `init` and `check` top-level orchestrators,
+ * `clean`, and the `changeset`, `commit`, `lint`, `repos` and `cloudflare` groups —
+ * under a single `savvy` root command, then provides the merged runtime Layer stack
  * that satisfies every command's service requirements.
  *
  * The layer stack wires the silk-engine service layers over their v4
@@ -56,12 +56,14 @@ import {
 	Workspaces,
 } from "@effected/workspaces";
 import { ChangesetConfigReader, Changesets, ConfigDiscovery, Repos, SilkPublishability } from "@savvy-web/silk-engine";
-import { Layer } from "effect";
+import { Effect, Layer } from "effect";
 import { CliConfig, Command, GlobalFlag } from "effect/cli";
 
 import { changesetCommand } from "../commands/changeset/index.js";
 import { checkCommand } from "../commands/check.js";
 import { cleanCommand } from "../commands/clean.js";
+import { checksAnOutput } from "../commands/cloudflare/check.js";
+import { cloudflareCommand } from "../commands/cloudflare/index.js";
 import { commitCommand } from "../commands/commit/index.js";
 import { initCommand } from "../commands/init.js";
 import { lintCommand } from "../commands/lint/index.js";
@@ -82,6 +84,7 @@ export const rootCommand = Command.make("savvy").pipe(
 		changesetCommand,
 		lintCommand,
 		reposCommand,
+		cloudflareCommand,
 	]),
 );
 
@@ -190,6 +193,18 @@ export const AppLive = Layer.mergeAll(ToolDiscoveryGroupLive, InspectorAndAnalyz
 export const CliConfigLive = CliConfig.layer({
 	builtIns: [GlobalFlag.Help, GlobalFlag.Version, GlobalFlag.Completions, GlobalFlag.LogLevel],
 });
+
+/**
+ * {@link rootCommand} on a command line, as `main()` runs it: `cloudflare check` with its arguments gets none of the
+ * built-in flags, so each is an unrecognized flag there.
+ */
+export const runRoot = (version: string) => {
+	const run = CliAudience.runWith(rootCommand, { version });
+	return (argv: ReadonlyArray<string>) =>
+		checksAnOutput(argv)
+			? Effect.provideService(run(argv), CliConfig.CliConfig, CliConfig.make({ builtIns: [] }))
+			: run(argv);
+};
 
 /** The platform `main()` passes to `CliRuntime.main`: Node's filesystem, path, stdio, terminal and spawner. */
 export const CliPlatform = NodeServices.layer;

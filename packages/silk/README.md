@@ -65,6 +65,7 @@ Biome (`biome.jsonc`) extends the bundled preset:
 | Subpath | What it provides |
 | ------- | ---------------- |
 | `./changesets/markdownlint` | markdownlint-cli2 rules (default array plus named rules) |
+| `./cloudflare` | `contract()` for a Worker's `cloudflare.config.ts` ([Cloudflare Workers](https://github.com/savvy-web/silk/blob/main/docs/cloudflare.md)) |
 | `./commitlint` | Auto-detecting `CommitlintConfig` plus types |
 | `./lint` | lint-staged handlers, `Preset`, `createConfig` and workspace utils |
 | `./biome` | Static Biome preset asset |

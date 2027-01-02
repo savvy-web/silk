@@ -4,17 +4,19 @@ import { describe, expect, it } from "@effect/vitest";
 import { build } from "esbuild";
 
 /**
- * `@savvy-web/silk-core` is the layer the Silk bot, a Cloudflare Worker, imports. Bundling its entry the way wrangler
+ * `@savvy-web/silk-core` is the layer the Silk bot, a Cloudflare Worker, imports. Bundling each entry the way wrangler
  * does (platform neutral, the workerd conditions first) must resolve every import without reaching a Node built-in;
  * anything that needs one belongs in `@savvy-web/silk-engine`.
  */
-const ENTRY = join(import.meta.dirname, "..", "src", "index.ts");
+const ENTRIES = ["index.ts", join("cloudflare", "index.ts")].map((entry) =>
+	join(import.meta.dirname, "..", "src", entry),
+);
 const NODE_BUILTINS = new Set(builtinModules.flatMap((name) => [name, `node:${name}`]));
 
 describe("worker boundary", () => {
-	it("core bundles for workerd with no Node built-in", async () => {
+	it.each(ENTRIES)("%s bundles for workerd with no Node built-in", async (entry) => {
 		const result = await build({
-			entryPoints: [ENTRY],
+			entryPoints: [entry],
 			bundle: true,
 			platform: "neutral",
 			conditions: ["workerd", "worker", "browser"],

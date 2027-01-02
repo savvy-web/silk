@@ -1,5 +1,31 @@
 # @savvy-web/pnpm-plugin-silk
 
+## 6.6.0
+
+### Features
+
+#### The `cloudflare` catalog
+
+- The plugin serves `cf`, `wrangler`, `@cloudflare/config`, `@cloudflare/vite-plugin`, `@cloudflare/vitest-plugin` and `@cloudflare/workers-types` as `catalog:cloudflare`. They are optional peers of `@savvy-web/silk`, so a repository with no Worker installs none of them.
+
+- The plugin also allows the build script of `workerd`, the runtime under `cf` and `wrangler`, in every repository that installs it. [#57][#57]
+
+### Maintenance
+
+#### Updates 5 catalog:silk versions
+
+- `@savvy-web/cli` ^6.5.0 -> ^6.6.0 (peer ^6.6.0)
+- `@savvy-web/mcp` ^6.5.0 -> ^6.6.0 (peer ^6.6.0)
+- `@savvy-web/silk` ^6.5.0 -> ^6.6.0 (peer ^6.6.0)
+- `@savvy-web/silk-core` ^6.5.0 -> ^6.6.0 (peer ^6.6.0)
+- `@savvy-web/silk-engine` ^6.5.0 -> ^6.6.0 (peer ^6.6.0)
+
+### Thanks
+
+Thanks to [@savvy-web-bot\[bot\]](<[@savvy-web-bot[bot]](https://github.com/savvy-web-bot%5Bbot%5D)>) and [@savvy-web-staging](https://github.com/apps/savvy-web-staging) for their contributions!
+
+[#57]: https://github.com/savvy-web/silk/pull/57
+
 ## 6.5.0
 
 ### Maintenance

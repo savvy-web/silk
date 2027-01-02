@@ -1,5 +1,14 @@
 # @savvy-web/silk-action
 
+## 6.6.0
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @savvy-web/silk-core | dependency | updated | 6.5.0 | 6.6.0 |
+| @savvy-web/silk-engine | dependency | updated | 6.5.0 | 6.6.0 |
+
 ## 6.5.0
 
 ### Features

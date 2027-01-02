@@ -1,5 +1,13 @@
 # @savvy-web/mcp
 
+## 6.6.0
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @savvy-web/silk-engine | dependency | updated | 6.5.0 | 6.6.0 |
+
 ## 6.5.0
 
 ### Dependencies

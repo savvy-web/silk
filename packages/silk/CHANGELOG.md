@@ -1,5 +1,49 @@
 # @savvy-web/silk
 
+## 6.6.0
+
+### Features
+
+#### Cloudflare Workers
+
+- A repository with Workers can take each Worker's name and resources from one data file, `cloudflare.contract.jsonc`, and check a build before it deploys it. [docs/cloudflare.md](https://github.com/savvy-web/silk/blob/main/docs/cloudflare.md) has the whole guide.
+
+- `@savvy-web/silk/cloudflare` exports `contract()` for a `cloudflare.config.ts`, so no config holds a resource id
+
+- `savvy cloudflare check` refuses a build output that holds anything the contract file and the environment do not grant
+
+- `savvy cloudflare migrate <app>` applies an app's D1 migrations to its local databases
+
+```ts
+import { contract } from "@savvy-web/silk/cloudflare";
+
+const app = contract({ app: "orders", mode: ctx.mode });
+```
+
+- The tools it works beside are optional peers of this package, from `catalog:cloudflare` of the pnpm plugin. A repository with no Worker installs none of them. [#57][#57]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @savvy-web/cli | dependency | updated | 6.5.0 | 6.6.0 |
+| @savvy-web/mcp | dependency | updated | 6.5.0 | 6.6.0 |
+| @savvy-web/silk-engine | dependency | updated | 6.5.0 | 6.6.0 |
+| @cloudflare/config | peerDependency | added | — | ^1.3.1 |
+| @cloudflare/vite-plugin | peerDependency | added | — | ^2.2.3 |
+| @cloudflare/vitest-plugin | peerDependency | added | — | ^1.13.2 |
+| @cloudflare/workers-types | peerDependency | added | — | ^5.20261229.1 |
+| cf | peerDependency | added | — | ^1.4.0 |
+| wrangler | peerDependency | added | — | ^4.177.0 |
+
+[#57][#57]
+
+### Thanks
+
+Thanks to [@savvy-web-staging](https://github.com/apps/savvy-web-staging) for their contributions!
+
+[#57]: https://github.com/savvy-web/silk/pull/57
+
 ## 6.5.0
 
 ### Dependencies

@@ -6,8 +6,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import { CliAudience, CliExit } from "@effected/cli-kit";
 import { Effect, Layer } from "effect";
+import { GlobalFlag } from "effect/cli";
 
-import { AppLive, CliConfigLive, CliPlatform, rootCommand } from "../src/cli/index.js";
+import { AppLive, CliConfigLive, CliPlatform, rootCommand, runRoot } from "../src/cli/index.js";
 import { Capture } from "./utils/capture.js";
 
 /** Run the real root command with `argv`, as `main()` composes it (minus `CliRuntime.main`). */
@@ -80,6 +81,78 @@ describe("CliConfigLive", () => {
 				{ tty: true },
 			);
 			expect(human.stdout.join("\n")).not.toContain("--wizard");
+		}),
+	);
+});
+
+// A deploy reads exit 0 of `cloudflare check` as a pass, and core's built-in flags act wherever they stand, a flag's
+// missing value included.
+describe("runRoot", () => {
+	const main = (argv: ReadonlyArray<string>) =>
+		Capture.main(
+			runRoot("0.0.0")(argv).pipe(Effect.provide(Layer.merge(AppLive, CliConfigLive)), Effect.provide(CliPlatform)),
+		);
+
+	// `=false` and `--no-help` count as given to core, which then prints the help and exits 0.
+	const builtIns = [
+		...["--help", "-h", "--help=true", "--help=false", "--no-help", "-h=true"],
+		...["--version", "-v", "--version=true", "--version=false", "--no-version", "-v=true", "-hv", "-vh"],
+		...["--completions zsh", "--completions=zsh"],
+		...["--wizard", "--wizard=true", "--no-wizard"],
+		...["--log-level debug", "--log-level=debug"],
+	];
+
+	it("covers every built-in flag the installed effect/cli has", () => {
+		expect(GlobalFlag.BuiltIns).toEqual([
+			GlobalFlag.Help,
+			GlobalFlag.Version,
+			GlobalFlag.Wizard,
+			GlobalFlag.Completions,
+			GlobalFlag.LogLevel,
+		]);
+	});
+
+	it.effect("makes cloudflare check a usage error when a built-in flag stands beside another argument", () =>
+		Effect.gen(function* () {
+			for (const builtIn of builtIns.map((each) => each.split(" "))) {
+				for (const argv of [
+					["cloudflare", "check", "--app", ...builtIn],
+					["cloudflare", "check", "--app", ...builtIn, "--prefix", "shop"],
+					["cloudflare", "check", ...builtIn, "--app", "orders"],
+					["cloudflare", "check", ...builtIn, "extra"],
+					["cloudflare", "check", ...builtIn, "--help"],
+					[...builtIn, "cloudflare", "check", "--app", "orders"],
+					["cloudflare", ...builtIn, "check", "--app", "orders"],
+					["--audience", "ci", "cloudflare", "--agent=false", "check", "--app", ...builtIn],
+				]) {
+					const result = yield* main(argv);
+					expect([argv.join(" "), result.exitCode, result.stdout]).toEqual([argv.join(" "), 64, []]);
+				}
+			}
+		}),
+	);
+
+	it.effect("leaves every other use of them as it is", () =>
+		Effect.gen(function* () {
+			for (const [argv, expected] of [
+				[["cloudflare", "check", "--help"], "savvy cloudflare check"],
+				[["cloudflare", "check", "-h"], "savvy cloudflare check"],
+				[["--ci", "cloudflare", "check", "--help"], "savvy cloudflare check"],
+				[["--help", "cloudflare", "check"], "savvy cloudflare check"],
+				[["cloudflare", "check", "--version"], "0.0.0"],
+				[["cloudflare", "--help"], "savvy cloudflare"],
+				[["--help"], "savvy"],
+				[["--version"], "0.0.0"],
+				[["--completions", "zsh"], "#compdef savvy"],
+				[["check", "--help", "--lint-only"], "savvy check"],
+				[["cloudflare", "migrate", "check", "--help"], "savvy cloudflare migrate"],
+				[["repos", "pin", "cloudflare", "check", "--help"], "savvy repos pin"],
+				[["--log-level", "debug", "cloudflare", "migrate", "--help"], "savvy cloudflare migrate"],
+			] as const) {
+				const result = yield* main(argv);
+				expect([argv.join(" "), result.exitCode]).toEqual([argv.join(" "), 0]);
+				expect(result.stdout.join("\n")).toContain(expected);
+			}
 		}),
 	);
 });

@@ -3,7 +3,7 @@
  * never import this module from the barrel.
  *
  * @remarks
- * Runs `rootCommand` through `CliAudience.run`, which resolves `--audience`,
+ * Runs `rootCommand` through `runRoot`, over `CliAudience.runWith`, which resolves `--audience`,
  * `--human`, `--agent` and `--ci` before core parses, provides the merged
  * `AppLive` stack and `CliConfigLive` (core's built-in flags minus
  * `--wizard`), and hands the program to `@effected/cli-kit`'s
@@ -23,11 +23,11 @@
  */
 /* v8 ignore start -- bootstrap; commands tested individually, the bin by __test__/e2e/bin.e2e.test.ts */
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
-import { CliAudience, CliRuntime } from "@effected/cli-kit";
+import { CliRuntime } from "@effected/cli-kit";
 import type { Distribution } from "@effected/kit";
-import { Effect, Layer } from "effect";
+import { Effect, Layer, Stdio } from "effect";
 
-import { AppLive, CliConfigLive, CliPlatform, rootCommand } from "./cli/index.js";
+import { AppLive, CliConfigLive, CliPlatform, runRoot } from "./cli/index.js";
 import { FailureLine } from "./internal/failure-line.js";
 import { VersionLine } from "./internal/version-line.js";
 import { CLI_VERSION } from "./version.js";
@@ -52,7 +52,7 @@ export interface MainOptions {
  * @public
  */
 export const main = (options: MainOptions = {}): void => {
-	const program = CliAudience.run(rootCommand, { version: CLI_VERSION }).pipe(
+	const program = Stdio.Stdio.use(({ args }) => Effect.flatMap(args, runRoot(CLI_VERSION))).pipe(
 		Effect.provide(Layer.merge(AppLive, CliConfigLive)),
 	);
 	NodeRuntime.runMain(

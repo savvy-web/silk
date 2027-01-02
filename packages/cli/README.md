@@ -56,6 +56,7 @@ npx savvy clean --globs dist,.turbo,coverage
 - `savvy changeset` — changeset lint, check, transform, version, config validation, and dependency changesets.
 - `savvy lint` — formatters for package.json, the pnpm workspace file and YAML, plus `savvy lint text`, which fails files that contain a NUL byte or invalid UTF-8 (`--staged` checks the git index copy).
 - `savvy repos` — the vendored reference repos declared in `.repos/config.json`: `status` (with `--drift`), `sync`, `pin`, `add`, `note`, `remove`, `rename` and `restore`.
+- `savvy cloudflare` — for a repository with Cloudflare Workers: `check` holds a build output to the repository's contract before a deploy, and `migrate` applies an app's D1 migrations to its local databases (see [Cloudflare Workers](https://github.com/savvy-web/silk/blob/main/docs/cloudflare.md)).
 
 ## Vendored repos are read-only
 

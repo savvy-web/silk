@@ -1,6 +1,6 @@
 # @savvy-web/silk-core
 
-The bottom layer (L1) of the Silk package graph: schemas, tagged errors, and the frozen `PrBody` contract extracted from `@savvy-web/silk-engine`. Single root export (`.`), ESM, `meta: true` (this is a documented API surface). `@savvy-web/silk-engine` depends on it and re-exports its symbols under the same names, except the publishing functions, which are imported from here.
+The bottom layer (L1) of the Silk package graph: schemas, tagged errors, and the frozen `PrBody` contract extracted from `@savvy-web/silk-engine`. Two entry points, the root (`.`) and `./cloudflare` (the Cloudflare contract and the check of a built Worker), ESM, `meta: true` (this is a documented API surface). `@savvy-web/silk-engine` depends on it and re-exports its symbols under the same names, except the publishing functions, which are imported from here.
 
 ## Rules
 

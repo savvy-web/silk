@@ -81,6 +81,30 @@ describe("savvy bin (dist/prod)", () => {
 		}),
 	);
 
+	it.effect("cloudflare check --help prints its help on stdout and exits 0, as on every command", () =>
+		Effect.gen(function* () {
+			const result = yield* run(["cloudflare", "check", "--help"]);
+			expect(result.exitCode).toBe(0);
+			expect(result.stdout).toContain("USAGE\n  savvy cloudflare check");
+			expect(result.stderr).toBe("");
+		}),
+	);
+
+	it.effect("cloudflare check takes no built-in flag as another flag's value: exit 64, and nothing on stdout", () =>
+		Effect.gen(function* () {
+			for (const given of [
+				["--app", "--help"],
+				["--app", "--version"],
+				["--app", "orders", "--completions", "zsh"],
+			]) {
+				const result = yield* run(["cloudflare", "check", ...given]);
+				expect(result.exitCode).toBe(64);
+				expect(result.stdout).toBe("");
+				expect(result.stderr).toContain("Unrecognized flag: --");
+			}
+		}),
+	);
+
 	it.effect("lint fmt --help describes every formatting subcommand", () =>
 		Effect.gen(function* () {
 			const result = yield* run(["lint", "fmt", "--help"]);

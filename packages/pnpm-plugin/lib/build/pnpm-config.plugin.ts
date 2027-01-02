@@ -44,6 +44,39 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 				},
 			},
 		},
+		/**
+		 * The Cloudflare tools of a repository with Workers, each at a release that works with the others. They are
+		 * optional peers of `@savvy-web/silk`, so a repository with no Worker installs none of them. Each peer is a range
+		 * from the pin up: a later minor beside silk is no unmet peer.
+		 */
+		cloudflare: {
+			packages: {
+				"@cloudflare/config": {
+					dependency: "1.3.1",
+					peer: { value: "^1.3.1", strategy: "lock" },
+				},
+				"@cloudflare/vite-plugin": {
+					dependency: "2.2.3",
+					peer: { value: "^2.2.3", strategy: "lock" },
+				},
+				"@cloudflare/vitest-plugin": {
+					dependency: "1.13.2",
+					peer: { value: "^1.13.2", strategy: "lock" },
+				},
+				"@cloudflare/workers-types": {
+					dependency: "^5.20261229.1",
+					peer: { value: "^5.20261229.1", strategy: "lock" },
+				},
+				cf: {
+					dependency: "1.4.0",
+					peer: { value: "^1.4.0", strategy: "lock" },
+				},
+				wrangler: {
+					dependency: "4.177.0",
+					peer: { value: "^4.177.0", strategy: "lock" },
+				},
+			},
+		},
 		lint: {
 			packages: {
 				"@biomejs/biome": {
@@ -112,8 +145,8 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 	// `@savvy-web/*` package's next release version. The plugin package itself is always left out,
 	// which is what lets the release loop terminate; `@savvy-web/ai-plugins` has no
 	// `publishConfig.access` and so is never a member. No breaking-floor pass: the family pins its
-	// siblings with `workspace:*`. `--local` compares the remaining served catalogs (`lint`,
-	// `lint:peers`) with the root pnpm-workspace.yaml.
+	// siblings with `workspace:*`. `--local` compares the remaining served catalogs (`cloudflare`,
+	// `lint` and their `:peers`) with the root pnpm-workspace.yaml.
 	sync: {
 		catalog: "silk",
 		members: { scope: "@savvy-web/*" },
@@ -149,6 +182,8 @@ const plugin: ReturnType<typeof PnpmConfigPlugin> = PnpmConfigPlugin({
 		"core-js": true,
 		esbuild: true,
 		"msgpackr-extract": true,
+		// The runtime under `cf` and `wrangler` of the `cloudflare` catalog.
+		workerd: true,
 	},
 	allowedDeprecatedVersions: {
 		glob: "*",

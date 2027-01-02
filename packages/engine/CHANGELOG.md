@@ -1,5 +1,33 @@
 # @savvy-web/silk-effects
 
+## 6.6.0
+
+### Features
+
+#### The `./cloudflare` entry point
+
+- `@savvy-web/silk-engine/cloudflare` holds what reads and runs on Node for a repository with Cloudflare Workers. It is apart from the root entry point, so a Worker's config does not load the whole engine.
+
+- `contract()` gives a `cloudflare.config.ts` its Worker's name and resources
+
+- `findContractFile` and `readContract` find and read the repository's `cloudflare.contract.jsonc`
+
+- `readOutput` reads a build output as data and refuses a layout that is not one
+
+- `applyLocalMigrations` applies an app's D1 migrations to its local databases [#57][#57]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @savvy-web/silk-core | dependency | updated | 6.5.0 | 6.6.0 |
+
+### Thanks
+
+Thanks to [@savvy-web-staging](https://github.com/apps/savvy-web-staging) for their contributions!
+
+[#57]: https://github.com/savvy-web/silk/pull/57
+
 ## 6.5.0
 
 ### Dependencies

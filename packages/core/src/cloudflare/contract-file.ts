@@ -70,7 +70,7 @@ const format = SchemaIssue.makeFormatterStandardSchemaV1({
 });
 
 /** Printable ASCII, but for a quote, `\`, `%`, and the `:` and `#` that start a command in a job's log. */
-const readable = /[ !$&-9;-[\]-~]/;
+const readable = /^(?!["#%:\\])[ -~]$/u;
 
 const refused = (field: string, reason: string) =>
 	new CloudflareContractError({ message: `the contract file: ${quotedKeeping(field, readable)}: ${reason}` });

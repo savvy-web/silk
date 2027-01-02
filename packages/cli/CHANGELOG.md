@@ -1,5 +1,22 @@
 # @savvy-web/cli
 
+## 6.7.0
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @savvy-web/sdk | dependency | updated | 0.31.0 | 0.39.0 |
+| @savvy-web/silk-engine | dependency | updated | 6.6.0 | 6.7.0 |
+
+[#59][#59]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#59]: https://github.com/savvy-web/silk/pull/59
+
 ## 6.6.0
 
 ### Features

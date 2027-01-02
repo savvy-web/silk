@@ -1,5 +1,27 @@
 # @savvy-web/silk-action
 
+## 6.7.0
+
+### Features
+
+- A run hands over changes of up to 16,000,000 bytes, up from 10,000,000, so an update that rebuilds a large bundle fits. A bot that still has the lower limit refuses such a document and writes nothing. [#59][#59]
+
+### Dependencies
+
+| Dependency | Type | Action | From | To |
+| --- | --- | --- | --- | --- |
+| @savvy-web/sdk | dependency | updated | ^0.31.0 | ^0.39.0 |
+| @savvy-web/silk-core | dependency | updated | 6.6.0 | 6.7.0 |
+| @savvy-web/silk-engine | dependency | updated | 6.6.0 | 6.7.0 |
+
+[#59][#59]
+
+### Thanks
+
+Thanks to [@spencerbeggs](https://github.com/spencerbeggs) for their contributions!
+
+[#59]: https://github.com/savvy-web/silk/pull/59
+
 ## 6.6.0
 
 ### Dependencies

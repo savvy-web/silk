@@ -79,7 +79,7 @@
 			],
 			"additionalProperties": false,
 			"title": "Silk changes",
-			"description": "What a silk-action run's operations changed, against the commit that was checked out. It is the one file, changes.json, of an artifact of source changes, at most 10000000 bytes.\nhttps://github.com/savvy-web/silk"
+			"description": "What a silk-action run's operations changed, against the commit that was checked out. It is the one file, changes.json, of an artifact of source changes, at most 16000000 bytes.\nhttps://github.com/savvy-web/silk"
 		}
 	}
 }

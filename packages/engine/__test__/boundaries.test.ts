@@ -21,10 +21,12 @@ const { readsProcess, forbiddenSpecifiers } = (await import(pathToFileURL(SCANNE
 /**
  * Host adapters: entry points invoked by foreign host processes (lint-staged,
  * markdownlint-cli2, commitlint) that supply no context of their own, so they
- * must read `process` themselves. Skipped BY DIRECTORY NAME at the src root
- * only; there is no per-file allowlist. See CLAUDE.md.
+ * must read `process` themselves. `host/` is the same case for `cf build`, which
+ * evaluates a Cloudflare config calling `contract()`: it holds only that read.
+ * Skipped BY DIRECTORY NAME at the src root only; there is no per-file
+ * allowlist. See CLAUDE.md.
  */
-const HOST_ADAPTER_DIRS: ReadonlyArray<string> = ["lint", "commitlint"];
+const HOST_ADAPTER_DIRS: ReadonlyArray<string> = ["lint", "commitlint", "host"];
 
 const walkShared = (dir: string): ReadonlyArray<string> =>
 	readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -59,12 +61,21 @@ describe("@savvy-web/silk-engine boundary", () => {
 		expect(sources().length).toBeGreaterThan(10);
 	});
 
-	it("control: the host-adapter carve-out is exactly lint/ and commitlint/, and both exist", () => {
+	it("control: the host-adapter carve-out is exactly lint/, commitlint/ and host/, and all exist", () => {
 		const topLevel = readdirSync(SRC_ROOT, { withFileTypes: true })
 			.filter((e) => e.isDirectory())
 			.map((e) => e.name);
 		for (const dir of HOST_ADAPTER_DIRS) expect(topLevel).toContain(dir);
-		expect(sources().some((s) => s.path.startsWith("lint/") || s.path.startsWith("commitlint/"))).toBe(false);
+		expect(sources().some((s) => HOST_ADAPTER_DIRS.some((dir) => s.path.startsWith(`${dir}/`)))).toBe(false);
+		// host/ is narrow on purpose: one module, so nothing else hides from the gate beside it.
+		expect(readdirSync(join(SRC_ROOT, "host"))).toEqual(["environment.ts"]);
+	});
+
+	it("only cloudflare/contract.ts imports from host/, so a shared module cannot read the host through it", () => {
+		const importers = walkAll(SRC_ROOT)
+			.filter((f) => /(?:from\s+|import\s*\(\s*|import\s+)["'][^"']*\/host\//.test(readFileSync(f, "utf8")))
+			.map((f) => relative(SRC_ROOT, f));
+		expect(importers).toEqual(["cloudflare/contract.ts"]);
 	});
 
 	it("no shared-program file under src/ reads `process` — there is no file allowlist", () => {

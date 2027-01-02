@@ -2,7 +2,7 @@
 	"name": "@savvy-web/silk",
 	"version": "6.5.0",
 	"private": true,
-	"description": "The single Silk Suite dev-tooling package \u2014 changeset, commitlint, lint, and biome conventions",
+	"description": "The single Silk Suite dev-tooling package — changeset, commitlint, lint, and biome conventions",
 	"homepage": "https://github.com/savvy-web/silk/tree/main/packages/silk#readme",
 	"bugs": {
 		"url": "https://github.com/savvy-web/silk/issues"
@@ -24,6 +24,7 @@
 		"./changesets/markdownlint": "./src/changesets/markdownlint.ts",
 		"./changelog": "./src/changelog/index.ts",
 		"./changesets/changelog": "./src/changesets/changelog.ts",
+		"./cloudflare": "./src/cloudflare/index.ts",
 		"./commitlint": "./src/commitlint/index.ts",
 		"./lint": "./src/lint/index.ts",
 		"./biome": "./public/biome/silk.json",
@@ -76,6 +77,10 @@
 	"peerDependencies": {
 		"@biomejs/biome": "catalog:lint",
 		"@changesets/cli": "catalog:lint",
+		"@cloudflare/config": "catalog:cloudflare:peers",
+		"@cloudflare/vite-plugin": "catalog:cloudflare:peers",
+		"@cloudflare/vitest-plugin": "catalog:cloudflare:peers",
+		"@cloudflare/workers-types": "catalog:cloudflare:peers",
 		"@commitlint/cli": "catalog:lint",
 		"@commitlint/config-conventional": "catalog:lint",
 		"@types/bun": "^1.4.5",
@@ -85,6 +90,7 @@
 		"@vitest/coverage-istanbul": "catalog:vitest:peers",
 		"@vitest/coverage-v8": "catalog:vitest:peers",
 		"@vitest/expect": "^5.1.0",
+		"cf": "catalog:cloudflare:peers",
 		"husky": "catalog:lint",
 		"lint-staged": "catalog:lint",
 		"markdownlint-cli2": "catalog:lint",
@@ -95,10 +101,23 @@
 		"turbo": "catalog:lint",
 		"typescript": "catalog:effected:peers",
 		"vite": "catalog:vitest:peers",
-		"vitest": "catalog:vitest:peers"
+		"vitest": "catalog:vitest:peers",
+		"wrangler": "catalog:cloudflare:peers"
 	},
 	"peerDependenciesMeta": {
 		"@biomejs/biome": {
+			"optional": true
+		},
+		"@cloudflare/config": {
+			"optional": true
+		},
+		"@cloudflare/vite-plugin": {
+			"optional": true
+		},
+		"@cloudflare/vitest-plugin": {
+			"optional": true
+		},
+		"@cloudflare/workers-types": {
 			"optional": true
 		},
 		"@types/react": {
@@ -107,10 +126,16 @@
 		"@types/react-dom": {
 			"optional": true
 		},
+		"cf": {
+			"optional": true
+		},
 		"react": {
 			"optional": true
 		},
 		"react-dom": {
+			"optional": true
+		},
+		"wrangler": {
 			"optional": true
 		}
 	},

@@ -46,11 +46,12 @@ A catalog supplies the current version for a direct dependency, and its `:peers`
 
 ## Catalogs
 
-Two catalogs ship with the plugin, each paired with a `:peers` variant that carries the range to declare in `peerDependencies`, which can be wider than the direct-dependency range or the same exact pin.
+Three catalogs ship with the plugin, each paired with a `:peers` variant that carries the range to declare in `peerDependencies`, which can be wider than the direct-dependency range or the same exact pin.
 
 | Catalog | Peer catalog | Contents |
 | ------- | ------------ | --------- |
 | `silk` | `silk:peers` | The Silk packages themselves: `@savvy-web/silk`, `cli`, `mcp`, `changelog`, `silk-engine`, `silk-core` and `templates`, each at its current release. The peer range floors each to its minor |
+| `cloudflare` | `cloudflare:peers` | The tools of a repository with Workers: `cf`, `wrangler` and the `@cloudflare/*` packages (see [Cloudflare Workers](https://github.com/savvy-web/silk/blob/main/docs/cloudflare.md)) |
 | `lint` | `lint:peers` | Biome, `@changesets/cli`, commitlint, husky, `lint-staged`, `markdownlint-cli2` and Turborepo |
 
 The `build`, `docs` and `test` catalogs are gone. Effect and the build toolchain are not here either. `effect`, the whole `@effect/*` family and the `@effected/*` kit come from [`@effected/pnpm-plugin-effected`](https://www.npmjs.com/package/@effected/pnpm-plugin-effected) as `catalog:effected`. TypeScript, `tsx`, `tsdown`, React and the `@types/*` packages come from that same `catalog:effected`. A repo that builds on Effect installs that config dependency alongside this one. Vitest and Vite come from [`@vitest-agent/pnpm-plugin-vitest-agent`](https://www.npmjs.com/package/@vitest-agent/pnpm-plugin-vitest-agent) as `catalog:vitest`. Pin `@types/bun` directly.

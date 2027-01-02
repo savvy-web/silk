@@ -656,7 +656,7 @@ The changes are collected once. Each entry of source `changes` uploads the same 
 | `files[].content` | The whole new content of an added or changed file, as UTF-8 text. |
 | `files[].deleted` | `true`, in place of `content`. |
 
-The whole document is at most 10,000,000 bytes. The JSON Schema does not check the order, the uniqueness or the size.
+The whole document is at most 16,000,000 bytes. The JSON Schema does not check the order, the uniqueness or the size.
 
 The document is everything that differs in the working tree from `commit` when the operations have run. It is not a record of what the operations did. So:
 
@@ -685,7 +685,7 @@ The action does not repair or leave out what it cannot say exactly (an `update` 
 | `... <path> has a name that is not UTF-8.` | The name is not UTF-8. |
 | `... <path> could not be read.` | Reading the file or its directory failed. |
 | `The changes hold more than 2000 paths.` | More than 2,000 paths differ. An unignored `node_modules` does this. |
-| `The changes document would be more than 10000000 bytes.` | The document is over the limit. |
+| `The changes document would be more than 16000000 bytes.` | The document is over the limit. |
 | `Collecting the changes failed: git <subcommand> exited with code <n>.` | A git call failed, or could not be run (`could not be run` in place of the code). What git printed is not shown. |
 | `A temporary directory could not be made under the runner's temp directory.` | As it says. |
 | `The changes document could not be written under the runner's temp directory.` | As it says. |
@@ -704,7 +704,7 @@ The action does not commit anything, and the result and the document are claims 
 
 - It asked for the artifact: the plan it issued had `artifacts`, and the name is one of that plan's names plus `-<attempt>`, on the run it started for the plan. Take the run id and the attempt from the OIDC token of the `run-finished` request.
 - The result's `conclusion` is `success` and its `phases` has `artifacts` with `success`. For an `update`, `phases` has `artifacts` with `success`; the conclusion can be `failure` or `timed_out`, and the report says which steps did not succeed, so the bot decides what such a change is worth.
-- It downloads and unpacks no more than its own limit, 10,000,000 bytes each, whatever `size` says.
+- It downloads and unpacks no more than its own limit, 16,000,000 bytes each, whatever `size` says.
 - The zip holds exactly one entry, `changes.json`.
 - The SHA-256 and the size of `changes.json`, as unpacked, equal the result's `digest` and `size`.
 - The document decodes strictly against its schema, and its paths are unique.

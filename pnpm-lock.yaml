@@ -577,8 +577,8 @@ importers:
         specifier: catalog:effected
         version: 0.54.1(@effect/platform-node@4.2.2(effect@4.2.2)(redis@6.4.0))(effect@4.2.2)
       '@savvy-web/sdk':
-        specifier: ^0.31.0
-        version: 0.31.0(@effected/crypto@0.12.1(effect@4.2.2))(@effected/http@0.1.4(effect@4.2.2))(@effected/jsonc@0.28.1(effect@4.2.2))(@effected/oauth@0.3.1(effect@4.2.2))(@effected/templates@0.25.1(effect@4.2.2))(effect@4.2.2)
+        specifier: ^0.39.0
+        version: 0.39.0(@effected/crypto@0.12.1(effect@4.2.2))(@effected/http@0.1.4(effect@4.2.2))(@effected/jsonc@0.28.1(effect@4.2.2))(@effected/oauth@0.3.1(effect@4.2.2))(@effected/templates@0.25.1(effect@4.2.2))(effect@4.2.2)
       '@savvy-web/silk-core':
         specifier: workspace:*
         version: link:../packages/core
@@ -752,8 +752,8 @@ importers:
         specifier: catalog:effected:exact
         version: 0.36.1(effect@4.2.2)
       '@savvy-web/sdk':
-        specifier: 0.31.0
-        version: 0.31.0(@effected/crypto@0.12.1(effect@4.2.2))(@effected/http@0.1.4(effect@4.2.2))(@effected/jsonc@0.28.1(effect@4.2.2))(@effected/oauth@0.3.1(effect@4.2.2))(@effected/templates@0.25.1(effect@4.2.2))(effect@4.2.2)
+        specifier: 0.39.0
+        version: 0.39.0(@effected/crypto@0.12.1(effect@4.2.2))(@effected/http@0.1.4(effect@4.2.2))(@effected/jsonc@0.28.1(effect@4.2.2))(@effected/oauth@0.3.1(effect@4.2.2))(@effected/templates@0.25.1(effect@4.2.2))(effect@4.2.2)
       '@savvy-web/silk-engine':
         specifier: workspace:*
         version: link:../engine
@@ -807,8 +807,8 @@ importers:
         specifier: catalog:effected:exact
         version: 0.36.1(effect@4.2.2)
       '@savvy-web/sdk':
-        specifier: 0.31.0
-        version: 0.31.0(@effected/crypto@0.12.1(effect@4.2.2))(@effected/http@0.1.4(effect@4.2.2))(@effected/jsonc@0.28.1(effect@4.2.2))(@effected/oauth@0.3.1(effect@4.2.2))(@effected/templates@0.25.1(effect@4.2.2))(effect@4.2.2)
+        specifier: 0.39.0
+        version: 0.39.0(@effected/crypto@0.12.1(effect@4.2.2))(@effected/http@0.1.4(effect@4.2.2))(@effected/jsonc@0.28.1(effect@4.2.2))(@effected/oauth@0.3.1(effect@4.2.2))(@effected/templates@0.25.1(effect@4.2.2))(effect@4.2.2)
     devDependencies:
       '@effect/vitest':
         specifier: catalog:effected
@@ -874,8 +874,8 @@ importers:
         specifier: catalog:effected:exact
         version: 0.36.1(effect@4.2.2)
       '@savvy-web/sdk':
-        specifier: 0.31.0
-        version: 0.31.0(@effected/crypto@0.12.1(effect@4.2.2))(@effected/http@0.1.4(effect@4.2.2))(@effected/jsonc@0.28.1(effect@4.2.2))(@effected/oauth@0.3.1(effect@4.2.2))(@effected/templates@0.25.1(effect@4.2.2))(effect@4.2.2)
+        specifier: 0.39.0
+        version: 0.39.0(@effected/crypto@0.12.1(effect@4.2.2))(@effected/http@0.1.4(effect@4.2.2))(@effected/jsonc@0.28.1(effect@4.2.2))(@effected/oauth@0.3.1(effect@4.2.2))(@effected/templates@0.25.1(effect@4.2.2))(effect@4.2.2)
       '@savvy-web/silk-core':
         specifier: workspace:*
         version: link:../core
@@ -2819,8 +2819,8 @@ packages:
     resolution: {integrity: sha512-oP7XtwejDEtHHFdKR9mc9mKMAaOHXNupsRgEtXnxnZ34b7jbeT45dT+b0sVCS3p93paCoCXWQvXsv14tVLJflg==}
     engines: {node: '>=20.9.0'}
 
-  '@savvy-web/sdk@0.31.0':
-    resolution: {integrity: sha512-MeF3crQkmNdd3Fchrxdk6R5kdKN+LSQ6TuwA37rnb9/slVxxgDJHWKaEyVd8ZO3ucYFzXGHnnit53qAQHlImjQ==}
+  '@savvy-web/sdk@0.39.0':
+    resolution: {integrity: sha512-TYYyV+KVgobjXkbrS3kLBez0uQsjfGTNQjZ0SWQChxTwXhgzmfX8EIf3DfXbzoC8qN7RNqFlJbkvYTfipJwDiA==}
     peerDependencies:
       '@effected/crypto': ^0.12.0
       '@effected/http': ^0.1.0
@@ -7011,7 +7011,7 @@ snapshots:
     transitivePeerDependencies:
       - '@types/node'
 
-  '@savvy-web/sdk@0.31.0(@effected/crypto@0.12.1(effect@4.2.2))(@effected/http@0.1.4(effect@4.2.2))(@effected/jsonc@0.28.1(effect@4.2.2))(@effected/oauth@0.3.1(effect@4.2.2))(@effected/templates@0.25.1(effect@4.2.2))(effect@4.2.2)':
+  '@savvy-web/sdk@0.39.0(@effected/crypto@0.12.1(effect@4.2.2))(@effected/http@0.1.4(effect@4.2.2))(@effected/jsonc@0.28.1(effect@4.2.2))(@effected/oauth@0.3.1(effect@4.2.2))(@effected/templates@0.25.1(effect@4.2.2))(effect@4.2.2)':
     dependencies:
       effect: 4.2.2
     optionalDependencies:

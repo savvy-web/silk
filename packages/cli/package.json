@@ -51,7 +51,7 @@
 		"@effected/walker": "catalog:effected:exact",
 		"@effected/workspaces": "catalog:effected:exact",
 		"@effected/yaml": "catalog:effected:exact",
-		"@savvy-web/sdk": "0.31.0",
+		"@savvy-web/sdk": "0.39.0",
 		"@savvy-web/silk-engine": "workspace:*",
 		"effect": "catalog:effected:exact",
 		"ink": "catalog:effected",
